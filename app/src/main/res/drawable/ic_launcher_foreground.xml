@@ -1,0 +1,38 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Rounded calendar body -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30,33 L78,33 A6,6 0 0,1 84,39 L84,74 A6,6 0 0,1 78,80 L30,80 A6,6 0 0,1 24,74 L24,39 A6,6 0 0,1 30,33 Z" />
+
+    <!-- Calendar header bar -->
+    <path
+        android:fillColor="#DBEAFE"
+        android:pathData="M24,39 A6,6 0 0,1 30,33 L78,33 A6,6 0 0,1 84,39 L84,46 L24,46 Z" />
+
+    <!-- Calendar rings -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M37,26 A2.5,2.5 0 0,1 42,26 L42,35 A2.5,2.5 0 0,1 37,35 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M66,26 A2.5,2.5 0 0,1 71,26 L71,35 A2.5,2.5 0 0,1 66,35 Z" />
+
+    <!-- Schedule grid blocks -->
+    <path
+        android:fillColor="#2563EB"
+        android:pathData="M32,52 L52,52 A2,2 0 0,1 54,54 L54,60 A2,2 0 0,1 52,62 L32,62 A2,2 0 0,1 30,60 L30,54 A2,2 0 0,1 32,52 Z" />
+    <path
+        android:fillColor="#60A5FA"
+        android:pathData="M60,52 L76,52 A2,2 0 0,1 78,54 L78,60 A2,2 0 0,1 76,62 L60,62 A2,2 0 0,1 58,60 L58,54 A2,2 0 0,1 60,52 Z" />
+    <path
+        android:fillColor="#93C5FD"
+        android:pathData="M32,66 L48,66 A2,2 0 0,1 50,68 L50,72 A2,2 0 0,1 48,74 L32,74 A2,2 0 0,1 30,72 L30,68 A2,2 0 0,1 32,66 Z" />
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M56,66 L76,66 A2,2 0 0,1 78,68 L78,72 A2,2 0 0,1 76,74 L56,74 A2,2 0 0,1 54,72 L54,68 A2,2 0 0,1 56,66 Z" />
+</vector>

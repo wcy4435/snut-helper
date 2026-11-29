@@ -1,0 +1,84 @@
+package com.snut.assistant.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+
+class SessionStore(context: Context) {
+    private val prefs: SharedPreferences
+
+    init {
+        val masterKey = MasterKey.Builder(context)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+
+        prefs = EncryptedSharedPreferences.create(
+            context,
+            "snut_secure_session",
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    }
+
+    var snutCookies: String
+        get() = prefs.getString(KEY_SNUT_COOKIES, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_SNUT_COOKIES, value).apply()
+
+    var snutScheduleUrl: String
+        get() = prefs.getString(KEY_SNUT_SCHEDULE_URL, DEFAULT_SNUT_SCHEDULE_URL) ?: DEFAULT_SNUT_SCHEDULE_URL
+        set(value) = prefs.edit().putString(KEY_SNUT_SCHEDULE_URL, value).apply()
+
+    var chaoxingCookies: String
+        get() = prefs.getString(KEY_CHAOXING_COOKIES, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_CHAOXING_COOKIES, value).apply()
+
+    var lastSnutSyncAt: Long
+        get() = prefs.getLong(KEY_LAST_SNUT_SYNC, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_SNUT_SYNC, value).apply()
+
+    var lastChaoxingSyncAt: Long
+        get() = prefs.getLong(KEY_LAST_CHAOXING_SYNC, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_CHAOXING_SYNC, value).apply()
+
+    var classRemindMinutesBefore: Int
+        get() = prefs.getInt(KEY_CLASS_REMIND_MIN, 20)
+        set(value) = prefs.edit().putInt(KEY_CLASS_REMIND_MIN, value).apply()
+
+    var notifyHomework24h: Boolean
+        get() = prefs.getBoolean(KEY_HW_NOTIFY_24H, true)
+        set(value) = prefs.edit().putBoolean(KEY_HW_NOTIFY_24H, value).apply()
+
+    var notifyHomework2h: Boolean
+        get() = prefs.getBoolean(KEY_HW_NOTIFY_2H, true)
+        set(value) = prefs.edit().putBoolean(KEY_HW_NOTIFY_2H, value).apply()
+
+    var homeworkRemindHours1: Int
+        get() = prefs.getInt(KEY_HW_HOURS_1, 24)
+        set(value) = prefs.edit().putInt(KEY_HW_HOURS_1, value).apply()
+
+    var homeworkRemindHours2: Int
+        get() = prefs.getInt(KEY_HW_HOURS_2, 2)
+        set(value) = prefs.edit().putInt(KEY_HW_HOURS_2, value).apply()
+
+    fun hasSnutSession(): Boolean = snutCookies.isNotBlank()
+    fun hasChaoxingSession(): Boolean = chaoxingCookies.contains("UID") || chaoxingCookies.contains("_uid")
+
+    companion object {
+        private const val KEY_SNUT_COOKIES = "snut_cookies"
+        private const val KEY_SNUT_SCHEDULE_URL = "snut_schedule_url"
+        private const val KEY_CHAOXING_COOKIES = "chaoxing_cookies"
+        private const val KEY_LAST_SNUT_SYNC = "last_snut_sync"
+        private const val KEY_LAST_CHAOXING_SYNC = "last_chaoxing_sync"
+        private const val KEY_CLASS_REMIND_MIN = "class_remind_min"
+        private const val KEY_HW_NOTIFY_24H = "hw_notify_24h"
+        private const val KEY_HW_NOTIFY_2H = "hw_notify_2h"
+        private const val KEY_HW_HOURS_1 = "hw_hours_1"
+        private const val KEY_HW_HOURS_2 = "hw_hours_2"
+
+        const val SNUT_LOGIN_URL = "http://jwgl.snut.edu.cn/eams/loginExt.action"
+        const val DEFAULT_SNUT_SCHEDULE_URL = "http://jwgl.snut.edu.cn/eams/courseTableForStd.action"
+        const val CHAOXING_LOGIN_URL = "https://passport2.chaoxing.com/login?fid=&newversion=true"
+    }
+}
