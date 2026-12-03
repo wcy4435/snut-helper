@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "releaseNotes": "v1.0.0 正式版发布：\n- 原生教务系统同步（课表、教师姓名、教室、考试安排、历年成绩与绩点）\n- 原生学习通同步（并发加速扫描待交/未开始作业）\n- 首页下一节课专属提示、汉中实时天气、今天吃什么、长按拖拽调课\n- 桌面今日课程小部件 & 上课/作业/考试本地通知提醒\n- 零服务器版本更新与联网公告（支持图片/在线文档/强制阅读/阻断模式）",
+  "releaseNotes": "v1.0.0 正式版发布：\n- 原生教务系统同步（课表、教师姓名、教室、考试安排、历年成绩与绩点）\n- 原生学习通同步（并发加速扫描待交/未开始作业）\n- 首页下一节课专属提示、汉中实时天气、今天吃什么、长按拖拽调课\n- 2×2 桌面今日课程小部件 & 上课/作业/考试本地通知提醒\n- 零服务器版本更新与联网图文公告（支持强制阅读/阻断模式/跳转浏览器）",
   "downloadUrl": "https://github.com/wcy4435/snut-helper/releases/download/v1.0.0/SnutHelper-v1.0.0.apk",
   "mirrorDownloadUrl": "https://ghfast.top/https://github.com/wcy4435/snut-helper/releases/download/v1.0.0/SnutHelper-v1.0.0.apk",
   "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v1.0.0",
@@ -10,10 +10,9 @@
     "mode": "force",
     "blocking": false,
     "title": "陕理工课程表助手使用注意事项",
-    "content": "",
+    "content": "欢迎使用陕理工课程表助手！首次使用请先阅读完整使用注意事项文档（含教务/学习通同步频率提示、通知权限与 2×2 小部件开启方式）。",
     "imageUrl": "",
-    "docUrl": "https://www.kdocs.cn/l/csEzIAxfKtXf",
-    "actionText": "",
-    "actionUrl": ""
+    "actionText": "查看使用注意事项",
+    "actionUrl": "https://www.kdocs.cn/l/csEzIAxfKtXf"
   }
 }

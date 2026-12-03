@@ -11,15 +11,12 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.core.app.NotificationManagerCompat
 import androidx.compose.foundation.Image
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.snut.assistant.network.RemoteNotice
@@ -3257,82 +3254,42 @@ private fun RemoteNoticeDialog(
                             lineHeight = 20.sp
                         )
                     }
+                }
 
-                    if (notice.docUrl.isNotBlank()) {
-                        var docLoading by remember(notice.docUrl) { mutableStateOf(true) }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(360.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .border(0.7.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
-                        ) {
-                            AndroidView(
-                                factory = { ctx ->
-                                    WebView(ctx).apply {
-                                        settings.javaScriptEnabled = true
-                                        settings.domStorageEnabled = true
-                                        settings.useWideViewPort = true
-                                        settings.loadWithOverviewMode = true
-                                        settings.builtInZoomControls = true
-                                        settings.displayZoomControls = false
-                                        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                                        webViewClient = object : WebViewClient() {
-                                            override fun shouldOverrideUrlLoading(
-                                                view: WebView?,
-                                                request: android.webkit.WebResourceRequest?
-                                            ): Boolean {
-                                                val target = request?.url?.toString().orEmpty()
-                                                // 拦截 wpsoffice://、feishu://、intent:// 等唤起第三方 App 的跳转，留在网页内正常阅读
-                                                return !(target.startsWith("http://", ignoreCase = true) ||
-                                                    target.startsWith("https://", ignoreCase = true))
-                                            }
-
-                                            override fun onPageFinished(view: WebView?, url: String?) {
-                                                docLoading = false
-                                            }
-                                        }
-                                        loadUrl(notice.docUrl)
-                                    }
-                                },
-                                modifier = Modifier.fillMaxSize()
-                            )
-                            if (docLoading) {
-                                LinearProgressIndicator(
-                                    modifier = Modifier.fillMaxWidth().height(2.dp).align(Alignment.TopCenter),
-                                    color = Color(0xFF1E5EFF)
-                                )
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            TextButton(
-                                onClick = {
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(notice.docUrl)))
-                                    }
-                                },
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                            ) {
-                                Text("在浏览器中全屏打开", fontSize = 11.sp)
-                            }
-                        }
-                    }
+                val linkUrl = notice.actionUrl.ifBlank { notice.docUrl }
+                val linkLabel = notice.actionText.ifBlank {
+                    if (notice.docUrl.isNotBlank()) "打开在线文档" else "查看详情"
                 }
 
                 // Footer buttons
                 when {
                     notice.blocking -> {
-                        Button(
-                            enabled = !isChecking,
-                            onClick = onRecheck,
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth()
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(if (isChecking) "正在重新检查..." else "重新检查状态")
+                            if (linkUrl.isNotBlank()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(linkUrl)))
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(linkLabel, fontSize = 13.sp)
+                                }
+                            }
+                            Button(
+                                enabled = !isChecking,
+                                onClick = onRecheck,
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (isChecking) "正在重新检查..." else "重新检查状态")
+                            }
                         }
                     }
                     notice.isForce -> {
@@ -3340,17 +3297,17 @@ private fun RemoteNoticeDialog(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            if (notice.actionUrl.isNotBlank()) {
+                            if (linkUrl.isNotBlank()) {
                                 OutlinedButton(
                                     onClick = {
                                         runCatching {
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(notice.actionUrl)))
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(linkUrl)))
                                         }
                                     },
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text(notice.actionText.ifBlank { "查看详情" }, fontSize = 13.sp)
+                                    Text(linkLabel, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                             Button(
@@ -3367,18 +3324,18 @@ private fun RemoteNoticeDialog(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            if (notice.actionUrl.isNotBlank()) {
+                            if (linkUrl.isNotBlank()) {
                                 OutlinedButton(
                                     onClick = {
                                         onDismiss()
                                         runCatching {
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(notice.actionUrl)))
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(linkUrl)))
                                         }
                                     },
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text(notice.actionText.ifBlank { "查看详情" }, fontSize = 13.sp)
+                                    Text(linkLabel, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                             Button(
