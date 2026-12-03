@@ -5,14 +5,14 @@
   "mirrorDownloadUrl": "https://ghfast.top/https://github.com/wcy4435/snut-helper/releases/download/v1.0.0/SnutHelper-v1.0.0.apk",
   "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v1.0.0",
   "notice": {
-    "id": "2026-12-03-welcome",
-    "enabled": false,
-    "mode": "optional",
+    "id": "2026-12-03-kdocs-guide",
+    "enabled": true,
+    "mode": "force",
     "blocking": false,
-    "title": "使用说明与公告",
-    "content": "将 enabled 设为 true 并修改 id 即可向所有用户推送图文或在线文档公告。",
+    "title": "陕理工课程表助手使用注意事项",
+    "content": "",
     "imageUrl": "",
-    "docUrl": "",
+    "docUrl": "https://www.kdocs.cn/l/csEzIAxfKtXf",
     "actionText": "",
     "actionUrl": ""
   }
