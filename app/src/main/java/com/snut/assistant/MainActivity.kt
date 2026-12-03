@@ -23,6 +23,7 @@ import com.snut.assistant.data.SessionStore
 import com.snut.assistant.network.ElectricMeterBalance
 import com.snut.assistant.network.ElectricMeterService
 import com.snut.assistant.network.FreeRoomItem
+import com.snut.assistant.network.FreeRoomQueryParams
 import com.snut.assistant.network.FreeRoomService
 import com.snut.assistant.network.RemoteNotice
 import com.snut.assistant.network.UpdateChecker
@@ -3473,14 +3474,39 @@ private fun FreeRoomDialog(onDismiss: () -> Unit) {
     }
 
     var selectedDateIdx by remember { mutableIntStateOf(0) }
+    var dateBegin by remember { mutableStateOf(dateOptions[0].third) }
+    var dateEnd by remember { mutableStateOf(dateOptions[0].third) }
+    var cycleCountText by remember { mutableStateOf("1") }
+    var cycleType by remember { mutableStateOf("1") } // "1"=天, "2"=周
+
+    var timeMode by remember { mutableStateOf("0") } // "0"=按小节, "1"=按使用时间
     var selectedPeriodIdx by remember { mutableIntStateOf(defaultPeriodIndex) }
+    var customStartSec by remember { mutableStateOf(periodOptions[defaultPeriodIndex].second.toString()) }
+    var customEndSec by remember { mutableStateOf(periodOptions[defaultPeriodIndex].third.toString()) }
+    var timeBeginStr by remember { mutableStateOf("08:00") }
+    var timeEndStr by remember { mutableStateOf("10:00") }
+
     var selectedCampusId by remember { mutableStateOf("2") } // 默认北区
     var selectedBuildingId by remember { mutableStateOf("") }
+    var selectedRoomTypeId by remember { mutableStateOf("") }
+    var minSeats by remember { mutableStateOf("") }
     var keyword by remember { mutableStateOf("") }
+    var showAdvanced by remember { mutableStateOf(false) }
+
     var isLoading by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var rooms by remember { mutableStateOf<List<FreeRoomItem>>(emptyList()) }
     var hasSearched by remember { mutableStateOf(false) }
+
+    val timePresetOptions = remember {
+        listOf(
+            "08:00" to "10:00",
+            "10:00" to "12:00",
+            "14:00" to "16:00",
+            "16:00" to "18:00",
+            "19:00" to "21:00"
+        )
+    }
 
     val filteredBuildings = remember(selectedCampusId) {
         FreeRoomService.buildingOptions.filter {
@@ -3492,21 +3518,48 @@ private fun FreeRoomDialog(onDismiss: () -> Unit) {
         scope.launch {
             isLoading = true
             errorMsg = null
-            val (_, _, dateYmd) = dateOptions[selectedDateIdx]
-            val (_, startSec, endSec) = periodOptions[selectedPeriodIdx]
+            val tBegin = if (timeMode == "1") timeBeginStr.ifBlank { "08:00" } else customStartSec.ifBlank { "1" }
+            val tEnd = if (timeMode == "1") timeEndStr.ifBlank { "10:00" } else customEndSec.ifBlank { tBegin }
             val res = FreeRoomService.queryFreeRooms(
-                dateYmd = dateYmd,
-                startSection = startSec,
-                endSection = endSec,
-                campusId = selectedCampusId,
-                buildingId = selectedBuildingId,
-                keyword = keyword
+                FreeRoomQueryParams(
+                    dateBegin = dateBegin.ifBlank { dateOptions[0].third },
+                    dateEnd = dateEnd.ifBlank { dateBegin.ifBlank { dateOptions[0].third } },
+                    cycleCount = cycleCountText.toIntOrNull()?.coerceIn(1, 30) ?: 1,
+                    cycleType = cycleType,
+                    timeMode = timeMode,
+                    timeBegin = tBegin,
+                    timeEnd = tEnd,
+                    campusId = selectedCampusId,
+                    buildingId = selectedBuildingId,
+                    roomTypeId = selectedRoomTypeId,
+                    minSeats = minSeats,
+                    keyword = keyword
+                )
             )
             rooms = res.rooms
             errorMsg = res.error
             hasSearched = true
             isLoading = false
         }
+    }
+
+    fun resetFilters() {
+        selectedDateIdx = 0
+        dateBegin = dateOptions[0].third
+        dateEnd = dateOptions[0].third
+        cycleCountText = "1"
+        cycleType = "1"
+        timeMode = "0"
+        selectedPeriodIdx = defaultPeriodIndex
+        customStartSec = periodOptions[defaultPeriodIndex].second.toString()
+        customEndSec = periodOptions[defaultPeriodIndex].third.toString()
+        timeBeginStr = "08:00"
+        timeEndStr = "10:00"
+        selectedCampusId = "2"
+        selectedBuildingId = ""
+        selectedRoomTypeId = ""
+        minSeats = ""
+        keyword = ""
     }
 
     LaunchedEffect(Unit) {
@@ -3522,14 +3575,14 @@ private fun FreeRoomDialog(onDismiss: () -> Unit) {
             shape = RoundedCornerShape(22.dp),
             shadowElevation = 12.dp,
             modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .fillMaxHeight(0.84f)
+                .fillMaxWidth(0.95f)
+                .fillMaxHeight(0.90f)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 // Header
                 Row(
@@ -3545,35 +3598,54 @@ private fun FreeRoomDialog(onDismiss: () -> Unit) {
                             color = Color(0xFF0F172A)
                         )
                         Text(
-                            text = "免登录直连教务系统 · 实时查询空闲教室",
+                            text = "同步教务完整筛选条件 · 免登录实时查询",
                             fontSize = 11.sp,
                             color = Color(0xFF64748B)
                         )
                     }
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = "关闭", tint = Color(0xFF64748B), modifier = Modifier.size(18.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Surface(
+                            color = if (showAdvanced) Color(0xFFDBEAFE) else Color(0xFFF1F5F9),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.clickable { showAdvanced = !showAdvanced }
+                        ) {
+                            Text(
+                                text = if (showAdvanced) "收起高级" else "日期/周期/容量",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (showAdvanced) Color(0xFF1D4ED8) else Color(0xFF475569),
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                            )
+                        }
+                        IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = "关闭", tint = Color(0xFF64748B), modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
 
-                // Date + Campus compact row
+                // 1. Date quick chips + Campus chips
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    dateOptions.forEachIndexed { idx, (label, shortDate, _) ->
-                        val selected = selectedDateIdx == idx
+                    dateOptions.forEachIndexed { idx, (label, shortDate, ymd) ->
+                        val selected = selectedDateIdx == idx && dateBegin == ymd && dateEnd == ymd
                         Surface(
                             color = if (selected) Color(0xFF1E5EFF) else Color(0xFFF1F5F9),
                             shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.clickable { selectedDateIdx = idx }
+                            modifier = Modifier.clickable {
+                                selectedDateIdx = idx
+                                dateBegin = ymd
+                                dateEnd = ymd
+                            }
                         ) {
                             Text(
                                 text = "$label $shortDate",
-                                fontSize = 11.sp,
+                                fontSize = 10.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (selected) Color.White else Color(0xFF334155),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
                             )
                         }
                     }
@@ -3595,40 +3667,18 @@ private fun FreeRoomDialog(onDismiss: () -> Unit) {
                         ) {
                             Text(
                                 text = cname.replace("校区", ""),
-                                fontSize = 11.sp,
+                                fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (selected) Color(0xFF15803D) else Color(0xFF475569),
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                             )
                         }
                     }
                 }
 
-                // Period chips
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(periodOptions.size) { idx ->
-                        val (label, _, _) = periodOptions[idx]
-                        val selected = selectedPeriodIdx == idx
-                        Surface(
-                            color = if (selected) Color(0xFFEFF6FF) else Color(0xFFF8FAFC),
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(0.8.dp, if (selected) Color(0xFF1E5EFF) else Color(0xFFE2E8F0)),
-                            modifier = Modifier.clickable { selectedPeriodIdx = idx }
-                        ) {
-                            Text(
-                                text = label,
-                                fontSize = 11.5.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) Color(0xFF1E5EFF) else Color(0xFF475569),
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                            )
-                        }
-                    }
-                }
-
-                // Building chips
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(filteredBuildings, key = { it.id.ifEmpty { "all" } }) { b ->
+                // 2. Building chips (教学楼)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    items(filteredBuildings, key = { it.id.ifEmpty { "all_b" } }) { b ->
                         val selected = selectedBuildingId == b.id
                         Surface(
                             color = if (selected) Color(0xFFFEF3C7) else Color(0xFFF8FAFC),
@@ -3638,29 +3688,266 @@ private fun FreeRoomDialog(onDismiss: () -> Unit) {
                         ) {
                             Text(
                                 text = b.label,
-                                fontSize = 11.5.sp,
+                                fontSize = 11.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 color = if (selected) Color(0xFFB45309) else Color(0xFF475569),
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
                     }
                 }
 
-                // Keyword + Search button row
+                // 3. Room Type chips (教室类型)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    items(FreeRoomService.roomTypeOptions, key = { it.first.ifEmpty { "all_t" } }) { (tid, tname) ->
+                        val selected = selectedRoomTypeId == tid
+                        Surface(
+                            color = if (selected) Color(0xFFEDE9FE) else Color(0xFFF8FAFC),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(0.8.dp, if (selected) Color(0xFF7C3AED) else Color(0xFFE2E8F0)),
+                            modifier = Modifier.clickable { selectedRoomTypeId = tid }
+                        ) {
+                            Text(
+                                text = tname,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) Color(0xFF6D28D9) else Color(0xFF475569),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                // 4. Time mode toggle (按小节 / 按使用时间) + presets
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = if (timeMode == "0") Color(0xFF1E5EFF) else Color(0xFFF1F5F9),
+                        shape = RoundedCornerShape(7.dp),
+                        modifier = Modifier.clickable { timeMode = "0" }
+                    ) {
+                        Text(
+                            text = "按小节",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (timeMode == "0") Color.White else Color(0xFF475569),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                        )
+                    }
+                    Surface(
+                        color = if (timeMode == "1") Color(0xFF1E5EFF) else Color(0xFFF1F5F9),
+                        shape = RoundedCornerShape(7.dp),
+                        modifier = Modifier.clickable { timeMode = "1" }
+                    ) {
+                        Text(
+                            text = "按时间",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (timeMode == "1") Color.White else Color(0xFF475569),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                        )
+                    }
+
+                    if (timeMode == "0") {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            items(periodOptions.size) { idx ->
+                                val (label, s, e) = periodOptions[idx]
+                                val selected = customStartSec == s.toString() && customEndSec == e.toString()
+                                Surface(
+                                    color = if (selected) Color(0xFFEFF6FF) else Color(0xFFF8FAFC),
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(0.8.dp, if (selected) Color(0xFF1E5EFF) else Color(0xFFE2E8F0)),
+                                    modifier = Modifier.clickable {
+                                        selectedPeriodIdx = idx
+                                        customStartSec = s.toString()
+                                        customEndSec = e.toString()
+                                    }
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) Color(0xFF1E5EFF) else Color(0xFF475569),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            items(timePresetOptions) { (tb, te) ->
+                                val selected = timeBeginStr == tb && timeEndStr == te
+                                Surface(
+                                    color = if (selected) Color(0xFFEFF6FF) else Color(0xFFF8FAFC),
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(0.8.dp, if (selected) Color(0xFF1E5EFF) else Color(0xFFE2E8F0)),
+                                    modifier = Modifier.clickable {
+                                        timeBeginStr = tb
+                                        timeEndStr = te
+                                    }
+                                ) {
+                                    Text(
+                                        text = "$tb-$te",
+                                        fontSize = 11.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) Color(0xFF1E5EFF) else Color(0xFF475569),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 5. Expandable Advanced Options (日期范围 / 时间周期 / 自定义起止小节或时间 / 容量)
+                AnimatedVisibility(visible = showAdvanced) {
+                    Surface(
+                        color = Color(0xFFF8FAFC),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(0.7.dp, Color(0xFFE2E8F0)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedTextField(
+                                    value = dateBegin,
+                                    onValueChange = { dateBegin = it },
+                                    label = { Text("起始日期", fontSize = 10.sp) },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodySmall,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedTextField(
+                                    value = dateEnd,
+                                    onValueChange = { dateEnd = it },
+                                    label = { Text("结束日期", fontSize = 10.sp) },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodySmall,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("周期: 每", fontSize = 11.sp, color = Color(0xFF475569))
+                                OutlinedTextField(
+                                    value = cycleCountText,
+                                    onValueChange = { s -> cycleCountText = s.filter(Char::isDigit).take(2) },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodySmall,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.width(56.dp)
+                                )
+                                listOf("1" to "天", "2" to "周").forEach { (ct, label) ->
+                                    Surface(
+                                        color = if (cycleType == ct) Color(0xFF1E5EFF) else Color.White,
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(0.7.dp, if (cycleType == ct) Color(0xFF1E5EFF) else Color(0xFFCBD5E1)),
+                                        modifier = Modifier.clickable { cycleType = ct }
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (cycleType == ct) Color.White else Color(0xFF475569),
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                                OutlinedTextField(
+                                    value = minSeats,
+                                    onValueChange = { s -> minSeats = s.filter(Char::isDigit).take(4) },
+                                    label = { Text("最小容量", fontSize = 10.sp) },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodySmall,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (timeMode == "0") {
+                                    OutlinedTextField(
+                                        value = customStartSec,
+                                        onValueChange = { s -> customStartSec = s.filter(Char::isDigit).take(2) },
+                                        label = { Text("起始小节(1-11)", fontSize = 10.sp) },
+                                        singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodySmall,
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    OutlinedTextField(
+                                        value = customEndSec,
+                                        onValueChange = { s -> customEndSec = s.filter(Char::isDigit).take(2) },
+                                        label = { Text("结束小节(1-11)", fontSize = 10.sp) },
+                                        singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodySmall,
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                } else {
+                                    OutlinedTextField(
+                                        value = timeBeginStr,
+                                        onValueChange = { timeBeginStr = it.take(5) },
+                                        label = { Text("起始时间(HH:mm)", fontSize = 10.sp) },
+                                        singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodySmall,
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    OutlinedTextField(
+                                        value = timeEndStr,
+                                        onValueChange = { timeEndStr = it.take(5) },
+                                        label = { Text("结束时间(HH:mm)", fontSize = 10.sp) },
+                                        singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodySmall,
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 6. Keyword + Reset + Search row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OutlinedTextField(
                         value = keyword,
                         onValueChange = { keyword = it },
-                        placeholder = { Text("教室号筛选（如 801、302）", fontSize = 12.sp) },
+                        placeholder = { Text("教室名筛选（如 801、302）", fontSize = 12.sp) },
                         singleLine = true,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.weight(1f)
                     )
+                    OutlinedButton(
+                        enabled = !isLoading,
+                        onClick = { resetFilters() },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 14.dp)
+                    ) {
+                        Text("重置", fontSize = 12.sp)
+                    }
                     Button(
                         enabled = !isLoading,
                         onClick = { runSearch() },
@@ -3677,13 +3964,13 @@ private fun FreeRoomDialog(onDismiss: () -> Unit) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val (_, shortDate, _) = dateOptions[selectedDateIdx]
-                    val (periodLabel, _, _) = periodOptions[selectedPeriodIdx]
+                    val timeSummary = if (timeMode == "1") "$timeBeginStr-$timeEndStr" else "第${customStartSec}-${customEndSec}节"
+                    val dateSummary = if (dateBegin == dateEnd) dateBegin.takeLast(5) else "${dateBegin.takeLast(5)}~${dateEnd.takeLast(5)}"
                     Text(
                         text = when {
                             isLoading -> "正在查询教务系统空教室..."
                             errorMsg != null -> errorMsg!!
-                            hasSearched -> "$shortDate $periodLabel · 共找到 ${rooms.size} 间空教室"
+                            hasSearched -> "$dateSummary $timeSummary · 共找到 ${rooms.size} 间空教室"
                             else -> "选择条件后点击查询"
                         },
                         fontSize = 11.5.sp,

@@ -1,9 +1,9 @@
 {
-  "version": "1.0.2",
-  "releaseNotes": "v1.0.2 更新内容：\n- 新增「🏫 空教室查询」：免登录直连陕理工教务系统，支持按日期、节次、北区/南区、常用教学楼与教室号实时筛选\n- 新增「⚡ 宿舍电费查询」：用户粘贴个人公众号链接后仅本机加密只读查询剩余电量与表状态，支持单表重试\n- 新增首页顶栏「🧰 工具」校园百宝箱，收纳空教室、宿舍电费与今天吃什么，还原本页置顶下节课完整宽度\n- 新增教务与学习通独立后台同步频率设置（教务默认改为每 2 天同步一次，学习通默认每 4 小时，均可自定义或关闭）",
-  "downloadUrl": "https://github.com/wcy4435/snut-helper/releases/download/v1.0.2/SnutHelper-v1.0.2.apk",
-  "mirrorDownloadUrl": "https://dl.cyw.skin/v1.0.2/SnutHelper-v1.0.2.apk",
-  "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v1.0.2",
+  "version": "1.1",
+  "releaseNotes": "v1.1 正式稳定版更新：\n- 空教室查询完整适配网页版全部筛选条件（教室类型、北区/南区全量教学楼、按小节/按使用时间切换、起止日期与天/周周期、最小座位数容量、一键重置）\n- 新增「⚡ 宿舍电费查询」（本机加密只读查剩余电量，支持单表重试与跳闸红字警示）\n- 首页顶栏新增「🧰 工具」校园百宝箱，还原本页置顶下一节课完整宽度\n- 新增教务（默认每 2 天）与学习通（默认每 4 小时）独立后台同步频率设置\n- 升级专属高速直连下载通道（dl.cyw.skin）并优化国内优先更新检查逻辑",
+  "downloadUrl": "https://github.com/wcy4435/snut-helper/releases/download/v1.1/SnutHelper-v1.1.apk",
+  "mirrorDownloadUrl": "https://dl.cyw.skin/v1.1/SnutHelper-v1.1.apk",
+  "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v1.1",
   "notice": {
     "id": "2026-12-03-kdocs-guide",
     "enabled": true,
