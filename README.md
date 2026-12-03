@@ -6,10 +6,10 @@
 
 [![Platform](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/wcy4435/snut-helper/releases)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](https://developer.android.com/jetpack/compose)
-[![Release](https://img.shields.io/badge/Version-v1.0.1-2563EB)](https://github.com/wcy4435/snut-helper/releases/latest)
+[![Release](https://img.shields.io/badge/Version-v1.0.2-2563EB)](https://github.com/wcy4435/snut-helper/releases/latest)
 [![License](https://img.shields.io/badge/License-GPL--3.0-111827)](LICENSE)
 
-[🚀 国内加速下载 APK](https://ghfast.top/https://github.com/wcy4435/snut-helper/releases/download/v1.0.1/SnutHelper-v1.0.1.apk) ·
+[🚀 国内加速下载 APK](https://ghfast.top/https://github.com/wcy4435/snut-helper/releases/download/v1.0.2/SnutHelper-v1.0.2.apk) ·
 [📦 Gitee 仓库](https://gitee.com/cyw06/snut-helper) ·
 [🐙 GitHub Releases](https://github.com/wcy4435/snut-helper/releases/latest)
 
@@ -23,13 +23,17 @@
 - **教务系统原生直连**：一键同步陕西理工大学树维教务系统课表，精准解析**课程名、上课教室、任课教师、周次与作息时间**（内置陕理工专属上下课铃声时间表，自动清理乱码，同时保留网页端 SSO 备用登录）。
 - **首页「下一节课」专属提示**：只要当天还有课，顶部实时展示今日剩余节数、下节课时间、课程名与上课地点，一眼锁定教室。
 - **长按拖拽调课**：支持在课表网格上直接长按拖动课程卡片调整时间，自由选择 **「仅本周生效」** 或 **「以后所有周生效」**，也支持手动添加/编辑/删除课程。
-- **汉中实时天气 + 今天吃什么**：顶栏集成汉中·汉台区实时天气（温度、阴晴与当日最高/最低温，点击查看详情）及陕理工校园干饭随机转盘。
-- **桌面今日课程小部件**：支持添加 Android 桌面小组件，不打开 App 也能直接查看今日课表与教室。
+- **校园百宝箱（顶栏「🧰 工具」）**：
+  - **🏫 空教室查询**：免登录直连陕理工教务系统，支持按日期、节次、北区/南区、常用教学楼与教室号实时筛选空闲教室及座位数。
+  - **⚡ 宿舍电费查询**：用户粘贴个人公众号链接后仅本机加密保存，支持只读查看宿舍剩余电量、累计用电与电表状态（不涉及任何缴费交易）。
+  - **🍜 今天吃什么**：陕理工食堂与周边美食随机转盘。
+- **汉中实时天气**：顶栏集成汉中·汉台区实时天气（温度、阴晴与当日最高/最低温，点击查看详情）。
+- **2×2 桌面今日课程小部件**：紧凑 2×2 桌面小组件（支持自由拉伸），不打开 App 也能直接查看今日剩余课表与教室。
 
 ### 📝 超星学习通作业助手
 - **原生并发加速同步**：支持学习通账号密码登录，多线程并发扫描全部课程作业，秒级拉取待交作业与截止时间。
 - **清晰状态区分**：自动区分 **「待完成」**、**「24h 内临期」** 与 **「未开始」**（未开始作业不混入紧急提醒），自动隐藏已过期作业。
-- **教务 / 学习通独立刷新**：两个平台完全分开刷新，互不干扰，避免频繁请求触发教务冷却限制。
+- **教务 / 学习通独立刷新与自定义同步频率**：两个平台完全分开刷新，支持在设置页分别调节后台自动同步频率（教务默认每 **2 天**一次，学习通默认每 **4 小时**一次，均可自定义或关闭改为纯手动），温和低频不触发限流。
 
 ### 🎓 考试安排与历年成绩
 - **考试日程与考场提醒**：同步教务考试安排（时间、地点、座位号），自动在考前 **24 小时** 与 **2 小时** 发送本地通知提醒。
@@ -52,7 +56,7 @@
 
 | 下载通道 | 说明 | 地址 |
 | :--- | :--- | :--- |
-| **国内加速直连（推荐）** | 校园网 / 流量免梯子直接下载 APK | [点击下载 SnutHelper-v1.0.1.apk](https://ghfast.top/https://github.com/wcy4435/snut-helper/releases/download/v1.0.1/SnutHelper-v1.0.1.apk) |
+| **国内加速直连（推荐）** | 校园网 / 流量免梯子直接下载 APK | [点击下载 SnutHelper-v1.0.2.apk](https://ghfast.top/https://github.com/wcy4435/snut-helper/releases/download/v1.0.2/SnutHelper-v1.0.2.apk) |
 | **Gitee 仓库** | 国内高速访问，查看更新与发行版 | [gitee.com/cyw06/snut-helper](https://gitee.com/cyw06/snut-helper/releases) |
 | **GitHub Releases** | 官方源码与自动构建发行版 | [github.com/wcy4435/snut-helper/releases](https://github.com/wcy4435/snut-helper/releases) |
 

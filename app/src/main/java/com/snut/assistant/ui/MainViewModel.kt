@@ -19,6 +19,7 @@ import com.snut.assistant.network.WeatherService
 import com.snut.assistant.notification.NotificationHelper
 import com.snut.assistant.notification.ReminderScheduler
 import com.snut.assistant.widget.TodayCourseWidgetProvider
+import com.snut.assistant.worker.SyncWorker
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,6 +51,8 @@ data class AccountUiState(
     val classRemindMinutes: Int = 20,
     val homeworkHours1: Int = 24,
     val homeworkHours2: Int = 2,
+    val snutSyncIntervalHours: Int = 48,
+    val chaoxingSyncIntervalHours: Int = 4,
     val currentTeachingWeek: Int = 13
 )
 
@@ -82,6 +85,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             classRemindMinutes = store.classRemindMinutesBefore,
             homeworkHours1 = store.homeworkRemindHours1,
             homeworkHours2 = store.homeworkRemindHours2,
+            snutSyncIntervalHours = store.snutSyncIntervalHours,
+            chaoxingSyncIntervalHours = store.chaoxingSyncIntervalHours,
             currentTeachingWeek = store.currentTeachingWeek
         )
     )
@@ -544,6 +549,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.value = _uiState.value.copy(homeworkHours2 = safe)
         viewModelScope.launch { ReminderScheduler.rescheduleAll(getApplication()) }
     }
+
+    fun setSnutSyncIntervalHours(hours: Int) {
+        val safe = hours.coerceIn(0, 24 * 30)
+        store.snutSyncIntervalHours = safe
+        _uiState.value = _uiState.value.copy(
+            snutSyncIntervalHours = safe,
+            statusMessage = if (safe == 0) "已关闭教务自动同步（仅手动刷新）" else "教务后台同步已设为每 ${formatSyncIntervalLabel(safe)} 一次"
+        )
+        SyncWorker.enqueuePeriodic(getApplication(), replaceExisting = true)
+    }
+
+    fun setChaoxingSyncIntervalHours(hours: Int) {
+        val safe = hours.coerceIn(0, 24 * 7)
+        store.chaoxingSyncIntervalHours = safe
+        _uiState.value = _uiState.value.copy(
+            chaoxingSyncIntervalHours = safe,
+            statusMessage = if (safe == 0) "已关闭学习通自动同步（仅手动刷新）" else "学习通后台同步已设为每 ${formatSyncIntervalLabel(safe)} 一次"
+        )
+        SyncWorker.enqueuePeriodic(getApplication(), replaceExisting = true)
+    }
+
+    private fun formatSyncIntervalLabel(hours: Int): String =
+        if (hours >= 24 && hours % 24 == 0) "${hours / 24} 天" else "$hours 小时"
 
     fun setCurrentTeachingWeek(week: Int) {
         val safe = week.coerceIn(1, 25)

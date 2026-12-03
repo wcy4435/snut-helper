@@ -19,11 +19,22 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.snut.assistant.data.SessionStore
+import com.snut.assistant.network.ElectricMeterBalance
+import com.snut.assistant.network.ElectricMeterService
+import com.snut.assistant.network.FreeRoomItem
+import com.snut.assistant.network.FreeRoomService
 import com.snut.assistant.network.RemoteNotice
 import com.snut.assistant.network.UpdateChecker
 import com.snut.assistant.network.WeatherInfo
 import com.snut.assistant.widget.TodayCourseWidgetProvider
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.text.style.TextAlign
+import java.text.SimpleDateFormat
+import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -569,6 +580,8 @@ fun SnutAssistantRoot(vm: MainViewModel = viewModel()) {
                             classRemindMinutes = uiState.classRemindMinutes,
                             homeworkHours1 = uiState.homeworkHours1,
                             homeworkHours2 = uiState.homeworkHours2,
+                            snutSyncIntervalHours = uiState.snutSyncIntervalHours,
+                            chaoxingSyncIntervalHours = uiState.chaoxingSyncIntervalHours,
                             onLoginSnutPassword = vm::loginSnutWithPassword,
                             onLoginChaoxingPassword = vm::loginChaoxingWithPassword,
                             onWebLoginSnut = { activeLogin = LoginTarget.SNUT },
@@ -585,6 +598,8 @@ fun SnutAssistantRoot(vm: MainViewModel = viewModel()) {
                             onSetClassRemindMinutes = vm::setClassRemindMinutes,
                             onSetHomeworkHours1 = vm::setHomeworkHours1,
                             onSetHomeworkHours2 = vm::setHomeworkHours2,
+                            onSetSnutSyncIntervalHours = vm::setSnutSyncIntervalHours,
+                            onSetChaoxingSyncIntervalHours = vm::setChaoxingSyncIntervalHours,
                             onClearSessions = { vm.clearSessions() }
                         )
                     }
@@ -744,9 +759,38 @@ private fun ScheduleTab(
     var pendingDragMove by remember { mutableStateOf<PendingDragMove?>(null) }
     var showLunchDialog by remember { mutableStateOf(false) }
     var showWeatherDialog by remember { mutableStateOf(false) }
+    var showFreeRoomDialog by remember { mutableStateOf(false) }
+    var showElectricDialog by remember { mutableStateOf(false) }
+    var showToolsDialog by remember { mutableStateOf(false) }
+
+    if (showToolsDialog) {
+        CampusToolsDialog(
+            onDismiss = { showToolsDialog = false },
+            onOpenFreeRoom = {
+                showToolsDialog = false
+                showFreeRoomDialog = true
+            },
+            onOpenElectric = {
+                showToolsDialog = false
+                showElectricDialog = true
+            },
+            onOpenLunch = {
+                showToolsDialog = false
+                showLunchDialog = true
+            }
+        )
+    }
 
     if (showLunchDialog) {
         LunchPickerDialog(onDismiss = { showLunchDialog = false })
+    }
+
+    if (showFreeRoomDialog) {
+        FreeRoomDialog(onDismiss = { showFreeRoomDialog = false })
+    }
+
+    if (showElectricDialog) {
+        ElectricMeterDialog(onDismiss = { showElectricDialog = false })
     }
 
     if (showWeatherDialog) {
@@ -982,17 +1026,18 @@ private fun ScheduleTab(
                     )
                 }
 
-                // Compact Lunch Picker Pill
+                // Compact Campus Toolbox Pill (空教室 / 宿舍电费 / 吃什么)
                 Surface(
-                    color = Color(0xFFFEF3C7),
+                    color = Color(0xFFEFF6FF),
                     shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.clickable { showLunchDialog = true }
+                    border = BorderStroke(0.6.dp, Color(0xFFBFDBFE)),
+                    modifier = Modifier.clickable { showToolsDialog = true }
                 ) {
                     Text(
-                        text = "🍜 吃什么",
+                        text = "🧰 工具",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFFB45309),
+                        color = Color(0xFF1E5EFF),
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
                     )
                 }
@@ -2141,6 +2186,8 @@ private fun SettingsTab(
     classRemindMinutes: Int,
     homeworkHours1: Int,
     homeworkHours2: Int,
+    snutSyncIntervalHours: Int,
+    chaoxingSyncIntervalHours: Int,
     onLoginSnutPassword: (String, String) -> Unit,
     onLoginChaoxingPassword: (String, String) -> Unit,
     onWebLoginSnut: () -> Unit,
@@ -2157,6 +2204,8 @@ private fun SettingsTab(
     onSetClassRemindMinutes: (Int) -> Unit,
     onSetHomeworkHours1: (Int) -> Unit,
     onSetHomeworkHours2: (Int) -> Unit,
+    onSetSnutSyncIntervalHours: (Int) -> Unit,
+    onSetChaoxingSyncIntervalHours: (Int) -> Unit,
     onClearSessions: () -> Unit
 ) {
     var customInputTitle by remember { mutableStateOf<String?>(null) }
@@ -2343,6 +2392,42 @@ private fun SettingsTab(
                                     customInputCallback = onSetHomeworkHours2
                                 },
                                 label = { Text("自定义") }
+                            )
+                        }
+                    }
+
+                    Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(Color(0xFFF1F5F9)))
+
+                    val snutFreqText = when {
+                        snutSyncIntervalHours <= 0 -> "仅手动"
+                        snutSyncIntervalHours >= 24 && snutSyncIntervalHours % 24 == 0 -> "每 ${snutSyncIntervalHours / 24} 天"
+                        else -> "每 ${snutSyncIntervalHours} 小时"
+                    }
+                    Text("教务后台自动同步：$snutFreqText", style = MaterialTheme.typography.bodyMedium)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val snutOptions = listOf(0 to "关闭", 24 to "1天", 48 to "2天(默认)", 72 to "3天", 168 to "7天")
+                        items(snutOptions) { (hrs, label) ->
+                            FilterChip(
+                                selected = snutSyncIntervalHours == hrs,
+                                onClick = { onSetSnutSyncIntervalHours(hrs) },
+                                label = { Text(label, fontSize = 12.sp) }
+                            )
+                        }
+                    }
+
+                    val cxFreqText = when {
+                        chaoxingSyncIntervalHours <= 0 -> "仅手动"
+                        chaoxingSyncIntervalHours >= 24 && chaoxingSyncIntervalHours % 24 == 0 -> "每 ${chaoxingSyncIntervalHours / 24} 天"
+                        else -> "每 ${chaoxingSyncIntervalHours} 小时"
+                    }
+                    Text("学习通后台自动同步：$cxFreqText", style = MaterialTheme.typography.bodyMedium)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val cxOptions = listOf(0 to "关闭", 2 to "2小时", 4 to "4小时", 6 to "6小时", 12 to "12小时", 24 to "1天")
+                        items(cxOptions) { (hrs, label) ->
+                            FilterChip(
+                                selected = chaoxingSyncIntervalHours == hrs,
+                                onClick = { onSetChaoxingSyncIntervalHours(hrs) },
+                                label = { Text(label, fontSize = 12.sp) }
                             )
                         }
                     }
@@ -3349,6 +3434,819 @@ private fun RemoteNoticeDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun FreeRoomDialog(onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val dateFmt = remember { SimpleDateFormat("yyyy-MM-dd", Locale.CHINA) }
+    val shortFmt = remember { SimpleDateFormat("M/d", Locale.CHINA) }
+    val dateOptions = remember {
+        val labels = listOf("今天", "明天", "后天")
+        labels.mapIndexed { offset, label ->
+            val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, offset) }
+            Triple(label, shortFmt.format(cal.time), dateFmt.format(cal.time))
+        }
+    }
+    val periodOptions = remember {
+        listOf(
+            Triple("1-2节", 1, 2),
+            Triple("3-4节", 3, 4),
+            Triple("5-6节", 5, 6),
+            Triple("7-8节", 7, 8),
+            Triple("9-10节", 9, 10),
+            Triple("上午(1-4)", 1, 4),
+            Triple("下午(5-8)", 5, 8)
+        )
+    }
+    val defaultPeriodIndex = remember {
+        val nowMin = Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE) }
+        when {
+            nowMin < 10 * 60 -> 0
+            nowMin < 12 * 60 -> 1
+            nowMin < 16 * 60 -> 2
+            nowMin < 18 * 60 -> 3
+            else -> 4
+        }
+    }
+
+    var selectedDateIdx by remember { mutableIntStateOf(0) }
+    var selectedPeriodIdx by remember { mutableIntStateOf(defaultPeriodIndex) }
+    var selectedCampusId by remember { mutableStateOf("2") } // 默认北区
+    var selectedBuildingId by remember { mutableStateOf("") }
+    var keyword by remember { mutableStateOf("") }
+    var isLoading by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var rooms by remember { mutableStateOf<List<FreeRoomItem>>(emptyList()) }
+    var hasSearched by remember { mutableStateOf(false) }
+
+    val filteredBuildings = remember(selectedCampusId) {
+        FreeRoomService.buildingOptions.filter {
+            it.id.isEmpty() || selectedCampusId.isEmpty() || it.campusId == selectedCampusId
+        }
+    }
+
+    fun runSearch() {
+        scope.launch {
+            isLoading = true
+            errorMsg = null
+            val (_, _, dateYmd) = dateOptions[selectedDateIdx]
+            val (_, startSec, endSec) = periodOptions[selectedPeriodIdx]
+            val res = FreeRoomService.queryFreeRooms(
+                dateYmd = dateYmd,
+                startSection = startSec,
+                endSection = endSec,
+                campusId = selectedCampusId,
+                buildingId = selectedBuildingId,
+                keyword = keyword
+            )
+            rooms = res.rooms
+            errorMsg = res.error
+            hasSearched = true
+            isLoading = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        runSearch()
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            color = Color.White,
+            shape = RoundedCornerShape(22.dp),
+            shadowElevation = 12.dp,
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .fillMaxHeight(0.84f)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "🏫 陕理工空教室查询",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF0F172A)
+                        )
+                        Text(
+                            text = "免登录直连教务系统 · 实时查询空闲教室",
+                            fontSize = 11.sp,
+                            color = Color(0xFF64748B)
+                        )
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "关闭", tint = Color(0xFF64748B), modifier = Modifier.size(18.dp))
+                    }
+                }
+
+                // Date + Campus compact row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    dateOptions.forEachIndexed { idx, (label, shortDate, _) ->
+                        val selected = selectedDateIdx == idx
+                        Surface(
+                            color = if (selected) Color(0xFF1E5EFF) else Color(0xFFF1F5F9),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.clickable { selectedDateIdx = idx }
+                        ) {
+                            Text(
+                                text = "$label $shortDate",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) Color.White else Color(0xFF334155),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    FreeRoomService.campusOptions.forEach { (cid, cname) ->
+                        val selected = selectedCampusId == cid
+                        Surface(
+                            color = if (selected) Color(0xFFDCFCE7) else Color(0xFFF8FAFC),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(0.6.dp, if (selected) Color(0xFF86EFAC) else Color(0xFFE2E8F0)),
+                            modifier = Modifier.clickable {
+                                selectedCampusId = cid
+                                if (selectedBuildingId.isNotEmpty() &&
+                                    FreeRoomService.buildingOptions.none { it.id == selectedBuildingId && (cid.isEmpty() || it.campusId == cid) }
+                                ) {
+                                    selectedBuildingId = ""
+                                }
+                            }
+                        ) {
+                            Text(
+                                text = cname.replace("校区", ""),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) Color(0xFF15803D) else Color(0xFF475569),
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Period chips
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(periodOptions.size) { idx ->
+                        val (label, _, _) = periodOptions[idx]
+                        val selected = selectedPeriodIdx == idx
+                        Surface(
+                            color = if (selected) Color(0xFFEFF6FF) else Color(0xFFF8FAFC),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(0.8.dp, if (selected) Color(0xFF1E5EFF) else Color(0xFFE2E8F0)),
+                            modifier = Modifier.clickable { selectedPeriodIdx = idx }
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) Color(0xFF1E5EFF) else Color(0xFF475569),
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Building chips
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(filteredBuildings, key = { it.id.ifEmpty { "all" } }) { b ->
+                        val selected = selectedBuildingId == b.id
+                        Surface(
+                            color = if (selected) Color(0xFFFEF3C7) else Color(0xFFF8FAFC),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(0.8.dp, if (selected) Color(0xFFF59E0B) else Color(0xFFE2E8F0)),
+                            modifier = Modifier.clickable { selectedBuildingId = b.id }
+                        ) {
+                            Text(
+                                text = b.label,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) Color(0xFFB45309) else Color(0xFF475569),
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Keyword + Search button row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = keyword,
+                        onValueChange = { keyword = it },
+                        placeholder = { Text("教室号筛选（如 801、302）", fontSize = 12.sp) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        enabled = !isLoading,
+                        onClick = { runSearch() },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)
+                    ) {
+                        Text(if (isLoading) "查询中" else "查询", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                // Status summary
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val (_, shortDate, _) = dateOptions[selectedDateIdx]
+                    val (periodLabel, _, _) = periodOptions[selectedPeriodIdx]
+                    Text(
+                        text = when {
+                            isLoading -> "正在查询教务系统空教室..."
+                            errorMsg != null -> errorMsg!!
+                            hasSearched -> "$shortDate $periodLabel · 共找到 ${rooms.size} 间空教室"
+                            else -> "选择条件后点击查询"
+                        },
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (errorMsg != null) Color(0xFFDC2626) else Color(0xFF1E5EFF)
+                    )
+                }
+
+                // Results list
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFFF8FAFC))
+                ) {
+                    when {
+                        isLoading -> {
+                            CircularProgressIndicator(
+                                modifier = Modifier.align(Alignment.Center).size(28.dp),
+                                strokeWidth = 2.5.dp
+                            )
+                        }
+                        rooms.isEmpty() && hasSearched && errorMsg == null -> {
+                            Text(
+                                text = "当前时段与楼栋下暂无空闲教室\n可切换其他教学楼或校区试试",
+                                fontSize = 12.sp,
+                                color = Color(0xFF64748B),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.align(Alignment.Center).padding(16.dp)
+                            )
+                        }
+                        else -> {
+                            LazyColumn(
+                                contentPadding = PaddingValues(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                items(rooms) { room ->
+                                    Surface(
+                                        color = Color.White,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(0.6.dp, Color(0xFFE2E8F0)),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = room.name,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFF0F172A)
+                                                )
+                                                Text(
+                                                    text = "${room.campus} · ${room.building}",
+                                                    fontSize = 11.sp,
+                                                    color = Color(0xFF64748B)
+                                                )
+                                            }
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                if (room.type.isNotBlank()) {
+                                                    Surface(
+                                                        color = Color(0xFFF1F5F9),
+                                                        shape = RoundedCornerShape(6.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = room.type,
+                                                            fontSize = 10.sp,
+                                                            color = Color(0xFF475569),
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        )
+                                                    }
+                                                }
+                                                if (room.seats.isNotBlank()) {
+                                                    Surface(
+                                                        color = Color(0xFFEFF6FF),
+                                                        shape = RoundedCornerShape(6.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = "${room.seats}座",
+                                                            fontSize = 10.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color(0xFF1E5EFF),
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ElectricMeterDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val store = remember { SessionStore(context) }
+    val scope = rememberCoroutineScope()
+
+    var savedOpenId by remember { mutableStateOf(store.electricOpenId) }
+    var editingLink by remember { mutableStateOf(savedOpenId.isBlank()) }
+    var inputLink by remember { mutableStateOf("") }
+    var isLoading by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var meters by remember { mutableStateOf<List<ElectricMeterBalance>>(emptyList()) }
+
+    fun queryNow(openIdToUse: String) {
+        scope.launch {
+            isLoading = true
+            errorMsg = null
+            val res = ElectricMeterService.fetchMetersAndBalances(openIdToUse)
+            meters = res.meters
+            errorMsg = res.error
+            isLoading = false
+        }
+    }
+
+    LaunchedEffect(savedOpenId) {
+        if (savedOpenId.isNotBlank() && !editingLink) {
+            queryNow(savedOpenId)
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            color = Color.White,
+            shape = RoundedCornerShape(22.dp),
+            shadowElevation = 12.dp,
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .padding(vertical = 20.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "⚡ 宿舍电费查询",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF0F172A)
+                        )
+                        Text(
+                            text = "仅本机只读查询剩余电量 · 缴费请前往官方公众号",
+                            fontSize = 11.sp,
+                            color = Color(0xFF64748B)
+                        )
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "关闭", tint = Color(0xFF64748B), modifier = Modifier.size(18.dp))
+                    }
+                }
+
+                if (editingLink) {
+                    Surface(
+                        color = Color(0xFFF8FAFC),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(0.7.dp, Color(0xFFE2E8F0)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "首次绑定步骤（仅需操作一次）：",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF0F172A)
+                            )
+                            Text(
+                                text = "1. 在微信打开学校电费公众号 → 点击电费查询页面\n2. 点击右上角「···」→「复制链接」\n3. 粘贴到下方输入框即可（openId 永久有效，仅加密存本机，切勿发给他人）",
+                                fontSize = 11.5.sp,
+                                lineHeight = 17.sp,
+                                color = Color(0xFF475569)
+                            )
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = inputLink,
+                        onValueChange = { inputLink = it },
+                        label = { Text("粘贴电费页面链接或 openId", fontSize = 12.sp) },
+                        placeholder = { Text("https://hqkddk.snut.edu.cn/electricmeter/...", fontSize = 11.sp) },
+                        maxLines = 3,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (!errorMsg.isNullOrBlank()) {
+                        Text(
+                            text = errorMsg!!,
+                            fontSize = 11.5.sp,
+                            color = Color(0xFFDC2626)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (savedOpenId.isNotBlank()) {
+                            OutlinedButton(
+                                onClick = {
+                                    editingLink = false
+                                    errorMsg = null
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) { Text("取消", fontSize = 13.sp) }
+                        }
+                        Button(
+                            enabled = inputLink.isNotBlank() && !isLoading,
+                            onClick = {
+                                val extracted = ElectricMeterService.extractOpenId(inputLink)
+                                if (extracted.isBlank()) {
+                                    errorMsg = "未检测到 openId，请确保复制的是微信电费页面的完整链接"
+                                } else {
+                                    store.electricOpenId = extracted
+                                    savedOpenId = extracted
+                                    editingLink = false
+                                    errorMsg = null
+                                    queryNow(extracted)
+                                }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("保存并查询", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                } else {
+                    if (isLoading) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().height(120.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 2.5.dp)
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text("正在查询宿舍电表实时余额...", fontSize = 12.sp, color = Color(0xFF64748B))
+                            }
+                        }
+                    } else if (!errorMsg.isNullOrBlank()) {
+                        Surface(
+                            color = Color(0xFFFEF2F2),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = errorMsg!!,
+                                fontSize = 12.sp,
+                                color = Color(0xFFDC2626),
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 380.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            meters.forEachIndexed { idx, m ->
+                                val isWarningStatus = m.status.contains("跳闸") || m.status.contains("失败") || m.status.contains("欠费") || m.status.contains("断")
+                                val remIsNum = m.remaining.toDoubleOrNull() != null
+                                val usedIsNum = m.totalUsed.toDoubleOrNull() != null
+                                val lightIsNum = m.lightingRemaining.toDoubleOrNull() != null
+                                Surface(
+                                    color = Color(0xFFF8FAFC),
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(0.8.dp, if (isWarningStatus) Color(0xFFFECACA) else Color(0xFFE2E8F0)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = m.userAddress.ifBlank { m.userName.ifBlank { "已绑定电表" } },
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFF0F172A)
+                                                )
+                                                if (m.meterCode.isNotBlank()) {
+                                                    Text(
+                                                        text = "表号：${m.meterCode}",
+                                                        fontSize = 11.sp,
+                                                        color = Color(0xFF64748B)
+                                                    )
+                                                }
+                                            }
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                if (m.status.contains("失败")) {
+                                                    Surface(
+                                                        color = Color(0xFFEFF6FF),
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        modifier = Modifier.clickable(enabled = !isLoading) {
+                                                            scope.launch {
+                                                                isLoading = true
+                                                                val updated = ElectricMeterService.querySingleMeter(savedOpenId, m)
+                                                                meters = meters.toMutableList().also { it[idx] = updated }
+                                                                isLoading = false
+                                                            }
+                                                        }
+                                                    ) {
+                                                        Text(
+                                                            text = "重试",
+                                                            fontSize = 10.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color(0xFF1E5EFF),
+                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Surface(
+                                                    color = if (isWarningStatus) Color(0xFFFEE2E2) else Color(0xFFDCFCE7),
+                                                    shape = RoundedCornerShape(8.dp)
+                                                ) {
+                                                    Text(
+                                                        text = m.status,
+                                                        fontSize = 10.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (isWarningStatus) Color(0xFFDC2626) else Color(0xFF15803D),
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Surface(
+                                                color = if (remIsNum) Color(0xFFEFF6FF) else Color(0xFFFEF2F2),
+                                                shape = RoundedCornerShape(10.dp),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Column(modifier = Modifier.padding(10.dp)) {
+                                                    Text(
+                                                        text = when {
+                                                            m.isAfterMoney -> "用户余额"
+                                                            m.isThirdPartyMeter -> "空调剩余"
+                                                            else -> "电表剩余"
+                                                        },
+                                                        fontSize = 11.sp,
+                                                        color = Color(0xFF475569)
+                                                    )
+                                                    Text(
+                                                        text = if (remIsNum) "${m.remaining} ${if (m.isAfterMoney) "元" else "度"}" else m.remaining,
+                                                        fontSize = if (remIsNum) 20.sp else 16.sp,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        color = if (remIsNum) Color(0xFF1E5EFF) else Color(0xFFDC2626)
+                                                    )
+                                                }
+                                            }
+
+                                            if (m.isThirdPartyMeter && m.lightingRemaining.isNotBlank()) {
+                                                Surface(
+                                                    color = Color(0xFFECFDF5),
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Column(modifier = Modifier.padding(10.dp)) {
+                                                        Text("照明剩余", fontSize = 11.sp, color = Color(0xFF475569))
+                                                        Text(
+                                                            text = if (lightIsNum) "${m.lightingRemaining} 度" else m.lightingRemaining,
+                                                            fontSize = if (lightIsNum) 20.sp else 16.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = if (lightIsNum) Color(0xFF059669) else Color(0xFFDC2626)
+                                                        )
+                                                    }
+                                                }
+                                            } else if (m.totalUsed.isNotBlank()) {
+                                                Surface(
+                                                    color = Color.White,
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    border = BorderStroke(0.6.dp, Color(0xFFE2E8F0)),
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Column(modifier = Modifier.padding(10.dp)) {
+                                                        Text("累计用电", fontSize = 11.sp, color = Color(0xFF475569))
+                                                        Text(
+                                                            text = if (usedIsNum) "${m.totalUsed} 度" else m.totalUsed,
+                                                            fontSize = if (usedIsNum) 18.sp else 15.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = if (usedIsNum) Color(0xFF334155) else Color(0xFF64748B)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(
+                                onClick = {
+                                    inputLink = ""
+                                    errorMsg = null
+                                    editingLink = true
+                                },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                            ) { Text("更换链接", fontSize = 12.sp) }
+                            TextButton(
+                                onClick = {
+                                    store.electricOpenId = ""
+                                    savedOpenId = ""
+                                    meters = emptyList()
+                                    inputLink = ""
+                                    errorMsg = null
+                                    editingLink = true
+                                },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                            ) { Text("清除", fontSize = 12.sp, color = Color(0xFFDC2626)) }
+                        }
+                        Button(
+                            enabled = !isLoading,
+                            onClick = { queryNow(savedOpenId) },
+                            shape = RoundedCornerShape(10.dp)
+                        ) { Text("刷新电量", fontSize = 13.sp) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CampusToolsDialog(
+    onDismiss: () -> Unit,
+    onOpenFreeRoom: () -> Unit,
+    onOpenElectric: () -> Unit,
+    onOpenLunch: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "🧰 校园百宝箱",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                CampusToolItemCard(
+                    emoji = "🏫",
+                    title = "空教室查询",
+                    subtitle = "免登录直连教务，实时查询北区/南区空闲教室",
+                    accentBg = Color(0xFFEFF6FF),
+                    onClick = onOpenFreeRoom
+                )
+                CampusToolItemCard(
+                    emoji = "⚡",
+                    title = "宿舍电费查询",
+                    subtitle = "仅本机加密只读查看宿舍剩余电量与表状态",
+                    accentBg = Color(0xFFECFDF5),
+                    onClick = onOpenElectric
+                )
+                CampusToolItemCard(
+                    emoji = "🍜",
+                    title = "今天吃什么",
+                    subtitle = "陕理工食堂 & 周边美食随机转盘",
+                    accentBg = Color(0xFFFEF3C7),
+                    onClick = onOpenLunch
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("关闭") }
+        }
+    )
+}
+
+@Composable
+private fun CampusToolItemCard(
+    emoji: String,
+    title: String,
+    subtitle: String,
+    accentBg: Color,
+    onClick: () -> Unit
+) {
+    Surface(
+        color = Color(0xFFF8FAFC),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(0.7.dp, Color(0xFFE2E8F0)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                color = accentBg,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(emoji, fontSize = 18.sp)
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                Text(subtitle, fontSize = 11.5.sp, color = Color(0xFF64748B))
+            }
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = Color(0xFF94A3B8),
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }

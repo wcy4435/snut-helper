@@ -86,6 +86,20 @@ class SessionStore(context: Context) {
         get() = prefs.getString(KEY_DISMISSED_NOTICE_ID, "") ?: ""
         set(value) = prefs.edit().putString(KEY_DISMISSED_NOTICE_ID, value).apply()
 
+    var electricOpenId: String
+        get() = prefs.getString(KEY_ELECTRIC_OPEN_ID, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_ELECTRIC_OPEN_ID, value).apply()
+
+    // 0 = manual only; default 48 hours (2 days) for SNUT EAMS
+    var snutSyncIntervalHours: Int
+        get() = prefs.getInt(KEY_SNUT_SYNC_INTERVAL_HOURS, 48)
+        set(value) = prefs.edit().putInt(KEY_SNUT_SYNC_INTERVAL_HOURS, value.coerceAtLeast(0)).apply()
+
+    // 0 = manual only; default 4 hours for Chaoxing assignments
+    var chaoxingSyncIntervalHours: Int
+        get() = prefs.getInt(KEY_CHAOXING_SYNC_INTERVAL_HOURS, 4)
+        set(value) = prefs.edit().putInt(KEY_CHAOXING_SYNC_INTERVAL_HOURS, value.coerceAtLeast(0)).apply()
+
     fun hasSnutSession(): Boolean = snutCookies.isNotBlank()
     fun hasChaoxingSession(): Boolean = chaoxingCookies.contains("UID") || chaoxingCookies.contains("_uid")
     fun hasSnutCredentials(): Boolean = snutUsername.isNotBlank() && snutPassword.isNotBlank()
@@ -108,6 +122,9 @@ class SessionStore(context: Context) {
         private const val KEY_HW_HOURS_2 = "hw_hours_2"
         private const val KEY_CURRENT_WEEK = "current_teaching_week"
         private const val KEY_DISMISSED_NOTICE_ID = "dismissed_notice_id"
+        private const val KEY_ELECTRIC_OPEN_ID = "electric_open_id"
+        private const val KEY_SNUT_SYNC_INTERVAL_HOURS = "snut_sync_interval_hours"
+        private const val KEY_CHAOXING_SYNC_INTERVAL_HOURS = "chaoxing_sync_interval_hours"
 
         const val SNUT_LOGIN_URL = "http://jwgl.snut.edu.cn/eams/loginExt.action"
         const val DEFAULT_SNUT_SCHEDULE_URL = "http://jwgl.snut.edu.cn/eams/courseTableForStd.action"

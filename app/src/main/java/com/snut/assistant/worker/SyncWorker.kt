@@ -3,6 +3,7 @@ package com.snut.assistant.worker
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
@@ -14,6 +15,7 @@ import com.snut.assistant.network.ChaoxingSyncService
 import com.snut.assistant.network.SnutSyncService
 import com.snut.assistant.notification.NotificationHelper
 import com.snut.assistant.notification.ReminderScheduler
+import com.snut.assistant.widget.TodayCourseWidgetProvider
 import java.util.concurrent.TimeUnit
 
 class SyncWorker(
@@ -25,8 +27,11 @@ class SyncWorker(
         val ctx = applicationContext
         val store = SessionStore(ctx)
         val db = AppDatabase.getInstance(ctx)
+        val target = inputData.getString(KEY_TARGET) ?: TARGET_ALL
 
-        if (store.hasSnutSession() || store.hasSnutCredentials()) {
+        if ((target == TARGET_SNUT || target == TARGET_ALL) &&
+            (store.hasSnutSession() || store.hasSnutCredentials())
+        ) {
             when (val res = SnutSyncService(store).fetchSchedule()) {
                 is SnutSyncService.SyncResult.Success -> {
                     db.courseDao().replaceAll(res.courses)
@@ -45,12 +50,14 @@ class SyncWorker(
             val (ex, gr) = SnutSyncService(store).fetchExamsAndGrades()
             if (ex.isNotEmpty()) db.examDao().replaceAll(ex)
             if (gr.isNotEmpty()) db.gradeDao().replaceAll(gr)
+            TodayCourseWidgetProvider.updateAllWidgets(ctx)
         }
 
-        if (store.hasChaoxingSession() || store.hasChaoxingCredentials()) {
+        if ((target == TARGET_CHAOXING || target == TARGET_ALL) &&
+            (store.hasChaoxingSession() || store.hasChaoxingCredentials())
+        ) {
             when (val res = ChaoxingSyncService(store).fetchAssignments()) {
                 is ChaoxingSyncService.SyncResult.Success -> {
-                    // Preserve existing notification flags
                     val merged = res.assignments.map { incoming ->
                         val old = db.assignmentDao().getById(incoming.id)
                         if (old != null) {
@@ -82,21 +89,50 @@ class SyncWorker(
     }
 
     companion object {
-        private const val WORK_NAME = "snut_chaoxing_periodic_sync"
+        private const val LEGACY_WORK_NAME = "snut_chaoxing_periodic_sync"
+        private const val WORK_NAME_SNUT = "snut_only_periodic_sync"
+        private const val WORK_NAME_CHAOXING = "chaoxing_only_periodic_sync"
+        private const val KEY_TARGET = "sync_target"
+        private const val TARGET_SNUT = "SNUT"
+        private const val TARGET_CHAOXING = "CHAOXING"
+        private const val TARGET_ALL = "ALL"
 
-        fun enqueuePeriodic(context: Context) {
+        fun enqueuePeriodic(context: Context, replaceExisting: Boolean = false) {
+            val wm = WorkManager.getInstance(context)
+            // Cancel legacy combined 4h worker so SNUT doesn't run every 4h
+            wm.cancelUniqueWork(LEGACY_WORK_NAME)
+
+            val store = SessionStore(context)
+            val policy = if (replaceExisting) {
+                ExistingPeriodicWorkPolicy.UPDATE
+            } else {
+                ExistingPeriodicWorkPolicy.KEEP
+            }
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
-            val request = PeriodicWorkRequestBuilder<SyncWorker>(4, TimeUnit.HOURS)
-                .setConstraints(constraints)
-                .build()
 
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-                WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
-                request
-            )
+            val snutHours = store.snutSyncIntervalHours
+            if (snutHours <= 0) {
+                wm.cancelUniqueWork(WORK_NAME_SNUT)
+            } else {
+                val req = PeriodicWorkRequestBuilder<SyncWorker>(snutHours.toLong(), TimeUnit.HOURS)
+                    .setConstraints(constraints)
+                    .setInputData(Data.Builder().putString(KEY_TARGET, TARGET_SNUT).build())
+                    .build()
+                wm.enqueueUniquePeriodicWork(WORK_NAME_SNUT, policy, req)
+            }
+
+            val cxHours = store.chaoxingSyncIntervalHours
+            if (cxHours <= 0) {
+                wm.cancelUniqueWork(WORK_NAME_CHAOXING)
+            } else {
+                val req = PeriodicWorkRequestBuilder<SyncWorker>(cxHours.toLong(), TimeUnit.HOURS)
+                    .setConstraints(constraints)
+                    .setInputData(Data.Builder().putString(KEY_TARGET, TARGET_CHAOXING).build())
+                    .build()
+                wm.enqueueUniquePeriodicWork(WORK_NAME_CHAOXING, policy, req)
+            }
         }
     }
 }
