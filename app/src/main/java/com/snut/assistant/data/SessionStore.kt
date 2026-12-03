@@ -62,13 +62,39 @@ class SessionStore(context: Context) {
         get() = prefs.getInt(KEY_HW_HOURS_2, 2)
         set(value) = prefs.edit().putInt(KEY_HW_HOURS_2, value).apply()
 
+    var currentTeachingWeek: Int
+        get() = prefs.getInt(KEY_CURRENT_WEEK, 13).coerceIn(1, 25)
+        set(value) = prefs.edit().putInt(KEY_CURRENT_WEEK, value.coerceIn(1, 25)).apply()
+
+    var snutUsername: String
+        get() = prefs.getString(KEY_SNUT_USERNAME, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_SNUT_USERNAME, value).apply()
+
+    var snutPassword: String
+        get() = prefs.getString(KEY_SNUT_PASSWORD, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_SNUT_PASSWORD, value).apply()
+
+    var chaoxingPhone: String
+        get() = prefs.getString(KEY_CHAOXING_PHONE, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_CHAOXING_PHONE, value).apply()
+
+    var chaoxingPassword: String
+        get() = prefs.getString(KEY_CHAOXING_PASSWORD, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_CHAOXING_PASSWORD, value).apply()
+
     fun hasSnutSession(): Boolean = snutCookies.isNotBlank()
     fun hasChaoxingSession(): Boolean = chaoxingCookies.contains("UID") || chaoxingCookies.contains("_uid")
+    fun hasSnutCredentials(): Boolean = snutUsername.isNotBlank() && snutPassword.isNotBlank()
+    fun hasChaoxingCredentials(): Boolean = chaoxingPhone.isNotBlank() && chaoxingPassword.isNotBlank()
 
     companion object {
         private const val KEY_SNUT_COOKIES = "snut_cookies"
         private const val KEY_SNUT_SCHEDULE_URL = "snut_schedule_url"
         private const val KEY_CHAOXING_COOKIES = "chaoxing_cookies"
+        private const val KEY_SNUT_USERNAME = "snut_username"
+        private const val KEY_SNUT_PASSWORD = "snut_password"
+        private const val KEY_CHAOXING_PHONE = "chaoxing_phone"
+        private const val KEY_CHAOXING_PASSWORD = "chaoxing_password"
         private const val KEY_LAST_SNUT_SYNC = "last_snut_sync"
         private const val KEY_LAST_CHAOXING_SYNC = "last_chaoxing_sync"
         private const val KEY_CLASS_REMIND_MIN = "class_remind_min"
@@ -76,6 +102,7 @@ class SessionStore(context: Context) {
         private const val KEY_HW_NOTIFY_2H = "hw_notify_2h"
         private const val KEY_HW_HOURS_1 = "hw_hours_1"
         private const val KEY_HW_HOURS_2 = "hw_hours_2"
+        private const val KEY_CURRENT_WEEK = "current_teaching_week"
 
         const val SNUT_LOGIN_URL = "http://jwgl.snut.edu.cn/eams/loginExt.action"
         const val DEFAULT_SNUT_SCHEDULE_URL = "http://jwgl.snut.edu.cn/eams/courseTableForStd.action"

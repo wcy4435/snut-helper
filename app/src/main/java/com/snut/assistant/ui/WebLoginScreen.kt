@@ -1,11 +1,16 @@
 package com.snut.assistant.ui
 
 import android.annotation.SuppressLint
+import android.util.Log
 import android.webkit.CookieManager
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import okhttp3.Request
+import java.io.ByteArrayInputStream
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -49,8 +54,8 @@ import com.snut.assistant.network.HttpClients
 enum class LoginTarget(val title: String, val startUrl: String, val hint: String) {
     SNUT(
         title = "登录陕理工教务",
-        startUrl = "http://jwgl.snut.edu.cn",
-        hint = "登录成功后进入「我的课表」页面，再点右上角「保存」"
+        startUrl = "http://jwgl.snut.edu.cn/eams/ssoLogin.action",
+        hint = "通过统一身份认证登录成功后，进入「我的课表」再点右上角「保存」"
     ),
     CHAOXING(
         title = "登录超星学习通",
@@ -64,7 +69,7 @@ enum class LoginTarget(val title: String, val startUrl: String, val hint: String
 fun WebLoginScreen(
     target: LoginTarget,
     onBack: () -> Unit,
-    onCaptured: (cookies: String, currentUrl: String) -> Unit
+    onCaptured: (cookies: String, currentUrl: String, pageHtml: String) -> Unit
 ) {
     var currentUrl by remember { mutableStateOf(target.startUrl) }
     var isLoading by remember { mutableStateOf(true) }
@@ -122,7 +127,15 @@ fun WebLoginScreen(
                             } else {
                                 cm.getCookie(currentUrl).orEmpty()
                             }
-                            onCaptured(rawCookies, currentUrl)
+                            val wv = webViewRef
+                            if (target == LoginTarget.SNUT && wv != null) {
+                                wv.evaluateJavascript("document.documentElement.outerHTML") { rawJson ->
+                                    val unescaped = org.json.JSONTokener(rawJson ?: "\"\"").nextValue()?.toString().orEmpty()
+                                    onCaptured(rawCookies, currentUrl, unescaped)
+                                }
+                            } else {
+                                onCaptured(rawCookies, currentUrl, "")
+                            }
                         },
                         shape = RoundedCornerShape(20.dp),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
@@ -178,6 +191,29 @@ fun WebLoginScreen(
                 }
             }
 
+            if (target == LoginTarget.SNUT) {
+                Surface(color = Color.White, modifier = Modifier.fillMaxWidth()) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp)) {
+                        androidx.compose.material3.TextButton(onClick = { webViewRef?.loadUrl("http://jwgl.snut.edu.cn/eams/courseTableForStd.action") }) {
+                            Text("课表页")
+                        }
+                        androidx.compose.material3.TextButton(onClick = { webViewRef?.loadUrl("http://jwgl.snut.edu.cn/eams/stdExamTable.action") }) {
+                            Text("考试页")
+                        }
+                        androidx.compose.material3.TextButton(onClick = { webViewRef?.loadUrl("http://jwgl.snut.edu.cn/eams/teach/grade/course/person!historyCourseGrade.action?projectType=MAJOR") }) {
+                            Text("成绩页")
+                        }
+                        androidx.compose.material3.TextButton(onClick = {
+                            CookieManager.getInstance().removeAllCookies(null)
+                            CookieManager.getInstance().flush()
+                            webViewRef?.loadUrl("http://jwgl.snut.edu.cn/eams/ssoLogin.action")
+                        }) {
+                            Text("重登", color = Color(0xFFDC2626))
+                        }
+                    }
+                }
+            }
+
             if (isLoading) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
@@ -199,9 +235,77 @@ fun WebLoginScreen(
                         settings.builtInZoomControls = true
                         settings.displayZoomControls = false
                         settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                        // Use mobile Chrome UA so login pages render a responsive mobile layout without clipping
-                        settings.userAgentString = HttpClients.USER_AGENT
+                        // SNUT EAMS requires Desktop PC UA & fresh CSS/images (avoid stale 500 cache)
+                        settings.loadsImagesAutomatically = true
+                        if (target == LoginTarget.SNUT) {
+                            clearCache(true)
+                            settings.cacheMode = WebSettings.LOAD_NO_CACHE
+                            setInitialScale(0)
+                            settings.userAgentString = HttpClients.DESKTOP_USER_AGENT
+                        } else {
+                            settings.userAgentString = HttpClients.USER_AGENT
+                        }
                         webViewClient = object : WebViewClient() {
+                            override fun shouldInterceptRequest(
+                                view: WebView?,
+                                request: WebResourceRequest?
+                            ): WebResourceResponse? {
+                                val u = request?.url?.toString().orEmpty()
+                                if (target == LoginTarget.SNUT &&
+                                    u.startsWith("http://jwgl.snut.edu.cn/eams/static/")
+                                ) {
+                                    return runCatching {
+                                        val req = Request.Builder()
+                                            .url(u)
+                                            .header("User-Agent", HttpClients.DESKTOP_USER_AGENT)
+                                            .header("Referer", "http://jwgl.snut.edu.cn/eams/loginExt.action")
+                                            .get()
+                                            .build()
+                                        HttpClients.shared.newCall(req).execute().use { resp ->
+                                            if (!resp.isSuccessful) {
+                                                Log.w("SnutWebView", "Static HTTP ${resp.code}: $u")
+                                                null
+                                            } else {
+                                                val bytes = resp.body?.bytes() ?: ByteArray(0)
+                                                val mime = when {
+                                                    u.endsWith(".css", true) -> "text/css"
+                                                    u.endsWith(".js", true) -> "application/javascript"
+                                                    u.endsWith(".png", true) -> "image/png"
+                                                    u.endsWith(".jpg", true) || u.endsWith(".jpeg", true) -> "image/jpeg"
+                                                    u.endsWith(".gif", true) -> "image/gif"
+                                                    u.endsWith(".woff2", true) -> "font/woff2"
+                                                    u.endsWith(".woff", true) -> "font/woff"
+                                                    u.endsWith(".ttf", true) -> "font/ttf"
+                                                    else -> resp.header("Content-Type")?.substringBefore(";") ?: "application/octet-stream"
+                                                }
+                                                WebResourceResponse(mime, "UTF-8", ByteArrayInputStream(bytes))
+                                            }
+                                        }
+                                    }.onFailure {
+                                        Log.w("SnutWebView", "Static fetch err $u: ${it.message}")
+                                    }.getOrNull()
+                                }
+                                return super.shouldInterceptRequest(view, request)
+                            }
+
+                            override fun onReceivedError(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                                error: WebResourceError?
+                            ) {
+                                Log.w("SnutWebView", "Err ${error?.errorCode} ${error?.description} url=${request?.url}")
+                                super.onReceivedError(view, request, error)
+                            }
+
+                            override fun onReceivedHttpError(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                                errorResponse: WebResourceResponse?
+                            ) {
+                                Log.w("SnutWebView", "HTTP ${errorResponse?.statusCode} url=${request?.url}")
+                                super.onReceivedHttpError(view, request, errorResponse)
+                            }
+
                             override fun shouldOverrideUrlLoading(
                                 view: WebView?,
                                 request: WebResourceRequest?

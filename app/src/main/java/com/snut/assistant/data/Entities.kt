@@ -30,3 +30,25 @@ data class AssignmentEntity(
     val notified2h: Boolean = false,
     val updatedAt: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "exams")
+data class ExamEntity(
+    @PrimaryKey val id: String,
+    val courseName: String,
+    val examTime: String,
+    val location: String,
+    val seatNumber: String,
+    val examType: String = "期末考试",
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "grades")
+data class GradeEntity(
+    @PrimaryKey val id: String,
+    val semester: String,
+    val courseName: String,
+    val credit: String,
+    val score: String,
+    val gpa: String,
+    val updatedAt: Long = System.currentTimeMillis()
+)

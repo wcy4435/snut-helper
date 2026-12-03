@@ -1,7 +1,61 @@
 package com.snut.assistant.network
 
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+
+class MemoryCookieJar : CookieJar {
+    private val store = ConcurrentHashMap<String, MutableList<Cookie>>()
+
+    override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+        if (cookies.isEmpty()) return
+        val key = url.host.lowercase()
+        val list = store.getOrPut(key) { mutableListOf() }
+        synchronized(list) {
+            for (c in cookies) {
+                list.removeAll { it.name == c.name && it.domain == c.domain && it.path == c.path }
+                if (c.expiresAt > System.currentTimeMillis()) {
+                    list.add(c)
+                }
+            }
+        }
+    }
+
+    override fun loadForRequest(url: HttpUrl): List<Cookie> {
+        val now = System.currentTimeMillis()
+        val result = mutableListOf<Cookie>()
+        for ((_, list) in store) {
+            synchronized(list) {
+                list.removeAll { it.expiresAt <= now }
+                for (c in list) {
+                    if (c.matches(url)) {
+                        result.add(c)
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    fun cookieHeaderForDomain(domainSuffix: String): String {
+        val suffix = domainSuffix.lowercase()
+        val now = System.currentTimeMillis()
+        val merged = linkedMapOf<String, String>()
+        for ((host, list) in store) {
+            synchronized(list) {
+                for (c in list) {
+                    if (c.expiresAt > now && (host.endsWith(suffix) || c.domain.lowercase().endsWith(suffix))) {
+                        merged[c.name] = c.value
+                    }
+                }
+            }
+        }
+        return merged.entries.joinToString("; ") { "${it.key}=${it.value}" }
+    }
+}
 
 object HttpClients {
     const val USER_AGENT =
@@ -16,6 +70,12 @@ object HttpClients {
             .readTimeout(25, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
+            .build()
+    }
+
+    fun newSessionClient(cookieJar: MemoryCookieJar): OkHttpClient {
+        return shared.newBuilder()
+            .cookieJar(cookieJar)
             .build()
     }
 }

@@ -26,7 +26,7 @@ class SyncWorker(
         val store = SessionStore(ctx)
         val db = AppDatabase.getInstance(ctx)
 
-        if (store.hasSnutSession()) {
+        if (store.hasSnutSession() || store.hasSnutCredentials()) {
             when (val res = SnutSyncService(store).fetchSchedule()) {
                 is SnutSyncService.SyncResult.Success -> {
                     db.courseDao().replaceAll(res.courses)
@@ -42,9 +42,12 @@ class SyncWorker(
                 }
                 is SnutSyncService.SyncResult.Error -> Unit
             }
+            val (ex, gr) = SnutSyncService(store).fetchExamsAndGrades()
+            if (ex.isNotEmpty()) db.examDao().replaceAll(ex)
+            if (gr.isNotEmpty()) db.gradeDao().replaceAll(gr)
         }
 
-        if (store.hasChaoxingSession()) {
+        if (store.hasChaoxingSession() || store.hasChaoxingCredentials()) {
             when (val res = ChaoxingSyncService(store).fetchAssignments()) {
                 is ChaoxingSyncService.SyncResult.Success -> {
                     // Preserve existing notification flags

@@ -6,13 +6,20 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [CourseEntity::class, AssignmentEntity::class],
-    version = 1,
+    entities = [
+        CourseEntity::class,
+        AssignmentEntity::class,
+        ExamEntity::class,
+        GradeEntity::class
+    ],
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun courseDao(): CourseDao
     abstract fun assignmentDao(): AssignmentDao
+    abstract fun examDao(): ExamDao
+    abstract fun gradeDao(): GradeDao
 
     companion object {
         @Volatile
@@ -24,7 +31,10 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "snut_assistant.db"
-                ).build().also { instance = it }
+                )
+                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .build()
+                    .also { instance = it }
             }
         }
     }

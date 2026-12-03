@@ -8,29 +8,36 @@ import android.os.Build
 import com.snut.assistant.data.AppDatabase
 import com.snut.assistant.data.AssignmentEntity
 import com.snut.assistant.data.CourseEntity
+import com.snut.assistant.data.ExamEntity
 import com.snut.assistant.data.SessionStore
+import com.snut.assistant.data.WeekUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Locale
 
 object ReminderScheduler {
 
     /**
-     * SNUT standard class section start times (hour, minute) for sections 1..12.
+     * SNUT exact class section start times (hour, minute) for sections 1..12:
+     * Morning: 08:00 (50m) + 10m -> 09:00 (50m) + 20m -> 10:10 (50m) + 10m -> 11:10 (50m)
+     * Afternoon: 14:00 (50m) + 10m -> 15:00 (50m) + 20m -> 16:10 (50m) + 10m -> 17:10 (50m)
+     * Evening: 19:00 (50m) + 10m -> 20:00 (50m) + 20m -> 21:10 (50m) + 10m -> 22:10 (50m)
      */
     private val sectionStartTimes = mapOf(
         1 to (8 to 0),
-        2 to (8 to 55),
-        3 to (10 to 0),
-        4 to (10 to 55),
+        2 to (9 to 0),
+        3 to (10 to 10),
+        4 to (11 to 10),
         5 to (14 to 0),
-        6 to (14 to 55),
-        7 to (16 to 0),
-        8 to (16 to 55),
+        6 to (15 to 0),
+        7 to (16 to 10),
+        8 to (17 to 10),
         9 to (19 to 0),
-        10 to (19 to 55),
-        11 to (20 to 50),
-        12 to (21 to 40)
+        10 to (20 to 0),
+        11 to (21 to 10),
+        12 to (22 to 10)
     )
 
     suspend fun rescheduleAll(context: Context) = withContext(Dispatchers.IO) {
@@ -38,9 +45,11 @@ object ReminderScheduler {
         val store = SessionStore(context)
         val courses = db.courseDao().getAll()
         val assignments = db.assignmentDao().getPending()
+        val exams = db.examDao().getAll()
 
         scheduleCourseReminders(context, courses, store.classRemindMinutesBefore)
         scheduleHomeworkReminders(context, assignments, store)
+        scheduleExamReminders(context, exams)
     }
 
     private fun scheduleCourseReminders(
@@ -49,7 +58,9 @@ object ReminderScheduler {
         minutesBefore: Int
     ) {
         val now = Calendar.getInstance()
+        val currentWeek = SessionStore(context).currentTeachingWeek
         for (course in courses) {
+            if (!WeekUtils.isCourseActiveInWeek(course.weeksText, currentWeek)) continue
             val (hour, minute) = sectionStartTimes[course.startSection] ?: continue
             val target = Calendar.getInstance().apply {
                 set(Calendar.DAY_OF_WEEK, mapIsoDayToCalendar(course.dayOfWeek))
@@ -82,6 +93,7 @@ object ReminderScheduler {
     ) {
         val now = System.currentTimeMillis()
         for (hw in assignments) {
+            if (hw.statusText.contains("未开始")) continue
             val deadline = hw.deadlineEpochMillis ?: continue
             if (deadline <= now) continue
 
@@ -115,6 +127,65 @@ object ReminderScheduler {
                 }
             }
         }
+    }
+
+    private fun scheduleExamReminders(
+        context: Context,
+        exams: List<ExamEntity>
+    ) {
+        val now = System.currentTimeMillis()
+        for (exam in exams) {
+            val startMillis = parseExamStartMillis(exam.examTime) ?: continue
+            if (startMillis <= now) continue
+            val seatSuffix = if (exam.seatNumber.isNotBlank()) " · 座位号 ${exam.seatNumber}" else ""
+
+            // 1 day before exam
+            val trigger24h = startMillis - 24 * 3600_000L
+            if (trigger24h > now) {
+                scheduleAlarm(
+                    context = context,
+                    triggerAtMillis = trigger24h,
+                    requestCode = ("exam24h_${exam.id}").hashCode(),
+                    channelId = NotificationHelper.CHANNEL_COURSE,
+                    title = "考试提醒（明天）：${exam.courseName}",
+                    content = "时间：${exam.examTime} | 考场：${exam.location}$seatSuffix"
+                )
+            }
+
+            // 2 hours before exam
+            val trigger2h = startMillis - 2 * 3600_000L
+            if (trigger2h > now) {
+                scheduleAlarm(
+                    context = context,
+                    triggerAtMillis = trigger2h,
+                    requestCode = ("exam2h_${exam.id}").hashCode(),
+                    channelId = NotificationHelper.CHANNEL_HOMEWORK,
+                    title = "即将开考（2小时后）：${exam.courseName}",
+                    content = "考场：${exam.location}$seatSuffix | 请带好证件文具"
+                )
+            }
+        }
+    }
+
+    private fun parseExamStartMillis(examTime: String): Long? {
+        val normalized = examTime
+            .replace("年", "-")
+            .replace("月", "-")
+            .replace("日", " ")
+        val fullMatch = Regex("""(\d{4}-\d{1,2}-\d{1,2})\s+(\d{1,2}:\d{2})""").find(normalized)
+        if (fullMatch != null) {
+            val candidate = "${fullMatch.groupValues[1]} ${fullMatch.groupValues[2]}"
+            return runCatching {
+                SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).parse(candidate)?.time
+            }.getOrNull()
+        }
+        val dateOnly = Regex("""(\d{4}-\d{1,2}-\d{1,2})""").find(normalized)
+        if (dateOnly != null) {
+            return runCatching {
+                SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).parse("${dateOnly.groupValues[1]} 08:00")?.time
+            }.getOrNull()
+        }
+        return null
     }
 
     private fun scheduleAlarm(

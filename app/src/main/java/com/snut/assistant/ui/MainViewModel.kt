@@ -6,11 +6,20 @@ import androidx.lifecycle.viewModelScope
 import com.snut.assistant.data.AppDatabase
 import com.snut.assistant.data.AssignmentEntity
 import com.snut.assistant.data.CourseEntity
+import com.snut.assistant.data.ExamEntity
+import com.snut.assistant.data.GradeEntity
 import com.snut.assistant.data.SessionStore
+import com.snut.assistant.network.AppUpdateInfo
 import com.snut.assistant.network.ChaoxingSyncService
 import com.snut.assistant.network.SnutSyncService
+import com.snut.assistant.network.UpdateChecker
+import com.snut.assistant.network.WeatherInfo
+import com.snut.assistant.network.WeatherService
 import com.snut.assistant.notification.NotificationHelper
 import com.snut.assistant.notification.ReminderScheduler
+import com.snut.assistant.widget.TodayCourseWidgetProvider
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -21,13 +30,23 @@ import kotlinx.coroutines.launch
 data class AccountUiState(
     val snutLoggedIn: Boolean = false,
     val chaoxingLoggedIn: Boolean = false,
+    val savedSnutUsername: String = "",
+    val savedChaoxingPhone: String = "",
     val isSyncing: Boolean = false,
+    val isSyncingSnut: Boolean = false,
+    val isSyncingChaoxing: Boolean = false,
+    val snutSyncStatus: String? = null,
+    val chaoxingSyncStatus: String? = null,
     val statusMessage: String? = null,
+    val weather: WeatherInfo? = null,
+    val availableUpdate: AppUpdateInfo? = null,
+    val isCheckingUpdate: Boolean = false,
     val notify24h: Boolean = true,
     val notify2h: Boolean = true,
     val classRemindMinutes: Int = 20,
     val homeworkHours1: Int = 24,
-    val homeworkHours2: Int = 2
+    val homeworkHours2: Int = 2,
+    val currentTeachingWeek: Int = 13
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -42,29 +61,251 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val assignments: StateFlow<List<AssignmentEntity>> = db.assignmentDao().observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val exams: StateFlow<List<ExamEntity>> = db.examDao().observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val grades: StateFlow<List<GradeEntity>> = db.gradeDao().observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private val _uiState = MutableStateFlow(
         AccountUiState(
             snutLoggedIn = store.hasSnutSession(),
             chaoxingLoggedIn = store.hasChaoxingSession(),
+            savedSnutUsername = store.snutUsername,
+            savedChaoxingPhone = store.chaoxingPhone,
             notify24h = store.notifyHomework24h,
             notify2h = store.notifyHomework2h,
             classRemindMinutes = store.classRemindMinutesBefore,
             homeworkHours1 = store.homeworkRemindHours1,
-            homeworkHours2 = store.homeworkRemindHours2
+            homeworkHours2 = store.homeworkRemindHours2,
+            currentTeachingWeek = store.currentTeachingWeek
         )
     )
     val uiState: StateFlow<AccountUiState> = _uiState.asStateFlow()
 
-    fun saveSnutSession(cookies: String, currentUrl: String) {
+    init {
+        refreshWeather()
+        checkForUpdate(silent = true)
+    }
+
+    fun checkForUpdate(silent: Boolean = false) {
+        viewModelScope.launch {
+            if (!silent) {
+                _uiState.value = _uiState.value.copy(isCheckingUpdate = true, statusMessage = "正在检查 GitHub 最新版本...")
+            }
+            when (val res = UpdateChecker.checkForUpdate()) {
+                is UpdateChecker.CheckResult.UpdateAvailable -> {
+                    _uiState.value = _uiState.value.copy(
+                        isCheckingUpdate = false,
+                        availableUpdate = res.info,
+                        statusMessage = if (silent) _uiState.value.statusMessage else "发现新版本 v${res.info.latestVersion}"
+                    )
+                }
+                is UpdateChecker.CheckResult.UpToDate -> {
+                    _uiState.value = _uiState.value.copy(
+                        isCheckingUpdate = false,
+                        statusMessage = if (silent) _uiState.value.statusMessage else "当前已是最新版本 v${res.currentVersion}"
+                    )
+                }
+                is UpdateChecker.CheckResult.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isCheckingUpdate = false,
+                        statusMessage = if (silent) _uiState.value.statusMessage else res.message
+                    )
+                }
+            }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _uiState.value = _uiState.value.copy(availableUpdate = null)
+    }
+
+    fun refreshWeather() {
+        viewModelScope.launch {
+            val w = WeatherService.fetchHantaiWeather()
+            if (w != null) {
+                _uiState.value = _uiState.value.copy(weather = w)
+            }
+        }
+    }
+
+    fun loginSnutWithPassword(studentId: String, password: String) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isSyncing = true,
+                isSyncingSnut = true,
+                snutSyncStatus = "正在登录教务系统..."
+            )
+            when (val res = snutService.loginWithPassword(studentId, password)) {
+                is SnutSyncService.LoginResult.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        snutLoggedIn = true,
+                        savedSnutUsername = store.snutUsername,
+                        snutSyncStatus = "登录成功，正在同步课表、考试与成绩..."
+                    )
+                    val msgs = mutableListOf<String>()
+                    when (val r = snutService.fetchSchedule()) {
+                        is SnutSyncService.SyncResult.Success -> {
+                            db.courseDao().replaceAll(r.courses)
+                            msgs.add("课表 ${r.courses.size} 节")
+                        }
+                        is SnutSyncService.SyncResult.AuthExpired -> msgs.add(r.reason)
+                        is SnutSyncService.SyncResult.Error -> msgs.add(r.message)
+                    }
+                    val (ex, gr) = snutService.fetchExamsAndGrades()
+                    if (ex.isNotEmpty()) {
+                        db.examDao().replaceAll(ex)
+                        msgs.add("考试 ${ex.size} 门")
+                    }
+                    if (gr.isNotEmpty()) {
+                        db.gradeDao().replaceAll(gr)
+                        msgs.add("成绩 ${gr.size} 门")
+                    }
+                    ReminderScheduler.rescheduleAll(getApplication())
+                    TodayCourseWidgetProvider.updateAllWidgets(getApplication())
+                    _uiState.value = _uiState.value.copy(
+                        isSyncing = _uiState.value.isSyncingChaoxing,
+                        isSyncingSnut = false,
+                        snutSyncStatus = if (msgs.isNotEmpty()) msgs.joinToString(" · ") else "已连接教务"
+                    )
+                }
+                is SnutSyncService.LoginResult.CaptchaRequired -> {
+                    _uiState.value = _uiState.value.copy(
+                        isSyncing = _uiState.value.isSyncingChaoxing,
+                        isSyncingSnut = false,
+                        snutSyncStatus = res.message
+                    )
+                }
+                is SnutSyncService.LoginResult.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isSyncing = _uiState.value.isSyncingChaoxing,
+                        isSyncingSnut = false,
+                        savedSnutUsername = store.snutUsername,
+                        snutSyncStatus = res.message
+                    )
+                }
+            }
+        }
+    }
+
+    fun loginChaoxingWithPassword(phone: String, password: String) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isSyncing = true,
+                isSyncingChaoxing = true,
+                chaoxingSyncStatus = "正在登录超星学习通..."
+            )
+            when (val res = chaoxingService.loginWithPassword(phone, password)) {
+                is ChaoxingSyncService.LoginResult.Success -> {
+                    _uiState.value = _uiState.value.copy(
+                        chaoxingLoggedIn = true,
+                        savedChaoxingPhone = store.chaoxingPhone,
+                        chaoxingSyncStatus = "登录成功，正在并发拉取课程作业..."
+                    )
+                    val msg = when (val r = chaoxingService.fetchAssignments()) {
+                        is ChaoxingSyncService.SyncResult.Success -> {
+                            val merged = r.assignments.map { incoming ->
+                                val old = db.assignmentDao().getById(incoming.id)
+                                if (old != null) incoming.copy(notified24h = old.notified24h, notified2h = old.notified2h)
+                                else incoming
+                            }
+                            db.assignmentDao().upsertAll(merged)
+                            ReminderScheduler.rescheduleAll(getApplication())
+                            "${r.courseCount} 门课 · ${merged.size} 项作业考试"
+                        }
+                        is ChaoxingSyncService.SyncResult.AuthExpired -> r.reason
+                        is ChaoxingSyncService.SyncResult.Error -> r.message
+                    }
+                    _uiState.value = _uiState.value.copy(
+                        isSyncing = _uiState.value.isSyncingSnut,
+                        isSyncingChaoxing = false,
+                        chaoxingSyncStatus = msg
+                    )
+                }
+                is ChaoxingSyncService.LoginResult.CaptchaRequired -> {
+                    _uiState.value = _uiState.value.copy(
+                        isSyncing = _uiState.value.isSyncingSnut,
+                        isSyncingChaoxing = false,
+                        chaoxingSyncStatus = res.message
+                    )
+                }
+                is ChaoxingSyncService.LoginResult.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isSyncing = _uiState.value.isSyncingSnut,
+                        isSyncingChaoxing = false,
+                        chaoxingSyncStatus = res.message
+                    )
+                }
+            }
+        }
+    }
+
+    fun saveSnutSession(cookies: String, currentUrl: String, capturedHtml: String = "") {
         store.snutCookies = cookies
         if (currentUrl.contains("courseTableForStd")) {
             store.snutScheduleUrl = currentUrl
         }
         _uiState.value = _uiState.value.copy(
             snutLoggedIn = store.hasSnutSession(),
-            statusMessage = "教务系统会话已保存，正在同步课表..."
+            statusMessage = "教务系统会话已保存，正在自动同步课表、考试与成绩..."
         )
-        syncSnutOnly()
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isSyncing = true)
+            val msgs = mutableListOf<String>()
+            var gotCourses = false
+            var gotExams = false
+            var gotGrades = false
+
+            if (capturedHtml.isNotBlank()) {
+                val captured = snutService.parseCapturedPage(capturedHtml)
+                if (captured.courses.isNotEmpty()) {
+                    db.courseDao().replaceAll(captured.courses)
+                    ReminderScheduler.rescheduleAll(getApplication())
+                    msgs.add("课表(${captured.courses.size}节)")
+                    gotCourses = true
+                }
+                if (captured.exams.isNotEmpty()) {
+                    db.examDao().replaceAll(captured.exams)
+                    msgs.add("考试(${captured.exams.size}门)")
+                    gotExams = true
+                }
+                if (captured.grades.isNotEmpty()) {
+                    db.gradeDao().replaceAll(captured.grades)
+                    msgs.add("成绩(${captured.grades.size}门)")
+                    gotGrades = true
+                }
+            }
+
+            if (!gotCourses) {
+                when (val r = snutService.fetchSchedule()) {
+                    is SnutSyncService.SyncResult.Success -> {
+                        db.courseDao().replaceAll(r.courses)
+                        ReminderScheduler.rescheduleAll(getApplication())
+                        msgs.add("课表(${r.courses.size}节)")
+                    }
+                    is SnutSyncService.SyncResult.AuthExpired -> msgs.add(r.reason)
+                    is SnutSyncService.SyncResult.Error -> msgs.add(r.message)
+                }
+            }
+
+            if (!gotExams || !gotGrades) {
+                val (ex, gr) = snutService.fetchExamsAndGrades()
+                if (!gotExams && ex.isNotEmpty()) {
+                    db.examDao().replaceAll(ex)
+                    msgs.add("考试(${ex.size}门)")
+                }
+                if (!gotGrades && gr.isNotEmpty()) {
+                    db.gradeDao().replaceAll(gr)
+                    msgs.add("成绩(${gr.size}门)")
+                }
+            }
+
+            _uiState.value = _uiState.value.copy(
+                isSyncing = false,
+                statusMessage = if (msgs.isNotEmpty()) "同步完成：${msgs.joinToString("、")}" else "会话已保存"
+            )
+        }
     }
 
     fun saveChaoxingSession(cookies: String) {
@@ -77,80 +318,161 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun syncAll() {
+        refreshWeather()
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isSyncing = true, statusMessage = "正在同步教务课表与学习通作业...")
-            val messages = mutableListOf<String>()
+            _uiState.value = _uiState.value.copy(
+                isSyncing = true,
+                isSyncingSnut = store.hasSnutSession() || store.hasSnutCredentials(),
+                isSyncingChaoxing = store.hasChaoxingSession() || store.hasChaoxingCredentials(),
+                snutSyncStatus = if (store.hasSnutSession() || store.hasSnutCredentials()) "同步中..." else "未登录",
+                chaoxingSyncStatus = if (store.hasChaoxingSession() || store.hasChaoxingCredentials()) "并发拉取中..." else "未登录",
+                statusMessage = null
+            )
 
-            if (store.hasSnutSession()) {
-                when (val r = snutService.fetchSchedule()) {
-                    is SnutSyncService.SyncResult.Success -> {
-                        db.courseDao().replaceAll(r.courses)
-                        messages.add("课表同步成功(${r.courses.size}节)")
-                    }
-                    is SnutSyncService.SyncResult.AuthExpired -> messages.add(r.reason)
-                    is SnutSyncService.SyncResult.Error -> messages.add(r.message)
-                }
-            } else {
-                messages.add("教务未登录")
-            }
-
-            if (store.hasChaoxingSession()) {
-                when (val r = chaoxingService.fetchAssignments()) {
-                    is ChaoxingSyncService.SyncResult.Success -> {
-                        val merged = r.assignments.map { incoming ->
-                            val old = db.assignmentDao().getById(incoming.id)
-                            if (old != null) incoming.copy(notified24h = old.notified24h, notified2h = old.notified2h)
-                            else incoming
+            // Run SNUT sync and Chaoxing sync IN PARALLEL so each updates immediately when done!
+            coroutineScope {
+                val snutJob = async {
+                    if (store.hasSnutSession() || store.hasSnutCredentials()) {
+                        val msgs = mutableListOf<String>()
+                        when (val r = snutService.fetchSchedule()) {
+                            is SnutSyncService.SyncResult.Success -> {
+                                db.courseDao().replaceAll(r.courses)
+                                msgs.add("课表 ${r.courses.size} 节")
+                            }
+                            is SnutSyncService.SyncResult.AuthExpired -> msgs.add(r.reason)
+                            is SnutSyncService.SyncResult.Error -> msgs.add(r.message)
                         }
-                        db.assignmentDao().upsertAll(merged)
-                        messages.add("学习通(${r.courseCount}门课/${merged.size}项作业考试)")
+                        val (ex, gr) = snutService.fetchExamsAndGrades()
+                        if (ex.isNotEmpty()) {
+                            db.examDao().replaceAll(ex)
+                            msgs.add("考试 ${ex.size} 门")
+                        }
+                        if (gr.isNotEmpty()) {
+                            db.gradeDao().replaceAll(gr)
+                            msgs.add("成绩 ${gr.size} 门")
+                        }
+                        TodayCourseWidgetProvider.updateAllWidgets(getApplication())
+                        _uiState.value = _uiState.value.copy(
+                            isSyncingSnut = false,
+                            snutLoggedIn = store.hasSnutSession(),
+                            snutSyncStatus = msgs.joinToString(" · ")
+                        )
+                    } else {
+                        _uiState.value = _uiState.value.copy(isSyncingSnut = false, snutSyncStatus = "未登录")
                     }
-                    is ChaoxingSyncService.SyncResult.AuthExpired -> messages.add(r.reason)
-                    is ChaoxingSyncService.SyncResult.Error -> messages.add(r.message)
                 }
-            } else {
-                messages.add("学习通未登录")
+
+                val cxJob = async {
+                    if (store.hasChaoxingSession() || store.hasChaoxingCredentials()) {
+                        val cxMsg = when (val r = chaoxingService.fetchAssignments()) {
+                            is ChaoxingSyncService.SyncResult.Success -> {
+                                val merged = r.assignments.map { incoming ->
+                                    val old = db.assignmentDao().getById(incoming.id)
+                                    if (old != null) incoming.copy(notified24h = old.notified24h, notified2h = old.notified2h)
+                                    else incoming
+                                }
+                                db.assignmentDao().upsertAll(merged)
+                                "${r.courseCount} 门课 · ${merged.size} 项作业考试"
+                            }
+                            is ChaoxingSyncService.SyncResult.AuthExpired -> r.reason
+                            is ChaoxingSyncService.SyncResult.Error -> r.message
+                        }
+                        _uiState.value = _uiState.value.copy(
+                            isSyncingChaoxing = false,
+                            chaoxingLoggedIn = store.hasChaoxingSession(),
+                            chaoxingSyncStatus = cxMsg
+                        )
+                    } else {
+                        _uiState.value = _uiState.value.copy(isSyncingChaoxing = false, chaoxingSyncStatus = "未登录")
+                    }
+                }
+
+                snutJob.await()
+                cxJob.await()
             }
 
             ReminderScheduler.rescheduleAll(getApplication())
+            TodayCourseWidgetProvider.updateAllWidgets(getApplication())
             _uiState.value = _uiState.value.copy(
                 isSyncing = false,
                 snutLoggedIn = store.hasSnutSession(),
-                chaoxingLoggedIn = store.hasChaoxingSession(),
-                statusMessage = messages.joinToString("；")
+                chaoxingLoggedIn = store.hasChaoxingSession()
             )
         }
     }
 
-    private fun syncSnutOnly() {
+    fun syncSnutOnly() {
+        refreshWeather()
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isSyncing = true)
-            val msg = when (val r = snutService.fetchSchedule()) {
+            if (!store.hasSnutSession() && !store.hasSnutCredentials()) {
+                _uiState.value = _uiState.value.copy(snutSyncStatus = "尚未登录教务系统")
+                return@launch
+            }
+            _uiState.value = _uiState.value.copy(
+                isSyncing = true,
+                isSyncingSnut = true,
+                snutSyncStatus = "正在同步教务课表、考试与成绩..."
+            )
+            val msgs = mutableListOf<String>()
+            when (val r = snutService.fetchSchedule()) {
                 is SnutSyncService.SyncResult.Success -> {
                     db.courseDao().replaceAll(r.courses)
-                    ReminderScheduler.rescheduleAll(getApplication())
-                    "课表同步成功，共 ${r.courses.size} 个课程时段"
+                    msgs.add("课表 ${r.courses.size} 节")
                 }
-                is SnutSyncService.SyncResult.AuthExpired -> r.reason
-                is SnutSyncService.SyncResult.Error -> r.message
+                is SnutSyncService.SyncResult.AuthExpired -> msgs.add(r.reason)
+                is SnutSyncService.SyncResult.Error -> msgs.add(r.message)
             }
-            _uiState.value = _uiState.value.copy(isSyncing = false, statusMessage = msg)
+            val (ex, gr) = snutService.fetchExamsAndGrades()
+            if (ex.isNotEmpty()) {
+                db.examDao().replaceAll(ex)
+                msgs.add("考试 ${ex.size} 门")
+            }
+            if (gr.isNotEmpty()) {
+                db.gradeDao().replaceAll(gr)
+                msgs.add("成绩 ${gr.size} 门")
+            }
+            ReminderScheduler.rescheduleAll(getApplication())
+            TodayCourseWidgetProvider.updateAllWidgets(getApplication())
+            _uiState.value = _uiState.value.copy(
+                isSyncing = _uiState.value.isSyncingChaoxing,
+                isSyncingSnut = false,
+                snutLoggedIn = store.hasSnutSession(),
+                snutSyncStatus = if (msgs.isNotEmpty()) msgs.joinToString(" · ") else "教务同步完成"
+            )
         }
     }
 
-    private fun syncChaoxingOnly() {
+    fun syncChaoxingOnly() {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isSyncing = true)
+            if (!store.hasChaoxingSession() && !store.hasChaoxingCredentials()) {
+                _uiState.value = _uiState.value.copy(chaoxingSyncStatus = "尚未登录学习通")
+                return@launch
+            }
+            _uiState.value = _uiState.value.copy(
+                isSyncing = true,
+                isSyncingChaoxing = true,
+                chaoxingSyncStatus = "正在并发拉取学习通作业..."
+            )
             val msg = when (val r = chaoxingService.fetchAssignments()) {
                 is ChaoxingSyncService.SyncResult.Success -> {
-                    db.assignmentDao().upsertAll(r.assignments)
+                    val merged = r.assignments.map { incoming ->
+                        val old = db.assignmentDao().getById(incoming.id)
+                        if (old != null) incoming.copy(notified24h = old.notified24h, notified2h = old.notified2h)
+                        else incoming
+                    }
+                    db.assignmentDao().upsertAll(merged)
                     ReminderScheduler.rescheduleAll(getApplication())
-                    "已扫描 ${r.courseCount} 门课程，同步到 ${r.assignments.size} 项作业/考试"
+                    "${r.courseCount} 门课 · ${merged.size} 项作业考试"
                 }
                 is ChaoxingSyncService.SyncResult.AuthExpired -> r.reason
                 is ChaoxingSyncService.SyncResult.Error -> r.message
             }
-            _uiState.value = _uiState.value.copy(isSyncing = false, statusMessage = msg)
+            _uiState.value = _uiState.value.copy(
+                isSyncing = _uiState.value.isSyncingSnut,
+                isSyncingChaoxing = false,
+                chaoxingLoggedIn = store.hasChaoxingSession(),
+                chaoxingSyncStatus = msg
+            )
         }
     }
 
@@ -187,10 +509,88 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { ReminderScheduler.rescheduleAll(getApplication()) }
     }
 
+    fun setCurrentTeachingWeek(week: Int) {
+        val safe = week.coerceIn(1, 25)
+        store.currentTeachingWeek = safe
+        _uiState.value = _uiState.value.copy(
+            currentTeachingWeek = safe,
+            statusMessage = "已将第 $safe 周设为当前教学周"
+        )
+        viewModelScope.launch {
+            ReminderScheduler.rescheduleAll(getApplication())
+            TodayCourseWidgetProvider.updateAllWidgets(getApplication())
+        }
+    }
+
+    fun moveCourse(
+        course: CourseEntity,
+        newDay: Int,
+        newStartSection: Int,
+        onlyThisWeek: Boolean,
+        targetWeek: Int
+    ) {
+        viewModelScope.launch {
+            val span = (course.endSection - course.startSection).coerceAtLeast(0)
+            val safeStart = newStartSection.coerceIn(1, (12 - span).coerceAtLeast(1))
+            val safeEnd = (safeStart + span).coerceAtMost(12)
+            val safeDay = newDay.coerceIn(1, 7)
+
+            if (onlyThisWeek) {
+                val remainingWeeks = com.snut.assistant.data.WeekUtils.removeWeek(course.weeksText, targetWeek)
+                if (remainingWeeks.isBlank()) {
+                    db.courseDao().upsert(
+                        course.copy(
+                            dayOfWeek = safeDay,
+                            startSection = safeStart,
+                            endSection = safeEnd,
+                            weeksText = "第${targetWeek}周"
+                        )
+                    )
+                } else {
+                    db.courseDao().upsert(course.copy(weeksText = remainingWeeks))
+                    db.courseDao().upsert(
+                        course.copy(
+                            id = 0L,
+                            dayOfWeek = safeDay,
+                            startSection = safeStart,
+                            endSection = safeEnd,
+                            weeksText = "第${targetWeek}周"
+                        )
+                    )
+                }
+            } else {
+                db.courseDao().upsert(
+                    course.copy(
+                        dayOfWeek = safeDay,
+                        startSection = safeStart,
+                        endSection = safeEnd
+                    )
+                )
+            }
+
+            ReminderScheduler.rescheduleAll(getApplication())
+            TodayCourseWidgetProvider.updateAllWidgets(getApplication())
+            val dayNames = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+            val scopeLabel = if (onlyThisWeek) "仅第${targetWeek}周" else "全部周次"
+            _uiState.value = _uiState.value.copy(
+                statusMessage = "已调课（$scopeLabel）：${course.name} → ${dayNames[safeDay - 1]} 第$safeStart-${safeEnd}节"
+            )
+        }
+    }
+
+    fun dismissStatusBanners() {
+        _uiState.value = _uiState.value.copy(
+            snutSyncStatus = null,
+            chaoxingSyncStatus = null,
+            statusMessage = null
+        )
+    }
+
     fun saveCourse(course: CourseEntity) {
         viewModelScope.launch {
             db.courseDao().upsert(course)
             ReminderScheduler.rescheduleAll(getApplication())
+            TodayCourseWidgetProvider.updateAllWidgets(getApplication())
             _uiState.value = _uiState.value.copy(statusMessage = "已保存本地调课：${course.name}")
         }
     }
@@ -199,6 +599,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             db.courseDao().deleteById(courseId)
             ReminderScheduler.rescheduleAll(getApplication())
+            TodayCourseWidgetProvider.updateAllWidgets(getApplication())
             _uiState.value = _uiState.value.copy(statusMessage = "已删除该课程安排")
         }
     }
@@ -216,10 +617,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearSessions() {
         store.snutCookies = ""
         store.chaoxingCookies = ""
+        store.snutUsername = ""
+        store.snutPassword = ""
+        store.chaoxingPhone = ""
+        store.chaoxingPassword = ""
         _uiState.value = _uiState.value.copy(
             snutLoggedIn = false,
             chaoxingLoggedIn = false,
-            statusMessage = "已清除本地登录会话"
+            savedSnutUsername = "",
+            savedChaoxingPhone = "",
+            statusMessage = "已清除本地账号密码与登录会话"
         )
     }
 }
