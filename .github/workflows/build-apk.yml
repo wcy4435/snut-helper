@@ -89,4 +89,4 @@ jobs:
             - 零服务器版本更新与联网图文公告（Gitee 优先 + 国内加速镜像兜底）
 
             **国内加速下载**
-            - https://ghfast.top/https://github.com/wcy4435/snut-helper/releases/download/${{ github.ref_name }}/${{ env.APK_FILE }}
+            - https://gh-proxy.com/https://github.com/wcy4435/snut-helper/releases/download/${{ github.ref_name }}/${{ env.APK_FILE }}

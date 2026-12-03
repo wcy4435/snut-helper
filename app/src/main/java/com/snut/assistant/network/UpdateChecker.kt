@@ -43,7 +43,7 @@ object UpdateChecker {
     private val CDN_VERSION_URLS = listOf(
         "https://gitee.com/$GITEE_REPO/raw/main/version.json",
         "https://gitee.com/$GITEE_REPO/raw/master/version.json",
-        "https://ghfast.top/https://raw.githubusercontent.com/$GITHUB_REPO/main/version.json",
+        "https://gh-proxy.com/https://raw.githubusercontent.com/$GITHUB_REPO/main/version.json",
         "https://cdn.jsdelivr.net/gh/$GITHUB_REPO@main/version.json"
     )
 
@@ -211,7 +211,7 @@ object UpdateChecker {
 
     private fun buildMirrorUrl(url: String): String {
         return if (url.startsWith("https://github.com/")) {
-            "https://ghfast.top/$url"
+            "https://gh-proxy.com/$url"
         } else {
             url
         }
