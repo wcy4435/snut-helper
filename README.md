@@ -1,19 +1,90 @@
-# 陕理工课表与学习通助手 (SNUT Helper)
+<div align="center">
 
-专为**陕西理工大学**学生打造的 Android 原生课表与超星学习通作业提醒助手（Kotlin + Jetpack Compose）。
+# 🎓 陕理工课程助手 · SNUT Helper
 
-## 主要功能
+**专为陕西理工大学学生打造的开源原生 Android 课表、学习通作业与教务助手**
 
-- **教务课表同步**：内置 WebView 登录陕西理工大学统一身份认证 / 树维教务系统，自动保存加密 Cookie 并解析学期课程表。
-- **超星学习通作业与考试同步**：支持手机号 + 密码或验证码登录，自动拉取各课程待完成作业、考试及截止时间，默认自动隐藏已截止作业。
-- **系统通知与定时提醒**：
-  - `WorkManager` 后台定期同步；
-  - `AlarmManager` 课前提醒、作业截止前双阶段提醒（支持自定义提前分钟数 / 小时数）。
-- **本地调课**：支持点击课程卡片本地修改时间/地点/周次，或手动添加/删除课程。
-- **液态玻璃 UI**：Material 3 半透明磨砂玻璃卡片与自适应桌面图标。
+[![Platform](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/wcy4435/snut-helper/releases)
+[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](https://developer.android.com/jetpack/compose)
+[![Release](https://img.shields.io/badge/Version-v1.0.0-2563EB)](https://github.com/wcy4435/snut-helper/releases/latest)
+[![License](https://img.shields.io/badge/开源仓库-GitHub%20%7C%20Gitee-111827)](https://gitee.com/cyw06/snut-helper)
 
-## 构建方式
+[🚀 国内加速下载 APK](https://ghfast.top/https://github.com/wcy4435/snut-helper/releases/download/v1.0.0/SnutHelper-v1.0.0.apk) ·
+[📦 Gitee 仓库](https://gitee.com/cyw06/snut-helper) ·
+[🐙 GitHub Releases](https://github.com/wcy4435/snut-helper/releases/latest)
 
-1. 使用 **Android Studio**（建议 2026.x / JDK 17+）打开本项目目录。
-2. 等待 Gradle（9.3.1）同步完成，点击 `Build -> Build APK(s)` 即可生成安装包。
-3. 也可直接推送到 GitHub，通过内置的 [GitHub Actions 工作流](.github/workflows/build-apk.yml) 自动云端编译 `app-debug.apk`。
+</div>
+
+---
+
+## ✨ 核心功能
+
+### 📅 课表与校园日常
+- **教务系统原生直连**：一键同步陕西理工大学树维教务系统课表，精准解析**课程名、上课教室、任课教师、周次与作息时间**（内置陕理工专属上下课铃声时间表，自动清理乱码，同时保留网页端 SSO 备用登录）。
+- **首页「下一节课」专属提示**：只要当天还有课，顶部实时展示今日剩余节数、下节课时间、课程名与上课地点，一眼锁定教室。
+- **长按拖拽调课**：支持在课表网格上直接长按拖动课程卡片调整时间，自由选择 **「仅本周生效」** 或 **「以后所有周生效」**，也支持手动添加/编辑/删除课程。
+- **汉中实时天气 + 今天吃什么**：顶栏集成汉中·汉台区实时天气（温度、阴晴与当日最高/最低温，点击查看详情）及陕理工校园干饭随机转盘。
+- **桌面今日课程小部件**：支持添加 Android 桌面小组件，不打开 App 也能直接查看今日课表与教室。
+
+### 📝 超星学习通作业助手
+- **原生并发加速同步**：支持学习通账号密码登录，多线程并发扫描全部课程作业，秒级拉取待交作业与截止时间。
+- **清晰状态区分**：自动区分 **「待完成」**、**「24h 内临期」** 与 **「未开始」**（未开始作业不混入紧急提醒），自动隐藏已过期作业。
+- **教务 / 学习通独立刷新**：两个平台完全分开刷新，互不干扰，避免频繁请求触发教务冷却限制。
+
+### 🎓 考试安排与历年成绩
+- **考试日程与考场提醒**：同步教务考试安排（时间、地点、座位号），自动在考前 **24 小时** 与 **2 小时** 发送本地通知提醒。
+- **分学期成绩与绩点统计**：拉取历年全部课程成绩，按学期智能分组并自动高亮当前学期，实时计算各学期修读课程数、总学分与加权平均绩点（GPA）。
+
+### 🔔 本地提醒与零服务器更新
+- **全本地通知提醒**：课前提醒、作业临期提醒、考试提醒均由手机本地调度完成，无需任何第三方推送中转。
+- **免梯子版本更新**：App 内置**零服务器检查更新**（优先直连 Gitee，自动回退国内加速镜像与 GitHub），有新版本时可在设置页一键国内加速下载覆盖安装。
+
+---
+
+## 🔒 隐私与安全声明
+
+- **纯本地架构，无自建后端服务器**：你的学号、学习通账号密码、Cookie、课表与成绩数据**仅使用 Android 加密存储保存在你自己的手机本地**，网络请求仅直接发往陕西理工大学教务系统、超星学习通官方接口及天气/开源版本检查接口，绝不上传任何第三方服务器。
+- **完全开源透明**：所有源代码公开在 [GitHub](https://github.com/wcy4435/snut-helper) 与 [Gitee](https://gitee.com/cyw06/snut-helper)，欢迎同学们随时审查代码或提交 PR。
+
+---
+
+## 📥 下载与安装
+
+| 下载通道 | 说明 | 地址 |
+| :--- | :--- | :--- |
+| **国内加速直连（推荐）** | 校园网 / 流量免梯子直接下载 APK | [点击下载 SnutHelper-v1.0.0.apk](https://ghfast.top/https://github.com/wcy4435/snut-helper/releases/download/v1.0.0/SnutHelper-v1.0.0.apk) |
+| **Gitee 仓库** | 国内高速访问，查看更新与发行版 | [gitee.com/cyw06/snut-helper](https://gitee.com/cyw06/snut-helper/releases) |
+| **GitHub Releases** | 官方源码与自动构建发行版 | [github.com/wcy4435/snut-helper/releases](https://github.com/wcy4435/snut-helper/releases) |
+
+### 📱 首次使用建议（通用 Android 设置）
+1. **登录同步**：进入「设置」→ 点击对应账号行，输入教务/学习通账号登录并同步。
+   > ⚠️ **温馨提示**：请勿短时间内频繁点击刷新（教务系统与学习通均有防刷机制，同步一次后本地会自动缓存，平时直接看即可）。
+2. **开启通知与横幅**：在「设置 → 提醒与小部件指引」中点击开启通知权限，建议允许**悬浮（横幅）通知**，防止漏看课前与作业提醒。
+3. **开启自启动 / 后台运行**：若希望锁屏或息屏后也能准时收到提醒，可在系统应用信息中允许本应用**自启动**与**后台无限制运行**。
+4. **添加桌面小部件**：双指捏合或长按手机桌面空白处 → 选择 **「小部件 / 卡片」** → 搜索 **「陕理工课程助手」** 拖到桌面即可。
+
+---
+
+## 🛠️ 技术栈与本地构建
+
+- **语言与框架**：Kotlin + Jetpack Compose + Material 3
+- **本地存储**：Room Database + EncryptedSharedPreferences
+- **网络与解析**：OkHttp3 + Jsoup + Kotlin Coroutines
+- **后台与小部件**：WorkManager + AlarmManager + AppWidgetProvider
+
+### 本地编译步骤
+```bash
+git clone https://gitee.com/cyw06/snut-helper.git
+cd snut-helper
+# 使用 Android Studio (JDK 17 / Gradle 9.3.1) 打开，或直接命令行编译：
+gradle assembleDebug --no-daemon
+```
+生成的安装包位于 `app/build/outputs/apk/debug/app-debug.apk`。
+推送 `v*` 格式标签（如 `git tag v1.0.0 && git push origin v1.0.0`）时，内置的 [GitHub Actions 工作流](.github/workflows/build-apk.yml) 会自动完成云端打包并发布 Release。
+
+---
+
+## 👨‍💻 作者与反馈
+
+- **作者**：`wcy4435`（[GitHub/wcy4435](https://github.com/wcy4435) · [Gitee/cyw06](https://gitee.com/cyw06)）
+- 使用过程中遇到教务解析异常、机型适配问题或有好点子，欢迎在 GitHub / Gitee 提交 Issue 或 Pull Request！如果觉得好用，欢迎点一个 ⭐ Star 支持一下！

@@ -11,13 +11,26 @@ data class AppUpdateInfo(
     val releaseNotes: String,
     val downloadUrl: String,
     val mirrorDownloadUrl: String,
-    val releasePageUrl: String
+    val releasePageUrl: String,
+    val source: String = "Gitee"
 )
 
 object UpdateChecker {
-    private const val REPO = "wcy4435/snut-helper"
-    private const val LATEST_RELEASE_API = "https://api.github.com/repos/$REPO/releases/latest"
-    private const val RELEASES_PAGE = "https://github.com/$REPO/releases"
+    private const val GITEE_REPO = "cyw06/snut-helper"
+    private const val GITHUB_REPO = "wcy4435/snut-helper"
+
+    private const val GITEE_RELEASE_API = "https://gitee.com/api/v5/repos/$GITEE_REPO/releases/latest"
+    private const val GITEE_RELEASES_PAGE = "https://gitee.com/$GITEE_REPO/releases"
+
+    private const val GITHUB_RELEASE_API = "https://api.github.com/repos/$GITHUB_REPO/releases/latest"
+    private const val GITHUB_RELEASES_PAGE = "https://github.com/$GITHUB_REPO/releases"
+
+    private val CDN_VERSION_URLS = listOf(
+        "https://gitee.com/$GITEE_REPO/raw/main/version.json",
+        "https://gitee.com/$GITEE_REPO/raw/master/version.json",
+        "https://ghfast.top/https://raw.githubusercontent.com/$GITHUB_REPO/main/version.json",
+        "https://cdn.jsdelivr.net/gh/$GITHUB_REPO@main/version.json"
+    )
 
     sealed interface CheckResult {
         data class UpdateAvailable(val info: AppUpdateInfo) : CheckResult
@@ -26,69 +39,160 @@ object UpdateChecker {
     }
 
     suspend fun checkForUpdate(): CheckResult = withContext(Dispatchers.IO) {
+        val errors = mutableListOf<String>()
+
+        // 1. 优先查 Gitee Releases（国内直连，速度最快）
         try {
-            val req = Request.Builder()
-                .url(LATEST_RELEASE_API)
-                .header("Accept", "application/vnd.github+json")
-                .header("User-Agent", "SnutHelper/${BuildConfig.VERSION_NAME}")
-                .get()
-                .build()
+            fetchReleaseApi(
+                url = GITEE_RELEASE_API,
+                acceptHeader = "application/json",
+                fallbackPage = GITEE_RELEASES_PAGE,
+                sourceName = "Gitee"
+            )?.let { return@withContext it }
+        } catch (e: Exception) {
+            errors += "Gitee: ${e.message ?: "连接失败"}"
+        }
 
-            HttpClients.shared.newCall(req).execute().use { resp ->
-                if (resp.code == 404) {
-                    return@withContext CheckResult.UpToDate(BuildConfig.VERSION_NAME)
-                }
-                if (!resp.isSuccessful) {
-                    return@withContext CheckResult.Error("检查更新失败（HTTP ${resp.code}）")
-                }
-                val json = JSONObject(resp.body?.string().orEmpty())
-                val tag = json.optString("tag_name", "").trim()
-                val latestClean = tag.removePrefix("v").removePrefix("V").trim()
-                if (latestClean.isBlank()) {
-                    return@withContext CheckResult.UpToDate(BuildConfig.VERSION_NAME)
-                }
+        // 2. 备用：国内加速镜像读取仓库 version.json（免梯子，只需维护 GitHub 仓库）
+        for (cdnUrl in CDN_VERSION_URLS) {
+            try {
+                fetchVersionJson(cdnUrl)?.let { return@withContext it }
+            } catch (e: Exception) {
+                errors += "镜像: ${e.message ?: "连接失败"}"
+            }
+        }
 
-                if (!isNewerVersion(latestClean, BuildConfig.VERSION_NAME)) {
-                    return@withContext CheckResult.UpToDate(BuildConfig.VERSION_NAME)
-                }
+        // 3. 兜底：直连 GitHub Releases API
+        try {
+            fetchReleaseApi(
+                url = GITHUB_RELEASE_API,
+                acceptHeader = "application/vnd.github+json",
+                fallbackPage = GITHUB_RELEASES_PAGE,
+                sourceName = "GitHub"
+            )?.let { return@withContext it }
+        } catch (e: Exception) {
+            errors += "GitHub: ${e.message ?: "连接失败"}"
+        }
 
-                val notes = json.optString("body", "").trim()
-                    .ifBlank { "修复已知问题并优化使用体验。" }
-                val htmlUrl = json.optString("html_url", RELEASES_PAGE).ifBlank { RELEASES_PAGE }
+        CheckResult.Error("暂时无法连接更新服务，请稍后重试（${errors.firstOrNull() ?: "网络异常"}）")
+    }
 
-                var apkUrl = ""
-                val assets = json.optJSONArray("assets")
-                if (assets != null) {
-                    for (i in 0 until assets.length()) {
-                        val asset = assets.optJSONObject(i) ?: continue
-                        val name = asset.optString("name", "")
-                        if (name.endsWith(".apk", ignoreCase = true)) {
-                            apkUrl = asset.optString("browser_download_url", "")
-                            break
-                        }
+    private fun fetchReleaseApi(
+        url: String,
+        acceptHeader: String,
+        fallbackPage: String,
+        sourceName: String
+    ): CheckResult? {
+        val req = Request.Builder()
+            .url(url)
+            .header("Accept", acceptHeader)
+            .header("User-Agent", "SnutHelper/${BuildConfig.VERSION_NAME}")
+            .get()
+            .build()
+
+        HttpClients.shared.newCall(req).execute().use { resp ->
+            if (resp.code == 404) {
+                // 该源尚未建仓或未发布 Release，继续尝试下一个源
+                return null
+            }
+            if (!resp.isSuccessful) {
+                throw IllegalStateException("HTTP ${resp.code}")
+            }
+            val bodyStr = resp.body?.string().orEmpty()
+            val json = JSONObject(bodyStr)
+            val tag = json.optString("tag_name", "").trim()
+            val latestClean = cleanVersion(tag)
+            if (latestClean.isBlank()) return null
+
+            if (!isNewerVersion(latestClean, BuildConfig.VERSION_NAME)) {
+                return CheckResult.UpToDate(BuildConfig.VERSION_NAME)
+            }
+
+            val notes = json.optString("body", "").trim()
+                .ifBlank { "修复已知问题并优化使用体验。" }
+            val htmlUrl = json.optString("html_url", fallbackPage).ifBlank { fallbackPage }
+
+            var apkUrl = ""
+            val assets = json.optJSONArray("assets")
+            if (assets != null) {
+                for (i in 0 until assets.length()) {
+                    val asset = assets.optJSONObject(i) ?: continue
+                    val name = asset.optString("name", "")
+                    val dl = asset.optString("browser_download_url", "")
+                    if (name.endsWith(".apk", ignoreCase = true) || dl.endsWith(".apk", ignoreCase = true)) {
+                        apkUrl = dl
+                        break
                     }
                 }
-                val targetDownload = apkUrl.ifBlank { htmlUrl }
-                val mirrorUrl = if (apkUrl.startsWith("https://github.com/")) {
-                    "https://ghfast.top/$apkUrl"
-                } else {
-                    targetDownload
-                }
-
-                CheckResult.UpdateAvailable(
-                    AppUpdateInfo(
-                        latestVersion = latestClean,
-                        releaseNotes = notes,
-                        downloadUrl = targetDownload,
-                        mirrorDownloadUrl = mirrorUrl,
-                        releasePageUrl = htmlUrl
-                    )
-                )
             }
-        } catch (e: Exception) {
-            CheckResult.Error("无法连接 GitHub（可稍后重试）：${e.message ?: "网络异常"}")
+            val targetDownload = apkUrl.ifBlank { htmlUrl }
+            val mirrorUrl = buildMirrorUrl(targetDownload)
+
+            return CheckResult.UpdateAvailable(
+                AppUpdateInfo(
+                    latestVersion = latestClean,
+                    releaseNotes = notes,
+                    downloadUrl = targetDownload,
+                    mirrorDownloadUrl = mirrorUrl,
+                    releasePageUrl = htmlUrl,
+                    source = sourceName
+                )
+            )
         }
     }
+
+    private fun fetchVersionJson(url: String): CheckResult? {
+        val req = Request.Builder()
+            .url(url)
+            .header("Accept", "application/json")
+            .header("User-Agent", "SnutHelper/${BuildConfig.VERSION_NAME}")
+            .get()
+            .build()
+
+        HttpClients.shared.newCall(req).execute().use { resp ->
+            if (resp.code == 404) return null
+            if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
+
+            val json = JSONObject(resp.body?.string().orEmpty())
+            val latestClean = cleanVersion(json.optString("version", ""))
+            if (latestClean.isBlank()) return null
+
+            if (!isNewerVersion(latestClean, BuildConfig.VERSION_NAME)) {
+                return CheckResult.UpToDate(BuildConfig.VERSION_NAME)
+            }
+
+            val notes = json.optString("releaseNotes", "").trim()
+                .ifBlank { "修复已知问题并优化使用体验。" }
+            val downloadUrl = json.optString("downloadUrl", GITHUB_RELEASES_PAGE)
+                .ifBlank { GITHUB_RELEASES_PAGE }
+            val mirrorUrl = json.optString("mirrorDownloadUrl", "").trim()
+                .ifBlank { buildMirrorUrl(downloadUrl) }
+            val releasePage = json.optString("releasePageUrl", GITHUB_RELEASES_PAGE)
+                .ifBlank { GITHUB_RELEASES_PAGE }
+
+            return CheckResult.UpdateAvailable(
+                AppUpdateInfo(
+                    latestVersion = latestClean,
+                    releaseNotes = notes,
+                    downloadUrl = downloadUrl,
+                    mirrorDownloadUrl = mirrorUrl,
+                    releasePageUrl = releasePage,
+                    source = "国内镜像"
+                )
+            )
+        }
+    }
+
+    private fun buildMirrorUrl(url: String): String {
+        return if (url.startsWith("https://github.com/")) {
+            "https://ghfast.top/$url"
+        } else {
+            url
+        }
+    }
+
+    private fun cleanVersion(raw: String): String =
+        raw.trim().removePrefix("v").removePrefix("V").trim()
 
     internal fun isNewerVersion(latest: String, current: String): Boolean {
         val lParts = latest.split(".").mapNotNull { it.takeWhile(Char::isDigit).toIntOrNull() }

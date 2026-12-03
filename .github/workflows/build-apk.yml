@@ -1,9 +1,14 @@
-name: Build Android APK
+name: Build & Release Android APK
 
 on:
   workflow_dispatch:
   push:
     branches: [ main, master ]
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -17,10 +22,39 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 9.3.1
-      - name: Build Debug APK
+      - name: Build APK
         run: gradle assembleDebug --no-daemon
-      - name: Upload APK
+      - name: Prepare APK artifact
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+            cp app/build/outputs/apk/debug/app-debug.apk "SnutHelper-${TAG_NAME}.apk"
+            echo "APK_FILE=SnutHelper-${TAG_NAME}.apk" >> $GITHUB_ENV
+          else
+            cp app/build/outputs/apk/debug/app-debug.apk "SnutHelper-debug.apk"
+            echo "APK_FILE=SnutHelper-debug.apk" >> $GITHUB_ENV
+          fi
+      - name: Upload Build Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SnutAssistant-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: SnutHelper-apk
+          path: ${{ env.APK_FILE }}
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "陕理工课程助手 ${{ github.ref_name }}"
+          generate_release_notes: true
+          files: ${{ env.APK_FILE }}
+          body: |
+            ### 陕理工课程助手 ${{ github.ref_name }} 正式版
+
+            **主要功能**
+            - 原生同步陕西理工大学教务系统（课表、教师姓名、教室、考试安排、历年成绩与加权绩点）
+            - 原生同步学习通作业（并发扫描、区分已开始/未开始、24小时临期提醒）
+            - 首页下一节课专属提示、汉中实时天气、今天吃什么、长按拖拽调课（仅本周/以后所有周）
+            - 桌面今日课程小部件 & 上课/作业/考试本地通知提醒
+            - 零服务器版本更新（优先 Gitee Releases，自动回退国内加速镜像与 GitHub）
+
+            **国内加速下载**
+            - https://ghfast.top/https://github.com/wcy4435/snut-helper/releases/download/${{ github.ref_name }}/${{ env.APK_FILE }}
