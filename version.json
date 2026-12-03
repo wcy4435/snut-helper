@@ -2,7 +2,7 @@
   "version": "1.0.2",
   "releaseNotes": "v1.0.2 更新内容：\n- 新增「🏫 空教室查询」：免登录直连陕理工教务系统，支持按日期、节次、北区/南区、常用教学楼与教室号实时筛选\n- 新增「⚡ 宿舍电费查询」：用户粘贴个人公众号链接后仅本机加密只读查询剩余电量与表状态，支持单表重试\n- 新增首页顶栏「🧰 工具」校园百宝箱，收纳空教室、宿舍电费与今天吃什么，还原本页置顶下节课完整宽度\n- 新增教务与学习通独立后台同步频率设置（教务默认改为每 2 天同步一次，学习通默认每 4 小时，均可自定义或关闭）",
   "downloadUrl": "https://github.com/wcy4435/snut-helper/releases/download/v1.0.2/SnutHelper-v1.0.2.apk",
-  "mirrorDownloadUrl": "https://gh-proxy.com/https://github.com/wcy4435/snut-helper/releases/download/v1.0.2/SnutHelper-v1.0.2.apk",
+  "mirrorDownloadUrl": "https://dl.cyw.skin/v1.0.2/SnutHelper-v1.0.2.apk",
   "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v1.0.2",
   "notice": {
     "id": "2026-12-03-kdocs-guide",

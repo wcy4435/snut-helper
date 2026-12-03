@@ -210,10 +210,11 @@ object UpdateChecker {
     }
 
     private fun buildMirrorUrl(url: String): String {
-        return if (url.startsWith("https://github.com/")) {
-            "https://gh-proxy.com/$url"
-        } else {
-            url
+        val ghPrefix = "https://github.com/$GITHUB_REPO/releases/download/"
+        return when {
+            url.startsWith(ghPrefix) -> "https://dl.cyw.skin/${url.removePrefix(ghPrefix)}"
+            url.startsWith("https://github.com/") -> "https://gh-proxy.com/$url"
+            else -> url
         }
     }
 
