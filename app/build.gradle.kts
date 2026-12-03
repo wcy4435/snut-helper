@@ -12,8 +12,8 @@ val localProps = Properties().apply {
 }
 
 fun signingProp(name: String): String =
-    System.getenv(name)?.takeIf { it.isNotBlank() }
-        ?: localProps.getProperty(name)?.takeIf { it.isNotBlank() }
+    System.getenv(name)?.trim()?.takeIf { it.isNotBlank() }
+        ?: localProps.getProperty(name)?.trim()?.takeIf { it.isNotBlank() }
         ?: ""
 
 val signingKeystorePath = signingProp("SIGNING_KEYSTORE_PATH")

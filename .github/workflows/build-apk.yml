@@ -22,13 +22,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 9.3.1
-      - name: Decode Release Keystore
+      - name: Decode & Verify Release Keystore
         env:
           SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
           if [ -n "$SIGNING_KEY_BASE64" ]; then
             mkdir -p keystore
-            echo "$SIGNING_KEY_BASE64" | base64 --decode > keystore/snut-release.jks
+            printf '%s' "$SIGNING_KEY_BASE64" | tr -d '[:space:]' | base64 --decode > keystore/snut-release.jks
+            STORE_PW="$(printf '%s' "$SIGNING_STORE_PASSWORD" | tr -d '\r\n' | xargs)"
+            KEY_AL="$(printf '%s' "$SIGNING_KEY_ALIAS" | tr -d '\r\n' | xargs)"
+            keytool -list -keystore keystore/snut-release.jks -storepass "$STORE_PW" -alias "$KEY_AL" > /dev/null
             echo "HAS_SIGNING_KEY=true" >> $GITHUB_ENV
           else
             echo "HAS_SIGNING_KEY=false" >> $GITHUB_ENV
