@@ -57,7 +57,19 @@ object UpdateChecker {
         val errors = mutableListOf<String>()
         var reachedServer = false
 
-        // 1. 优先查 Gitee Releases（国内直连，速度最快）
+        // 1. 优先读 Gitee Raw / 国内镜像 version.json（随 Git 同步自动更新，不会被旧 Gitee 发行版挡住）
+        for (cdnUrl in CDN_VERSION_URLS) {
+            try {
+                val res = fetchVersionJson(cdnUrl)
+                if (res is CheckResult.UpdateAvailable) return@withContext res
+                if (res is CheckResult.UpToDate) reachedServer = true
+                if (res == null) reachedServer = true
+            } catch (e: Exception) {
+                errors += "镜像: ${e.message ?: "连接失败"}"
+            }
+        }
+
+        // 2. 备用：Gitee Releases API
         try {
             val res = fetchReleaseApi(
                 url = GITEE_RELEASE_API,
@@ -65,21 +77,10 @@ object UpdateChecker {
                 fallbackPage = GITEE_RELEASES_PAGE,
                 sourceName = "Gitee"
             )
-            if (res != null) return@withContext res
+            if (res is CheckResult.UpdateAvailable) return@withContext res
             reachedServer = true
         } catch (e: Exception) {
             errors += "Gitee: ${e.message ?: "连接失败"}"
-        }
-
-        // 2. 备用：国内加速镜像读取仓库 version.json（免梯子，只需维护 GitHub 仓库）
-        for (cdnUrl in CDN_VERSION_URLS) {
-            try {
-                val res = fetchVersionJson(cdnUrl)
-                if (res != null) return@withContext res
-                reachedServer = true
-            } catch (e: Exception) {
-                errors += "镜像: ${e.message ?: "连接失败"}"
-            }
         }
 
         // 3. 兜底：直连 GitHub Releases API
@@ -90,7 +91,7 @@ object UpdateChecker {
                 fallbackPage = GITHUB_RELEASES_PAGE,
                 sourceName = "GitHub"
             )
-            if (res != null) return@withContext res
+            if (res is CheckResult.UpdateAvailable) return@withContext res
             reachedServer = true
         } catch (e: Exception) {
             errors += "GitHub: ${e.message ?: "连接失败"}"
