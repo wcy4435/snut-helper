@@ -70,16 +70,16 @@ class TodayCourseWidgetProvider : AppWidgetProvider() {
                     endMin > nowMin
                 }
 
-                val title = "今日课表 · ${dayNames[todayIso - 1]} · 第${week}周"
-                val remainBadge = "剩 ${remaining.size} 节"
+                val title = "${dayNames[todayIso - 1]} · 第${week}周"
+                val remainBadge = "剩${remaining.size}节"
                 val body = when {
-                    allCourses.isEmpty() -> "暂未导入课表，点此打开 App 同步"
-                    todayCourses.isEmpty() -> "今天没有安排课程，好好放松或自习吧 ✨"
-                    remaining.isEmpty() -> "今日 ${todayCourses.size} 节课已全部上完，辛苦啦 🎉"
-                    else -> remaining.take(4).joinToString("\n") { c ->
+                    allCourses.isEmpty() -> "暂未导入课表\n点此打开 App 同步"
+                    todayCourses.isEmpty() -> "今天没有课 ✨\n好好放松或自习吧"
+                    remaining.isEmpty() -> "今日 ${todayCourses.size} 节课\n已全部上完 🎉"
+                    else -> remaining.take(3).joinToString("\n") { c ->
                         val startStr = sectionStartText(c.startSection)
-                        val loc = if (c.location.isNotBlank()) " @${c.location}" else ""
-                        "$startStr  ${c.name} (第${c.startSection}-${c.endSection}节)$loc"
+                        val loc = c.location.ifBlank { "地点待定" }
+                        "$startStr ${c.name}\n📍$loc (${c.startSection}-${c.endSection}节)"
                     }
                 }
 
