@@ -40,15 +40,18 @@ object UpdateChecker {
 
     suspend fun checkForUpdate(): CheckResult = withContext(Dispatchers.IO) {
         val errors = mutableListOf<String>()
+        var reachedServer = false
 
         // 1. 优先查 Gitee Releases（国内直连，速度最快）
         try {
-            fetchReleaseApi(
+            val res = fetchReleaseApi(
                 url = GITEE_RELEASE_API,
                 acceptHeader = "application/json",
                 fallbackPage = GITEE_RELEASES_PAGE,
                 sourceName = "Gitee"
-            )?.let { return@withContext it }
+            )
+            if (res != null) return@withContext res
+            reachedServer = true
         } catch (e: Exception) {
             errors += "Gitee: ${e.message ?: "连接失败"}"
         }
@@ -56,7 +59,9 @@ object UpdateChecker {
         // 2. 备用：国内加速镜像读取仓库 version.json（免梯子，只需维护 GitHub 仓库）
         for (cdnUrl in CDN_VERSION_URLS) {
             try {
-                fetchVersionJson(cdnUrl)?.let { return@withContext it }
+                val res = fetchVersionJson(cdnUrl)
+                if (res != null) return@withContext res
+                reachedServer = true
             } catch (e: Exception) {
                 errors += "镜像: ${e.message ?: "连接失败"}"
             }
@@ -64,16 +69,21 @@ object UpdateChecker {
 
         // 3. 兜底：直连 GitHub Releases API
         try {
-            fetchReleaseApi(
+            val res = fetchReleaseApi(
                 url = GITHUB_RELEASE_API,
                 acceptHeader = "application/vnd.github+json",
                 fallbackPage = GITHUB_RELEASES_PAGE,
                 sourceName = "GitHub"
-            )?.let { return@withContext it }
+            )
+            if (res != null) return@withContext res
+            reachedServer = true
         } catch (e: Exception) {
             errors += "GitHub: ${e.message ?: "连接失败"}"
         }
 
+        if (reachedServer) {
+            return@withContext CheckResult.UpToDate(BuildConfig.VERSION_NAME)
+        }
         CheckResult.Error("暂时无法连接更新服务，请稍后重试（${errors.firstOrNull() ?: "网络异常"}）")
     }
 
