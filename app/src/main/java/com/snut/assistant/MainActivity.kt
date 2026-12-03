@@ -3276,7 +3276,18 @@ private fun RemoteNoticeDialog(
                                         settings.loadWithOverviewMode = true
                                         settings.builtInZoomControls = true
                                         settings.displayZoomControls = false
+                                        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                                         webViewClient = object : WebViewClient() {
+                                            override fun shouldOverrideUrlLoading(
+                                                view: WebView?,
+                                                request: android.webkit.WebResourceRequest?
+                                            ): Boolean {
+                                                val target = request?.url?.toString().orEmpty()
+                                                // 拦截 wpsoffice://、feishu://、intent:// 等唤起第三方 App 的跳转，留在网页内正常阅读
+                                                return !(target.startsWith("http://", ignoreCase = true) ||
+                                                    target.startsWith("https://", ignoreCase = true))
+                                            }
+
                                             override fun onPageFinished(view: WebView?, url: String?) {
                                                 docLoading = false
                                             }
