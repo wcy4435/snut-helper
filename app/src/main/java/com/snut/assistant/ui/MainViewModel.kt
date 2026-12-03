@@ -11,6 +11,7 @@ import com.snut.assistant.data.GradeEntity
 import com.snut.assistant.data.SessionStore
 import com.snut.assistant.network.AppUpdateInfo
 import com.snut.assistant.network.ChaoxingSyncService
+import com.snut.assistant.network.RemoteNotice
 import com.snut.assistant.network.SnutSyncService
 import com.snut.assistant.network.UpdateChecker
 import com.snut.assistant.network.WeatherInfo
@@ -41,6 +42,9 @@ data class AccountUiState(
     val weather: WeatherInfo? = null,
     val availableUpdate: AppUpdateInfo? = null,
     val isCheckingUpdate: Boolean = false,
+    val remoteNotice: RemoteNotice? = null,
+    val activeNoticeDialog: RemoteNotice? = null,
+    val isCheckingNotice: Boolean = false,
     val notify24h: Boolean = true,
     val notify2h: Boolean = true,
     val classRemindMinutes: Int = 20,
@@ -86,12 +90,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         refreshWeather()
         checkForUpdate(silent = true)
+        checkRemoteNotice(forceShow = false)
+    }
+
+    fun checkRemoteNotice(forceShow: Boolean = false) {
+        viewModelScope.launch {
+            if (forceShow) {
+                _uiState.value = _uiState.value.copy(isCheckingNotice = true)
+            }
+            val notice = UpdateChecker.fetchRemoteNotice()
+            if (notice != null && notice.enabled) {
+                val shouldShow = forceShow || notice.blocking || notice.id != store.dismissedNoticeId
+                _uiState.value = _uiState.value.copy(
+                    isCheckingNotice = false,
+                    remoteNotice = notice,
+                    activeNoticeDialog = if (shouldShow) notice else _uiState.value.activeNoticeDialog
+                )
+            } else {
+                _uiState.value = _uiState.value.copy(
+                    isCheckingNotice = false,
+                    remoteNotice = null,
+                    activeNoticeDialog = null,
+                    statusMessage = if (forceShow) "当前暂无新公告" else _uiState.value.statusMessage
+                )
+            }
+        }
+    }
+
+    fun dismissNoticeDialog() {
+        val current = _uiState.value.activeNoticeDialog ?: return
+        if (current.blocking) return
+        store.dismissedNoticeId = current.id
+        _uiState.value = _uiState.value.copy(activeNoticeDialog = null)
     }
 
     fun checkForUpdate(silent: Boolean = false) {
         viewModelScope.launch {
             if (!silent) {
-                _uiState.value = _uiState.value.copy(isCheckingUpdate = true, statusMessage = "正在检查 GitHub 最新版本...")
+                _uiState.value = _uiState.value.copy(isCheckingUpdate = true, statusMessage = "正在检查最新版本...")
             }
             when (val res = UpdateChecker.checkForUpdate()) {
                 is UpdateChecker.CheckResult.UpdateAvailable -> {

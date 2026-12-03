@@ -15,6 +15,21 @@ data class AppUpdateInfo(
     val source: String = "Gitee"
 )
 
+data class RemoteNotice(
+    val id: String,
+    val enabled: Boolean,
+    val mode: String = "optional", // "optional" | "force"
+    val blocking: Boolean = false,
+    val title: String = "公告通知",
+    val content: String = "",
+    val imageUrl: String = "",
+    val docUrl: String = "",
+    val actionText: String = "",
+    val actionUrl: String = ""
+) {
+    val isForce: Boolean get() = mode.equals("force", ignoreCase = true)
+}
+
 object UpdateChecker {
     private const val GITEE_REPO = "cyw06/snut-helper"
     private const val GITHUB_REPO = "wcy4435/snut-helper"
@@ -203,6 +218,57 @@ object UpdateChecker {
 
     private fun cleanVersion(raw: String): String =
         raw.trim().removePrefix("v").removePrefix("V").trim()
+
+    suspend fun fetchRemoteNotice(): RemoteNotice? = withContext(Dispatchers.IO) {
+        for (cdnUrl in CDN_VERSION_URLS) {
+            try {
+                val req = Request.Builder()
+                    .url(cdnUrl)
+                    .header("Accept", "application/json")
+                    .header("Cache-Control", "no-cache")
+                    .header("User-Agent", "SnutHelper/${BuildConfig.VERSION_NAME}")
+                    .get()
+                    .build()
+                HttpClients.shared.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use
+                    val root = JSONObject(resp.body?.string().orEmpty())
+                    val obj = root.optJSONObject("notice") ?: return@withContext null
+                    val enabled = obj.optBoolean("enabled", false)
+                    val id = obj.optString("id", "").trim()
+                    if (!enabled || id.isBlank()) return@withContext null
+                    return@withContext RemoteNotice(
+                        id = id,
+                        enabled = true,
+                        mode = obj.optString("mode", "optional").trim().ifBlank { "optional" },
+                        blocking = obj.optBoolean("blocking", false),
+                        title = obj.optString("title", "公告通知").trim().ifBlank { "公告通知" },
+                        content = obj.optString("content", "").trim(),
+                        imageUrl = obj.optString("imageUrl", "").trim(),
+                        docUrl = obj.optString("docUrl", "").trim(),
+                        actionText = obj.optString("actionText", "").trim(),
+                        actionUrl = obj.optString("actionUrl", "").trim()
+                    )
+                }
+            } catch (_: Exception) {
+                // try next mirror
+            }
+        }
+        null
+    }
+
+    suspend fun fetchImageBytes(url: String): ByteArray? = withContext(Dispatchers.IO) {
+        if (url.isBlank()) return@withContext null
+        runCatching {
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", "SnutHelper/${BuildConfig.VERSION_NAME}")
+                .get()
+                .build()
+            HttpClients.shared.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) resp.body?.bytes() else null
+            }
+        }.getOrNull()
+    }
 
     internal fun isNewerVersion(latest: String, current: String): Boolean {
         val lParts = latest.split(".").mapNotNull { it.takeWhile(Char::isDigit).toIntOrNull() }

@@ -82,6 +82,10 @@ class SessionStore(context: Context) {
         get() = prefs.getString(KEY_CHAOXING_PASSWORD, "") ?: ""
         set(value) = prefs.edit().putString(KEY_CHAOXING_PASSWORD, value).apply()
 
+    var dismissedNoticeId: String
+        get() = prefs.getString(KEY_DISMISSED_NOTICE_ID, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_DISMISSED_NOTICE_ID, value).apply()
+
     fun hasSnutSession(): Boolean = snutCookies.isNotBlank()
     fun hasChaoxingSession(): Boolean = chaoxingCookies.contains("UID") || chaoxingCookies.contains("_uid")
     fun hasSnutCredentials(): Boolean = snutUsername.isNotBlank() && snutPassword.isNotBlank()
@@ -103,6 +107,7 @@ class SessionStore(context: Context) {
         private const val KEY_HW_HOURS_1 = "hw_hours_1"
         private const val KEY_HW_HOURS_2 = "hw_hours_2"
         private const val KEY_CURRENT_WEEK = "current_teaching_week"
+        private const val KEY_DISMISSED_NOTICE_ID = "dismissed_notice_id"
 
         const val SNUT_LOGIN_URL = "http://jwgl.snut.edu.cn/eams/loginExt.action"
         const val DEFAULT_SNUT_SCHEDULE_URL = "http://jwgl.snut.edu.cn/eams/courseTableForStd.action"

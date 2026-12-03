@@ -6,13 +6,24 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.core.app.NotificationManagerCompat
+import androidx.compose.foundation.Image
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.snut.assistant.network.RemoteNotice
+import com.snut.assistant.network.UpdateChecker
 import com.snut.assistant.network.WeatherInfo
 import com.snut.assistant.widget.TodayCourseWidgetProvider
 import kotlinx.coroutines.delay
@@ -291,54 +302,65 @@ fun SnutAssistantRoot(vm: MainViewModel = viewModel()) {
     val tabTitles = listOf("课程表", "学习通作业", "考试与成绩", "账号与提醒")
     val rootContext = LocalContext.current
 
-    uiState.availableUpdate?.let { update ->
-        AlertDialog(
-            onDismissRequest = { vm.dismissUpdateDialog() },
-            title = {
-                Text(
-                    text = "发现新版本 v${update.latestVersion}",
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "当前版本：v${BuildConfig.VERSION_NAME}  →  最新版：v${update.latestVersion}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xFF1E5EFF),
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = update.releaseNotes,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF334155)
-                    )
-                }
-            },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(
-                        onClick = {
-                            vm.dismissUpdateDialog()
-                            runCatching {
-                                rootContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl)))
-                            }
-                        }
-                    ) { Text("GitHub下载", fontSize = 12.sp) }
-                    Button(
-                        onClick = {
-                            vm.dismissUpdateDialog()
-                            runCatching {
-                                rootContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.mirrorDownloadUrl)))
-                            }
-                        }
-                    ) { Text("国内加速下载", fontSize = 12.sp) }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { vm.dismissUpdateDialog() }) { Text("暂不更新") }
-            }
+    uiState.activeNoticeDialog?.let { notice ->
+        RemoteNoticeDialog(
+            notice = notice,
+            isChecking = uiState.isCheckingNotice,
+            onDismiss = { vm.dismissNoticeDialog() },
+            onRecheck = { vm.checkRemoteNotice(forceShow = true) }
         )
+    }
+
+    if (uiState.activeNoticeDialog?.blocking != true) {
+        uiState.availableUpdate?.let { update ->
+            AlertDialog(
+                onDismissRequest = { vm.dismissUpdateDialog() },
+                title = {
+                    Text(
+                        text = "发现新版本 v${update.latestVersion}",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "当前版本：v${BuildConfig.VERSION_NAME}  →  最新版：v${update.latestVersion}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color(0xFF1E5EFF),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = update.releaseNotes,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF334155)
+                        )
+                    }
+                },
+                confirmButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                vm.dismissUpdateDialog()
+                                runCatching {
+                                    rootContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl)))
+                                }
+                            }
+                        ) { Text("原链下载", fontSize = 12.sp) }
+                        Button(
+                            onClick = {
+                                vm.dismissUpdateDialog()
+                                runCatching {
+                                    rootContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.mirrorDownloadUrl)))
+                                }
+                            }
+                        ) { Text("国内加速下载", fontSize = 12.sp) }
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { vm.dismissUpdateDialog() }) { Text("暂不更新") }
+                }
+            )
+        }
     }
 
     // Auto-dismiss sync status banner 5 seconds after sync finishes so timetable stays uncluttered
@@ -558,6 +580,8 @@ fun SnutAssistantRoot(vm: MainViewModel = viewModel()) {
                             onSyncChaoxing = { if (!uiState.isSyncingChaoxing) vm.syncChaoxingOnly() },
                             onCheckUpdate = { if (!uiState.isCheckingUpdate) vm.checkForUpdate(silent = false) },
                             isCheckingUpdate = uiState.isCheckingUpdate,
+                            onCheckNotice = { if (!uiState.isCheckingNotice) vm.checkRemoteNotice(forceShow = true) },
+                            isCheckingNotice = uiState.isCheckingNotice,
                             onTestNotify = { vm.sendTestNotification() },
                             onToggle24h = vm::toggleNotify24h,
                             onToggle2h = vm::toggleNotify2h,
@@ -2128,6 +2152,8 @@ private fun SettingsTab(
     onSyncChaoxing: () -> Unit,
     onCheckUpdate: () -> Unit,
     isCheckingUpdate: Boolean,
+    onCheckNotice: () -> Unit,
+    isCheckingNotice: Boolean,
     onTestNotify: () -> Unit,
     onToggle24h: (Boolean) -> Unit,
     onToggle2h: (Boolean) -> Unit,
@@ -2400,7 +2426,9 @@ private fun SettingsTab(
         item {
             PermissionAndWidgetGuideCard(
                 isCheckingUpdate = isCheckingUpdate,
-                onCheckUpdate = onCheckUpdate
+                onCheckUpdate = onCheckUpdate,
+                isCheckingNotice = isCheckingNotice,
+                onCheckNotice = onCheckNotice
             )
         }
     }
@@ -2546,7 +2574,9 @@ private fun NativeLoginDialog(
 @Composable
 private fun PermissionAndWidgetGuideCard(
     isCheckingUpdate: Boolean,
-    onCheckUpdate: () -> Unit
+    onCheckUpdate: () -> Unit,
+    isCheckingNotice: Boolean,
+    onCheckNotice: () -> Unit
 ) {
     val context = LocalContext.current
     val notifEnabled = remember { NotificationManagerCompat.from(context).areNotificationsEnabled() }
@@ -2617,7 +2647,20 @@ private fun PermissionAndWidgetGuideCard(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            color = Color(0xFFFEF3C7),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.clickable(enabled = !isCheckingNotice) { onCheckNotice() }
+                        ) {
+                            Text(
+                                text = if (isCheckingNotice) "拉取中" else "公告",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFB45309),
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
                         Surface(
                             color = Color(0xFFDCFCE7),
                             shape = RoundedCornerShape(8.dp),
@@ -2628,7 +2671,7 @@ private fun PermissionAndWidgetGuideCard(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF15803D),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                             )
                         }
                         Surface(
@@ -2643,11 +2686,11 @@ private fun PermissionAndWidgetGuideCard(
                             }
                         ) {
                             Text(
-                                text = "GitHub/wcy4435",
+                                text = "GitHub",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF1E5EFF),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                             )
                         }
                     }
@@ -3053,4 +3096,291 @@ private fun CourseEditorDialog(
             }
         }
     )
+}
+
+@Composable
+private fun RemoteNoticeDialog(
+    notice: RemoteNotice,
+    isChecking: Boolean,
+    onDismiss: () -> Unit,
+    onRecheck: () -> Unit
+) {
+    val context = LocalContext.current
+    val canDismissOutside = !notice.blocking && !notice.isForce
+
+    var imageBitmap by remember(notice.imageUrl) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var imageLoading by remember(notice.imageUrl) { mutableStateOf(notice.imageUrl.isNotBlank()) }
+    LaunchedEffect(notice.imageUrl) {
+        if (notice.imageUrl.isNotBlank()) {
+            imageLoading = true
+            val bytes = UpdateChecker.fetchImageBytes(notice.imageUrl)
+            imageBitmap = bytes?.let {
+                runCatching { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull()
+            }
+            imageLoading = false
+        } else {
+            imageBitmap = null
+            imageLoading = false
+        }
+    }
+
+    Dialog(
+        onDismissRequest = { if (canDismissOutside) onDismiss() },
+        properties = DialogProperties(
+            dismissOnBackPress = canDismissOutside,
+            dismissOnClickOutside = canDismissOutside,
+            usePlatformDefaultWidth = false
+        )
+    ) {
+        Surface(
+            color = Color.White,
+            shape = RoundedCornerShape(20.dp),
+            shadowElevation = 12.dp,
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .padding(vertical = 20.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        val badgeColor = when {
+                            notice.blocking -> Color(0xFFFEE2E2)
+                            notice.isForce -> Color(0xFFFEF3C7)
+                            else -> Color(0xFFDBEAFE)
+                        }
+                        val badgeTextColor = when {
+                            notice.blocking -> Color(0xFFDC2626)
+                            notice.isForce -> Color(0xFFB45309)
+                            else -> Color(0xFF1D4ED8)
+                        }
+                        val badgeLabel = when {
+                            notice.blocking -> "重要通知"
+                            notice.isForce -> "必读公告"
+                            else -> "公告"
+                        }
+                        Surface(color = badgeColor, shape = RoundedCornerShape(6.dp)) {
+                            Text(
+                                text = badgeLabel,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = badgeTextColor,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                        Text(
+                            text = notice.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF0F172A),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (canDismissOutside) {
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "关闭公告",
+                                tint = Color(0xFF64748B),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Body (scrollable when image/text; embedded WebView when docUrl is provided)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (notice.imageUrl.isNotBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFFF8FAFC)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            when {
+                                imageLoading -> {
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth().height(160.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                                    }
+                                }
+                                imageBitmap != null -> {
+                                    Image(
+                                        bitmap = imageBitmap!!,
+                                        contentDescription = notice.title,
+                                        contentScale = ContentScale.FillWidth,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                                else -> {
+                                    Text(
+                                        text = "图片加载失败，可点击下方按钮查看",
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF64748B),
+                                        modifier = Modifier.padding(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (notice.content.isNotBlank()) {
+                        Text(
+                            text = notice.content,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFF334155),
+                            lineHeight = 20.sp
+                        )
+                    }
+
+                    if (notice.docUrl.isNotBlank()) {
+                        var docLoading by remember(notice.docUrl) { mutableStateOf(true) }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(360.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .border(0.7.dp, Color(0xFFE2E8F0), RoundedCornerShape(12.dp))
+                        ) {
+                            AndroidView(
+                                factory = { ctx ->
+                                    WebView(ctx).apply {
+                                        settings.javaScriptEnabled = true
+                                        settings.domStorageEnabled = true
+                                        settings.useWideViewPort = true
+                                        settings.loadWithOverviewMode = true
+                                        settings.builtInZoomControls = true
+                                        settings.displayZoomControls = false
+                                        webViewClient = object : WebViewClient() {
+                                            override fun onPageFinished(view: WebView?, url: String?) {
+                                                docLoading = false
+                                            }
+                                        }
+                                        loadUrl(notice.docUrl)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            if (docLoading) {
+                                LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth().height(2.dp).align(Alignment.TopCenter),
+                                    color = Color(0xFF1E5EFF)
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(notice.docUrl)))
+                                    }
+                                },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                            ) {
+                                Text("在浏览器中全屏打开", fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+
+                // Footer buttons
+                when {
+                    notice.blocking -> {
+                        Button(
+                            enabled = !isChecking,
+                            onClick = onRecheck,
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (isChecking) "正在重新检查..." else "重新检查状态")
+                        }
+                    }
+                    notice.isForce -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (notice.actionUrl.isNotBlank()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(notice.actionUrl)))
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(notice.actionText.ifBlank { "查看详情" }, fontSize = 13.sp)
+                                }
+                            }
+                            Button(
+                                onClick = onDismiss,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("我已知晓", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    else -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (notice.actionUrl.isNotBlank()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        onDismiss()
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(notice.actionUrl)))
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(notice.actionText.ifBlank { "查看详情" }, fontSize = 13.sp)
+                                }
+                            }
+                            Button(
+                                onClick = onDismiss,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("知道了", fontSize = 13.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

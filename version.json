@@ -1,7 +1,19 @@
 {
   "version": "1.0.0",
-  "releaseNotes": "v1.0.0 正式版发布：\n- 原生教务系统同步（课表、教师姓名、教室、考试安排、历年成绩与绩点）\n- 原生学习通同步（并发加速扫描待交/未开始作业）\n- 首页下一节课专属提示、汉中实时天气、今天吃什么、长按拖拽调课\n- 桌面今日课程小部件 & 上课/作业/考试本地通知提醒\n- 零服务器版本更新（优先 Gitee Releases，自动回退国内加速镜像与 GitHub）",
+  "releaseNotes": "v1.0.0 正式版发布：\n- 原生教务系统同步（课表、教师姓名、教室、考试安排、历年成绩与绩点）\n- 原生学习通同步（并发加速扫描待交/未开始作业）\n- 首页下一节课专属提示、汉中实时天气、今天吃什么、长按拖拽调课\n- 桌面今日课程小部件 & 上课/作业/考试本地通知提醒\n- 零服务器版本更新与联网公告（支持图片/在线文档/强制阅读/阻断模式）",
   "downloadUrl": "https://github.com/wcy4435/snut-helper/releases/download/v1.0.0/SnutHelper-v1.0.0.apk",
   "mirrorDownloadUrl": "https://ghfast.top/https://github.com/wcy4435/snut-helper/releases/download/v1.0.0/SnutHelper-v1.0.0.apk",
-  "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v1.0.0"
+  "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v1.0.0",
+  "notice": {
+    "id": "2026-12-03-welcome",
+    "enabled": false,
+    "mode": "optional",
+    "blocking": false,
+    "title": "使用说明与公告",
+    "content": "将 enabled 设为 true 并修改 id 即可向所有用户推送图文或在线文档公告。",
+    "imageUrl": "",
+    "docUrl": "",
+    "actionText": "",
+    "actionUrl": ""
+  }
 }
