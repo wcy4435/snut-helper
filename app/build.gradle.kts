@@ -1,8 +1,24 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
+
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
+fun signingProp(name: String): String =
+    System.getenv(name)?.takeIf { it.isNotBlank() }
+        ?: localProps.getProperty(name)?.takeIf { it.isNotBlank() }
+        ?: ""
+
+val signingKeystorePath = signingProp("SIGNING_KEYSTORE_PATH")
+val signingKeystoreFile = signingKeystorePath.takeIf { it.isNotBlank() }?.let { rootProject.file(it) }
+val hasReleaseSigning = signingKeystoreFile != null && signingKeystoreFile.exists()
 
 android {
     namespace = "com.snut.assistant"
@@ -16,13 +32,32 @@ android {
         versionName = "1.0.1"
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = signingKeystoreFile
+                storePassword = signingProp("SIGNING_STORE_PASSWORD")
+                keyAlias = signingProp("SIGNING_KEY_ALIAS")
+                keyPassword = signingProp("SIGNING_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+        debug {
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
