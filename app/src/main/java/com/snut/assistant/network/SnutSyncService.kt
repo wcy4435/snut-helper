@@ -670,6 +670,94 @@ class SnutSyncService(private val sessionStore: SessionStore) {
         }
     }
 
+    /**
+     * Fetches student basic academic profile (姓名、专业、入校时间、预计毕业时间)
+     * from Shuwei EAMS stdDetail.action and caches it locally in SessionStore.
+     */
+    suspend fun fetchStudentProfile(): Boolean = withContext(Dispatchers.IO) {
+        val cookies = sessionStore.snutCookies
+        if (cookies.isBlank()) return@withContext false
+        try {
+            delay(1200)
+            val req = Request.Builder()
+                .url("http://jwgl.snut.edu.cn/eams/stdDetail.action")
+                .header("Cookie", cookies)
+                .header("User-Agent", HttpClients.DESKTOP_USER_AGENT)
+                .header("Referer", "http://jwgl.snut.edu.cn/eams/home.action")
+                .get()
+                .build()
+            var html = HttpClients.shared.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext false
+                val body = resp.body?.string().orEmpty()
+                if (isLoginPage(resp.request.url.toString(), body)) return@withContext false
+                body
+            }
+            if (html.contains("请不要过快点击")) {
+                delay(2400)
+                html = HttpClients.shared.newCall(req).execute().use { resp ->
+                    resp.body?.string().orEmpty()
+                }
+            }
+            val doc = Jsoup.parse(html)
+            val kv = mutableMapOf<String, String>()
+            for (tr in doc.select("table tr")) {
+                val cells = tr.select("td, th")
+                var i = 0
+                while (i + 1 < cells.size) {
+                    val k = cells[i].text().replace("：", "").replace(":", "").replace("\u00A0", "").trim()
+                    val v = cells[i + 1].text().replace("\u00A0", "").trim()
+                    if (k.isNotBlank() && v.isNotBlank() && k.length <= 12) {
+                        kv.putIfAbsent(k, v)
+                    }
+                    i += 2
+                }
+            }
+
+            val name = kv.entries.firstOrNull { it.key == "姓名" || it.key.endsWith("姓名") }?.value.orEmpty()
+            val major = kv.entries.firstOrNull { it.key == "专业" || it.key.contains("专业名称") }?.value.orEmpty()
+            val gradeStr = kv.entries.firstOrNull { it.key == "年级" }?.value.orEmpty()
+            val durationYears = kv.entries.firstOrNull { it.key == "学制" }?.value
+                ?.let { Regex("""\d+""").find(it)?.value?.toIntOrNull() }
+                ?.coerceIn(2, 6) ?: 4
+
+            val enrollRaw = kv.entries.firstOrNull { it.key.contains("入校") || it.key.contains("入学") }?.value.orEmpty()
+            val gradRaw = kv.entries.firstOrNull { it.key.contains("预计毕业") || it.key.contains("毕业时间") || it.key.contains("毕业日期") }?.value.orEmpty()
+
+            val enrollYear = Regex("""(20\d{2})""").find(enrollRaw)?.groupValues?.get(1)?.toIntOrNull()
+                ?: Regex("""(20\d{2})""").find(gradeStr)?.groupValues?.get(1)?.toIntOrNull()
+                ?: Regex("""^(20\d{2})""").find(sessionStore.snutUsername)?.groupValues?.get(1)?.toIntOrNull()
+
+            val enrollDate = normalizeDateYmd(enrollRaw) ?: enrollYear?.let { "$it-09-01" }.orEmpty()
+            val gradDate = normalizeDateYmd(gradRaw) ?: enrollYear?.let { "${it + durationYears}-06-30" }.orEmpty()
+
+            if (name.isNotBlank()) sessionStore.studentName = name
+            if (major.isNotBlank()) sessionStore.studentMajor = major
+            if (enrollDate.isNotBlank()) sessionStore.studentEnrollDate = enrollDate
+            if (gradDate.isNotBlank()) sessionStore.studentExpectedGradDate = gradDate
+            name.isNotBlank() || major.isNotBlank() || gradDate.isNotBlank()
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun normalizeDateYmd(raw: String): String? {
+        if (raw.isBlank()) return null
+        val m = Regex("""(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})""").find(raw)
+        if (m != null) {
+            val y = m.groupValues[1]
+            val mo = m.groupValues[2].padStart(2, '0')
+            val d = m.groupValues[3].padStart(2, '0')
+            return "$y-$mo-$d"
+        }
+        val ym = Regex("""(20\d{2})[-/.年](\d{1,2})""").find(raw)
+        if (ym != null) {
+            val y = ym.groupValues[1]
+            val mo = ym.groupValues[2].padStart(2, '0')
+            return "$y-$mo-30"
+        }
+        return null
+    }
+
     private fun formatValidWeeks(bits: String): String {
         val activeWeeks = bits.mapIndexedNotNull { idx, c -> if (c == '1' && idx > 0) idx else null }
         if (activeWeeks.isEmpty()) return "全学期"

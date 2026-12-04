@@ -53,7 +53,11 @@ data class AccountUiState(
     val homeworkHours2: Int = 2,
     val snutSyncIntervalHours: Int = 48,
     val chaoxingSyncIntervalHours: Int = 4,
-    val currentTeachingWeek: Int = 13
+    val currentTeachingWeek: Int = 13,
+    val studentName: String = "",
+    val studentMajor: String = "",
+    val studentEnrollDate: String = "",
+    val studentExpectedGradDate: String = ""
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -87,7 +91,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             homeworkHours2 = store.homeworkRemindHours2,
             snutSyncIntervalHours = store.snutSyncIntervalHours,
             chaoxingSyncIntervalHours = store.chaoxingSyncIntervalHours,
-            currentTeachingWeek = store.currentTeachingWeek
+            currentTeachingWeek = store.currentTeachingWeek,
+            studentName = store.studentName,
+            studentMajor = store.studentMajor,
+            studentEnrollDate = store.studentEnrollDate,
+            studentExpectedGradDate = store.studentExpectedGradDate
         )
     )
     val uiState: StateFlow<AccountUiState> = _uiState.asStateFlow()
@@ -168,6 +176,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (w != null) {
                 _uiState.value = _uiState.value.copy(weather = w)
             }
+        }
+    }
+
+    fun refreshStudentProfile() {
+        viewModelScope.launch {
+            if (!store.hasSnutSession() && store.hasSnutCredentials()) {
+                snutService.loginWithPassword(store.snutUsername, store.snutPassword)
+            }
+            snutService.fetchStudentProfile()
+            _uiState.value = _uiState.value.copy(
+                studentName = store.studentName,
+                studentMajor = store.studentMajor,
+                studentEnrollDate = store.studentEnrollDate,
+                studentExpectedGradDate = store.studentExpectedGradDate
+            )
         }
     }
 
@@ -472,12 +495,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 db.gradeDao().replaceAll(gr)
                 msgs.add("成绩 ${gr.size} 门")
             }
+            snutService.fetchStudentProfile()
             ReminderScheduler.rescheduleAll(getApplication())
             TodayCourseWidgetProvider.updateAllWidgets(getApplication())
             _uiState.value = _uiState.value.copy(
                 isSyncing = _uiState.value.isSyncingChaoxing,
                 isSyncingSnut = false,
                 snutLoggedIn = store.hasSnutSession(),
+                studentName = store.studentName,
+                studentMajor = store.studentMajor,
+                studentEnrollDate = store.studentEnrollDate,
+                studentExpectedGradDate = store.studentExpectedGradDate,
                 snutSyncStatus = if (msgs.isNotEmpty()) msgs.joinToString(" · ") else "教务同步完成"
             )
         }

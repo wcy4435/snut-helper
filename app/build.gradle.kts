@@ -28,8 +28,10 @@ android {
         applicationId = "com.snut.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.1"
+        versionCode = 5
+        versionName = "1.2"
+        manifestPlaceholders["appLabel"] = "陕理工助手"
+        buildConfigField("String", "CAMPUS_NET_KEY_B64", "\"${signingProp("CAMPUS_NET_KEY_B64")}\"")
     }
 
     signingConfigs {
@@ -55,6 +57,9 @@ android {
             )
         }
         debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-beta"
+            manifestPlaceholders["appLabel"] = "陕理工助手(测试)"
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }

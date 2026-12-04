@@ -1,16 +1,16 @@
 {
-  "version": "1.1",
-  "releaseNotes": "v1.1 正式稳定版更新：\n- 空教室查询完整适配网页版全部筛选条件（教室类型、北区/南区全量教学楼、按小节/按使用时间切换、起止日期与天/周周期、最小座位数容量、一键重置）\n- 新增「⚡ 宿舍电费查询」（本机加密只读查剩余电量，支持单表重试与跳闸红字警示）\n- 首页顶栏新增「🧰 工具」校园百宝箱，还原本页置顶下一节课完整宽度\n- 新增教务（默认每 2 天）与学习通（默认每 4 小时）独立后台同步频率设置\n- 升级专属高速直连下载通道（dl.cyw.skin）并优化国内优先更新检查逻辑",
-  "downloadUrl": "https://github.com/wcy4435/snut-helper/releases/download/v1.1/SnutHelper-v1.1.apk",
-  "mirrorDownloadUrl": "https://dl.cyw.skin/v1.1/SnutHelper-v1.1.apk",
-  "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v1.1",
+  "version": "1.2",
+  "releaseNotes": "v1.2 正式版更新（现已更名「陕理工助手」）：\n- 新增独立「工具」底栏：顶部单行 5 格快捷工具（空教室 / 查电费 / 吃什么 / 改密码 / 图书馆）\n- 新增校园网（SNUT-S）原生图形化管理：读取剩余有效期、到期日期、待生效套餐数，并支持查看全部在线设备与一键踢下线\n- 新增学籍与毕业倒计时卡片（自动从教务读取姓名、专业、入学与预计毕业日期及大学进度条）\n- 修复 6 项界面体验问题：电费状态色语义修正、作业页绝对截止时间统一、长课名智能简称防竖排断行、清除电费链接二次确认、更新弹窗弱化暂不更新、设置页「关于与版本更新」置顶并新增 QQ 交流群与作者抖音入口",
+  "downloadUrl": "https://github.com/wcy4435/snut-helper/releases/download/v1.2/SnutHelper-v1.2.apk",
+  "mirrorDownloadUrl": "https://dl.cyw.skin/v1.2/SnutHelper-v1.2.apk",
+  "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v1.2",
   "notice": {
     "id": "2026-12-03-kdocs-guide",
     "enabled": true,
     "mode": "force",
     "blocking": false,
-    "title": "陕理工课程表助手使用注意事项",
-    "content": "欢迎使用陕理工课程表助手！首次使用请先阅读完整使用注意事项文档（含教务/学习通同步频率提示、通知权限与 2×2 小部件开启方式）。",
+    "title": "陕理工助手使用注意事项",
+    "content": "欢迎使用陕理工助手！首次使用请先阅读完整使用注意事项文档（含教务/学习通同步频率提示、通知权限与 2×2 小部件开启方式）。",
     "imageUrl": "",
     "actionText": "查看使用注意事项",
     "actionUrl": "https://www.kdocs.cn/l/csEzIAxfKtXf"

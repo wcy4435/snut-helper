@@ -1,15 +1,16 @@
 <div align="center">
 
-# 🎓 陕理工课程助手 · SNUT Helper
+# 🎓 陕理工助手 · SNUT Helper
 
-**专为陕西理工大学学生打造的开源原生 Android 课表、学习通作业与教务助手**
+**专为陕西理工大学学生打造的开源原生 Android 课表、校园网、学习通作业与教务助手**
 
 [![Platform](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/wcy4435/snut-helper/releases)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](https://developer.android.com/jetpack/compose)
-[![Release](https://img.shields.io/badge/Version-v1.1-2563EB)](https://github.com/wcy4435/snut-helper/releases/latest)
+[![Release](https://img.shields.io/badge/Version-v1.2-2563EB)](https://github.com/wcy4435/snut-helper/releases/latest)
 [![License](https://img.shields.io/badge/License-GPL--3.0-111827)](LICENSE)
 
-[🚀 国内加速下载 APK](https://dl.cyw.skin/v1.1/SnutHelper-v1.1.apk) ·
+[🚀 国内加速下载 APK](https://dl.cyw.skin/v1.2/SnutHelper-v1.2.apk) ·
+[💬 加入 QQ 交流群](https://qm.qq.com/q/sPRggnHjfW) ·
 [📦 Gitee 仓库](https://gitee.com/cyw06/snut-helper) ·
 [🐙 GitHub Releases](https://github.com/wcy4435/snut-helper/releases/latest)
 
@@ -23,10 +24,10 @@
 - **教务系统原生直连**：一键同步陕西理工大学树维教务系统课表，精准解析**课程名、上课教室、任课教师、周次与作息时间**（内置陕理工专属上下课铃声时间表，自动清理乱码，同时保留网页端 SSO 备用登录）。
 - **首页「下一节课」专属提示**：只要当天还有课，顶部实时展示今日剩余节数、下节课时间、课程名与上课地点，一眼锁定教室。
 - **长按拖拽调课**：支持在课表网格上直接长按拖动课程卡片调整时间，自由选择 **「仅本周生效」** 或 **「以后所有周生效」**，也支持手动添加/编辑/删除课程。
-- **校园百宝箱（顶栏「🧰 工具」）**：
-  - **🏫 空教室查询**：免登录直连陕理工教务系统，完整支持网页版全部筛选条件（教室类型、北区/南区全量教学楼、按小节/按使用时间切换、日期与天/周周期、最小座位数容量与教室名搜索）。
-  - **⚡ 宿舍电费查询**：用户粘贴个人公众号链接后仅本机加密保存，支持只读查看宿舍剩余电量、累计用电与电表状态（不涉及任何缴费交易）。
-  - **🍜 今天吃什么**：陕理工食堂与周边美食随机转盘。
+- **独立「工具」底栏**：
+  - **顶部 5 格快捷工具栏**：空教室查询（免登录直连教务全量筛选）、宿舍电费查询（仅本机加密只读）、今天吃什么、统一认证密码修改、图书馆文献资源检索。
+  - **📶 校园网（SNUT-S）原生图形化管理**：连接校园网即可查看全部在线设备并一键踢下线，支持验证后读取剩余有效期、到期日期与待生效套餐数。
+  - **🎓 学籍与毕业倒计时**：自动从教务读取姓名、专业、入学与预计毕业日期，展示毕业倒计时与大学进度条。
 - **汉中实时天气**：顶栏集成汉中·汉台区实时天气（温度、阴晴与当日最高/最低温，点击查看详情）。
 - **2×2 桌面今日课程小部件**：紧凑 2×2 桌面小组件（支持自由拉伸），不打开 App 也能直接查看今日剩余课表与教室。
 
@@ -56,7 +57,7 @@
 
 | 下载通道 | 说明 | 地址 |
 | :--- | :--- | :--- |
-| **国内加速直连（推荐）** | 校园网 / 流量免梯子直接下载 APK | [点击下载 SnutHelper-v1.1.apk](https://dl.cyw.skin/v1.1/SnutHelper-v1.1.apk) |
+| **国内加速直连（推荐）** | 校园网 / 流量免梯子直接下载 APK | [点击下载 SnutHelper-v1.2.apk](https://dl.cyw.skin/v1.2/SnutHelper-v1.2.apk) |
 | **Gitee 仓库** | 国内高速访问，查看更新与发行版 | [gitee.com/cyw06/snut-helper](https://gitee.com/cyw06/snut-helper/releases) |
 | **GitHub Releases** | 官方源码与自动构建发行版 | [github.com/wcy4435/snut-helper/releases](https://github.com/wcy4435/snut-helper/releases) |
 

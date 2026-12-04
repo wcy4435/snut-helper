@@ -100,6 +100,30 @@ class SessionStore(context: Context) {
         get() = prefs.getInt(KEY_CHAOXING_SYNC_INTERVAL_HOURS, 4)
         set(value) = prefs.edit().putInt(KEY_CHAOXING_SYNC_INTERVAL_HOURS, value.coerceAtLeast(0)).apply()
 
+    var studentName: String
+        get() = prefs.getString(KEY_STUDENT_NAME, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_STUDENT_NAME, value).apply()
+
+    var studentMajor: String
+        get() = prefs.getString(KEY_STUDENT_MAJOR, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_STUDENT_MAJOR, value).apply()
+
+    var studentEnrollDate: String
+        get() = prefs.getString(KEY_STUDENT_ENROLL_DATE, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_STUDENT_ENROLL_DATE, value).apply()
+
+    var studentExpectedGradDate: String
+        get() = prefs.getString(KEY_STUDENT_GRAD_DATE, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_STUDENT_GRAD_DATE, value).apply()
+
+    var campusNetPassword: String
+        get() = prefs.getString(KEY_CAMPUS_NET_PASSWORD, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_CAMPUS_NET_PASSWORD, value).apply()
+
+    var campusNetToken: String
+        get() = prefs.getString(KEY_CAMPUS_NET_TOKEN, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_CAMPUS_NET_TOKEN, value).apply()
+
     fun hasSnutSession(): Boolean = snutCookies.isNotBlank()
     fun hasChaoxingSession(): Boolean = chaoxingCookies.contains("UID") || chaoxingCookies.contains("_uid")
     fun hasSnutCredentials(): Boolean = snutUsername.isNotBlank() && snutPassword.isNotBlank()
@@ -125,6 +149,12 @@ class SessionStore(context: Context) {
         private const val KEY_ELECTRIC_OPEN_ID = "electric_open_id"
         private const val KEY_SNUT_SYNC_INTERVAL_HOURS = "snut_sync_interval_hours"
         private const val KEY_CHAOXING_SYNC_INTERVAL_HOURS = "chaoxing_sync_interval_hours"
+        private const val KEY_STUDENT_NAME = "student_name"
+        private const val KEY_STUDENT_MAJOR = "student_major"
+        private const val KEY_STUDENT_ENROLL_DATE = "student_enroll_date"
+        private const val KEY_STUDENT_GRAD_DATE = "student_grad_date"
+        private const val KEY_CAMPUS_NET_PASSWORD = "campus_net_password"
+        private const val KEY_CAMPUS_NET_TOKEN = "campus_net_token"
 
         const val SNUT_LOGIN_URL = "http://jwgl.snut.edu.cn/eams/loginExt.action"
         const val DEFAULT_SNUT_SCHEDULE_URL = "http://jwgl.snut.edu.cn/eams/courseTableForStd.action"
