@@ -29,6 +29,11 @@ data class ElectricQueryResult(
 object ElectricMeterService {
     private const val BASE_URL = "https://hqkddk.snut.edu.cn"
 
+    // Dedicated session client with CookieJar so JSESSIONID persists across index -> getBindListWx -> electricMeterQuery
+    private val electricClient by lazy {
+        HttpClients.newSessionClient(MemoryCookieJar())
+    }
+
     fun extractOpenId(rawInput: String): String {
         val trimmed = rawInput.trim()
         if (trimmed.isBlank()) return ""
@@ -44,8 +49,8 @@ object ElectricMeterService {
             return@withContext ElectricQueryResult(error = "未识别到有效的 openId，请粘贴从学校公众号复制的完整电费链接")
         }
         try {
-            // 1. Resolve wechatId from user's own openId (read-only)
-            val userJson = postForm(
+            // 1. Resolve wechatId from user's own openId (read-only, with silent retry on cold start)
+            val userJson = postFormWithRetry(
                 "$BASE_URL/kddz/electricmeterpost/index",
                 mapOf("openId" to cleanOpenId)
             ) ?: return@withContext ElectricQueryResult(error = "连接电费系统失败，请稍后重试")
@@ -60,8 +65,8 @@ object ElectricMeterService {
                 return@withContext ElectricQueryResult(error = "未找到对应的微信绑定信息，请确认链接是否来自学校官方公众号")
             }
 
-            // 2. Fetch user's bound electric meters (read-only)
-            val listJson = postForm(
+            // 2. Fetch user's bound electric meters (read-only, with silent retry)
+            val listJson = postFormWithRetry(
                 "$BASE_URL/kddz/electricmeterpost/getBindListWx",
                 mapOf("wechatUserId" to wechatId)
             ) ?: return@withContext ElectricQueryResult(error = "获取已绑定电表列表失败")
@@ -74,7 +79,7 @@ object ElectricMeterService {
                 return@withContext ElectricQueryResult(error = "当前账号尚未在学校公众号中绑定宿舍电表")
             }
 
-            // 3. Query live read-only balance for each bound meter
+            // 3. Query live read-only balance for each bound meter (with automatic silent retry)
             val results = mutableListOf<ElectricMeterBalance>()
             for (i in 0 until arr.length()) {
                 val item = arr.optJSONObject(i) ?: continue
@@ -87,16 +92,8 @@ object ElectricMeterService {
                 val isAfterMoney = typeRemark.contains("后付费")
                 val isThirdParty = typeRemark.contains("三方表")
 
-                if (i > 0) kotlinx.coroutines.delay(500)
-                val qJson = postForm(
-                    "$BASE_URL/kddz/electricmeterpost/electricMeterQuery",
-                    mapOf(
-                        "wechatUserId" to wechatId,
-                        "electricUserUid" to bindMeterId,
-                        "isAfterMoney" to if (isAfterMoney) "1" else "0"
-                    )
-                )
-                val qData = if (qJson?.optInt("code", -1) == 200) qJson.optJSONObject("data") else null
+                if (i > 0) kotlinx.coroutines.delay(600)
+                val qData = queryMeterWithRetry(cleanOpenId, wechatId, bindMeterId, isAfterMoney)
                 results += ElectricMeterBalance(
                     meterId = bindMeterId,
                     meterCode = meterCode,
@@ -153,16 +150,67 @@ object ElectricMeterService {
         }
     }
 
+    private suspend fun queryMeterWithRetry(
+        cleanOpenId: String,
+        wechatId: String,
+        bindMeterId: String,
+        isAfterMoney: Boolean
+    ): JSONObject? {
+        val backoffMs = longArrayOf(0L, 1400L, 2200L)
+        for (attempt in backoffMs.indices) {
+            if (backoffMs[attempt] > 0L) {
+                kotlinx.coroutines.delay(backoffMs[attempt])
+                // Re-warm session before retry in case gateway dropped cold session
+                runCatching {
+                    postForm("$BASE_URL/kddz/electricmeterpost/index", mapOf("openId" to cleanOpenId))
+                }
+            }
+            val qJson = runCatching {
+                postForm(
+                    "$BASE_URL/kddz/electricmeterpost/electricMeterQuery",
+                    mapOf(
+                        "wechatUserId" to wechatId,
+                        "electricUserUid" to bindMeterId,
+                        "isAfterMoney" to if (isAfterMoney) "1" else "0"
+                    )
+                )
+            }.getOrNull()
+            val qData = if (qJson?.optInt("code", -1) == 200) qJson.optJSONObject("data") else null
+            val rem = qData?.optString("shengyu", "")?.trim().orEmpty()
+            if (qData != null && rem.isNotBlank() && rem != "未知") {
+                return qData
+            }
+        }
+        return null
+    }
+
+    private suspend fun postFormWithRetry(
+        url: String,
+        params: Map<String, String>,
+        maxAttempts: Int = 3
+    ): JSONObject? {
+        var last: JSONObject? = null
+        repeat(maxAttempts) { attempt ->
+            if (attempt > 0) kotlinx.coroutines.delay(900L * attempt)
+            val res = runCatching { postForm(url, params) }.getOrNull()
+            if (res != null && res.optInt("code", -1) == 200) return res
+            if (res != null) last = res
+        }
+        return last
+    }
+
     private fun postForm(url: String, params: Map<String, String>): JSONObject? {
         val fb = FormBody.Builder()
         params.forEach { (k, v) -> fb.add(k, v) }
         val req = Request.Builder()
             .url(url)
-            .header("User-Agent", HttpClients.DESKTOP_USER_AGENT)
+            .header("User-Agent", HttpClients.USER_AGENT)
+            .header("Origin", BASE_URL)
+            .header("Referer", "$BASE_URL/kddz/")
             .header("Content-Type", "application/x-www-form-urlencoded")
             .post(fb.build())
             .build()
-        return HttpClients.shared.newCall(req).execute().use { resp ->
+        return electricClient.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) null
             else runCatching { JSONObject(resp.body?.string().orEmpty()) }.getOrNull()
         }

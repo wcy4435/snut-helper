@@ -350,26 +350,50 @@ object CampusNetService {
         }.trimEnd('&', '?')
 
         return runCatching {
-            val payload = JSONObject().apply {
+            // Primary: SNUT uses LDAP unified-auth via /portal-conversion/api/v3/app/online
+            val ldapPayload = JSONObject().apply {
+                put("deviceType", "ANDROID")
+                put("redirectUrl", redirectUrl)
+                put("appType", "LDAP")
+                put("appUsername", username)
+                put("appPassword", password)
+            }.toString()
+            val (code, body) = postEncrypted("/portal-conversion/api/v3/app/online", ldapPayload, keyBytes)
+            if (body.startsWith("{")) {
+                val obj = JSONObject(body)
+                val statusCode = obj.optInt("statusCode", code)
+                val errCode = obj.optInt("error", obj.optInt("code", 0))
+                val tok = obj.optString("token")
+                if ((statusCode == 200 || errCode == 233 || errCode == 245) && tok.isNotBlank()) {
+                    return@runCatching tok
+                }
+                val desc = obj.optString("description").ifBlank { obj.optString("errorDescription") }
+                // If LDAP explicitly rejected credentials, return its exact message
+                if (errCode == 1028 || errCode == 81 || errCode == 201 || errCode == 242 || desc.contains("密码")) {
+                    throw IllegalArgumentException(desc.ifBlank { "校园统一身份认证密码错误，请确认后重试" })
+                }
+            }
+
+            // Secondary fallback: standard portal/connect
+            val fallbackPayload = JSONObject().apply {
                 put("webAuthUser", username)
                 put("webAuthPassword", password)
                 put("deviceType", "ANDROID")
                 put("redirectUrl", redirectUrl)
             }.toString()
-            val (code, body) = postEncrypted("/portal-conversion/api/v3/portal/connect", payload, keyBytes)
-            if (body.startsWith("{")) {
-                val obj = JSONObject(body)
-                val statusCode = obj.optInt("statusCode", code)
-                val errCode = obj.optInt("error", 0)
+            val (fCode, fBody) = postEncrypted("/portal-conversion/api/v3/portal/connect", fallbackPayload, keyBytes)
+            if (fBody.startsWith("{")) {
+                val obj = JSONObject(fBody)
+                val statusCode = obj.optInt("statusCode", fCode)
+                val errCode = obj.optInt("error", obj.optInt("code", 0))
                 val tok = obj.optString("token")
-                // Accept token only on valid authentication (200 OK or already-online 233/245)
                 if ((statusCode == 200 || errCode == 233 || errCode == 245) && tok.isNotBlank()) {
                     return@runCatching tok
                 }
-                val desc = obj.optString("errorDescription").ifBlank { obj.optString("description") }
+                val desc = obj.optString("description").ifBlank { obj.optString("errorDescription") }
                 throw IllegalArgumentException(
                     when (errCode) {
-                        81, 201, 242 -> "校园网用户名或密码错误"
+                        81, 201, 242, 1028 -> "校园统一身份认证密码错误，请确认后重试"
                         else -> desc.ifBlank { "校园网验证失败（$statusCode/$errCode）" }
                     }
                 )

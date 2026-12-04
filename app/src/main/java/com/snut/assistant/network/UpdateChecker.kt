@@ -12,7 +12,8 @@ data class AppUpdateInfo(
     val downloadUrl: String,
     val mirrorDownloadUrl: String,
     val releasePageUrl: String,
-    val source: String = "Gitee"
+    val source: String = "Gitee",
+    val forceUpdate: Boolean = false
 )
 
 data class RemoteNotice(
@@ -195,6 +196,8 @@ object UpdateChecker {
                 .ifBlank { buildMirrorUrl(downloadUrl) }
             val releasePage = json.optString("releasePageUrl", GITHUB_RELEASES_PAGE)
                 .ifBlank { GITHUB_RELEASES_PAGE }
+            val minSupported = cleanVersion(json.optString("minSupportedVersion", ""))
+            val forceUpdate = minSupported.isNotBlank() && isNewerVersion(minSupported, BuildConfig.VERSION_NAME)
 
             return CheckResult.UpdateAvailable(
                 AppUpdateInfo(
@@ -203,7 +206,8 @@ object UpdateChecker {
                     downloadUrl = downloadUrl,
                     mirrorDownloadUrl = mirrorUrl,
                     releasePageUrl = releasePage,
-                    source = "国内镜像"
+                    source = "国内镜像",
+                    forceUpdate = forceUpdate
                 )
             )
         }

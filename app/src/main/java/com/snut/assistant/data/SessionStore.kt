@@ -124,6 +124,16 @@ class SessionStore(context: Context) {
         get() = prefs.getString(KEY_CAMPUS_NET_TOKEN, "") ?: ""
         set(value) = prefs.edit().putString(KEY_CAMPUS_NET_TOKEN, value).apply()
 
+    // Random anonymous install ID (UUID v4, zero PII) for minimal user-count statistics
+    val anonymousInstallId: String
+        get() {
+            val existing = prefs.getString(KEY_ANON_INSTALL_ID, "") ?: ""
+            if (existing.isNotBlank()) return existing
+            val created = java.util.UUID.randomUUID().toString()
+            prefs.edit().putString(KEY_ANON_INSTALL_ID, created).apply()
+            return created
+        }
+
     fun hasSnutSession(): Boolean = snutCookies.isNotBlank()
     fun hasChaoxingSession(): Boolean = chaoxingCookies.contains("UID") || chaoxingCookies.contains("_uid")
     fun hasSnutCredentials(): Boolean = snutUsername.isNotBlank() && snutPassword.isNotBlank()
@@ -155,6 +165,7 @@ class SessionStore(context: Context) {
         private const val KEY_STUDENT_GRAD_DATE = "student_grad_date"
         private const val KEY_CAMPUS_NET_PASSWORD = "campus_net_password"
         private const val KEY_CAMPUS_NET_TOKEN = "campus_net_token"
+        private const val KEY_ANON_INSTALL_ID = "anon_install_id"
 
         const val SNUT_LOGIN_URL = "http://jwgl.snut.edu.cn/eams/loginExt.action"
         const val DEFAULT_SNUT_SCHEDULE_URL = "http://jwgl.snut.edu.cn/eams/courseTableForStd.action"

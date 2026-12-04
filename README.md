@@ -6,10 +6,10 @@
 
 [![Platform](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/wcy4435/snut-helper/releases)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](https://developer.android.com/jetpack/compose)
-[![Release](https://img.shields.io/badge/Version-v1.2-2563EB)](https://github.com/wcy4435/snut-helper/releases/latest)
+[![Release](https://img.shields.io/badge/Version-v1.3-2563EB)](https://github.com/wcy4435/snut-helper/releases/latest)
 [![License](https://img.shields.io/badge/License-GPL--3.0-111827)](LICENSE)
 
-[🚀 国内加速下载 APK](https://dl.cyw.skin/v1.2/SnutHelper-v1.2.apk) ·
+[🚀 国内加速下载 APK](https://dl.cyw.skin/v1.3/SnutHelper-v1.3.apk) ·
 [💬 加入 QQ 交流群](https://qm.qq.com/q/sPRggnHjfW) ·
 [📦 Gitee 仓库](https://gitee.com/cyw06/snut-helper) ·
 [🐙 GitHub Releases](https://github.com/wcy4435/snut-helper/releases/latest)
@@ -57,7 +57,7 @@
 
 | 下载通道 | 说明 | 地址 |
 | :--- | :--- | :--- |
-| **国内加速直连（推荐）** | 校园网 / 流量免梯子直接下载 APK | [点击下载 SnutHelper-v1.2.apk](https://dl.cyw.skin/v1.2/SnutHelper-v1.2.apk) |
+| **国内加速直连（推荐）** | 校园网 / 流量免梯子直接下载 APK | [点击下载 SnutHelper-v1.3.apk](https://dl.cyw.skin/v1.3/SnutHelper-v1.3.apk) |
 | **Gitee 仓库** | 国内高速访问，查看更新与发行版 | [gitee.com/cyw06/snut-helper](https://gitee.com/cyw06/snut-helper/releases) |
 | **GitHub Releases** | 官方源码与自动构建发行版 | [github.com/wcy4435/snut-helper/releases](https://github.com/wcy4435/snut-helper/releases) |
 

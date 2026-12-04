@@ -23,6 +23,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.snut.assistant.data.SessionStore
+import com.snut.assistant.network.AppStatsService
+import com.snut.assistant.network.AppUsageStats
 import com.snut.assistant.network.CampusDevice
 import com.snut.assistant.network.CampusNetInfo
 import com.snut.assistant.network.CampusNetService
@@ -164,6 +166,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -218,8 +223,17 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightNavigationBars = true
         }
         setContent {
-            MaterialTheme(colorScheme = AppColorScheme) {
-                SnutAssistantRoot()
+            val currentDensity = LocalDensity.current
+            // Clamp fontScale so large/XL system font settings never break timetable or card layouts
+            CompositionLocalProvider(
+                LocalDensity provides Density(
+                    density = currentDensity.density,
+                    fontScale = currentDensity.fontScale.coerceIn(0.85f, 1.05f)
+                )
+            ) {
+                MaterialTheme(colorScheme = AppColorScheme) {
+                    SnutAssistantRoot()
+                }
             }
         }
     }
@@ -332,10 +346,14 @@ fun SnutAssistantRoot(vm: MainViewModel = viewModel()) {
     if (uiState.activeNoticeDialog?.blocking != true) {
         uiState.availableUpdate?.let { update ->
             AlertDialog(
-                onDismissRequest = { vm.dismissUpdateDialog() },
+                onDismissRequest = { if (!update.forceUpdate) vm.dismissUpdateDialog() },
+                properties = DialogProperties(
+                    dismissOnBackPress = !update.forceUpdate,
+                    dismissOnClickOutside = !update.forceUpdate
+                ),
                 title = {
                     Text(
-                        text = "发现新版本 v${update.latestVersion}",
+                        text = if (update.forceUpdate) "⚠️ 请升级到 v${update.latestVersion}" else "发现新版本 v${update.latestVersion}",
                         fontWeight = FontWeight.Bold
                     )
                 },
@@ -344,9 +362,17 @@ fun SnutAssistantRoot(vm: MainViewModel = viewModel()) {
                         Text(
                             text = "当前版本：v${BuildConfig.VERSION_NAME}  →  最新版：v${update.latestVersion}",
                             style = MaterialTheme.typography.labelMedium,
-                            color = Color(0xFF1E5EFF),
+                            color = if (update.forceUpdate) Color(0xFFDC2626) else Color(0xFF1E5EFF),
                             fontWeight = FontWeight.SemiBold
                         )
+                        if (update.forceUpdate) {
+                            Text(
+                                text = "当前版本已停止维护，请下载安装最新版后继续使用。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFDC2626),
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
                         Text(
                             text = update.releaseNotes,
                             style = MaterialTheme.typography.bodySmall,
@@ -358,7 +384,7 @@ fun SnutAssistantRoot(vm: MainViewModel = viewModel()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(
                             onClick = {
-                                vm.dismissUpdateDialog()
+                                if (!update.forceUpdate) vm.dismissUpdateDialog()
                                 runCatching {
                                     rootContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl)))
                                 }
@@ -366,7 +392,7 @@ fun SnutAssistantRoot(vm: MainViewModel = viewModel()) {
                         ) { Text("原链下载", fontSize = 12.sp) }
                         Button(
                             onClick = {
-                                vm.dismissUpdateDialog()
+                                if (!update.forceUpdate) vm.dismissUpdateDialog()
                                 runCatching {
                                     rootContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.mirrorDownloadUrl)))
                                 }
@@ -374,9 +400,11 @@ fun SnutAssistantRoot(vm: MainViewModel = viewModel()) {
                         ) { Text("国内加速下载", fontSize = 12.sp) }
                     }
                 },
-                dismissButton = {
-                    TextButton(onClick = { vm.dismissUpdateDialog() }) {
-                        Text("暂不更新", fontSize = 12.sp, color = Color(0xFF64748B))
+                dismissButton = if (update.forceUpdate) null else {
+                    {
+                        TextButton(onClick = { vm.dismissUpdateDialog() }) {
+                            Text("暂不更新", fontSize = 12.sp, color = Color(0xFF64748B))
+                        }
                     }
                 }
             )
@@ -2283,9 +2311,114 @@ private fun SettingsTab(
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Top: About, Updates, Community & Open-Source Declaration Card
+        // Top: About, Updates, Anonymous User Stats, Feedback & Friendly Links Card
         item {
             val settingsContext = LocalContext.current
+            val settingsScope = rememberCoroutineScope()
+            val settingsSessionStore = remember { SessionStore(settingsContext) }
+            var usageStats by remember { mutableStateOf<AppUsageStats?>(null) }
+            var showFeedbackDialog by remember { mutableStateOf(false) }
+
+            LaunchedEffect(Unit) {
+                usageStats = AppStatsService.pingAndFetchStats(settingsSessionStore)
+            }
+
+            if (showFeedbackDialog) {
+                var feedbackCategory by remember { mutableStateOf("bug") }
+                var feedbackContent by remember { mutableStateOf("") }
+                var feedbackContact by remember { mutableStateOf("") }
+                var isSubmitting by remember { mutableStateOf(false) }
+                var submitResultMsg by remember { mutableStateOf<String?>(null) }
+                var submitSuccess by remember { mutableStateOf(false) }
+
+                AlertDialog(
+                    onDismissRequest = { if (!isSubmitting) showFeedbackDialog = false },
+                    title = { Text("Bug 与意见反馈", fontWeight = FontWeight.Bold) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = feedbackCategory == "bug",
+                                    onClick = { feedbackCategory = "bug" },
+                                    label = { Text("🐛 Bug 反馈", fontSize = 12.sp) }
+                                )
+                                FilterChip(
+                                    selected = feedbackCategory == "suggestion",
+                                    onClick = { feedbackCategory = "suggestion" },
+                                    label = { Text("💡 功能建议", fontSize = 12.sp) }
+                                )
+                            }
+                            OutlinedTextField(
+                                value = feedbackContent,
+                                onValueChange = {
+                                    feedbackContent = it.take(1000)
+                                    submitResultMsg = null
+                                },
+                                label = { Text(if (feedbackCategory == "bug") "请描述遇到的问题与复现步骤" else "请写下你的想法或想要的新功能") },
+                                minLines = 3,
+                                maxLines = 5,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = feedbackContact,
+                                onValueChange = { feedbackContact = it.take(100) },
+                                label = { Text("联系方式（选填，如 QQ / 邮箱）") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                text = "提交时仅附带版本号（v${BuildConfig.VERSION_NAME}）与系统版本，不收集任何个人身份信息。",
+                                fontSize = 11.sp,
+                                color = Color(0xFF64748B)
+                            )
+                            if (!submitResultMsg.isNullOrBlank()) {
+                                Text(
+                                    text = submitResultMsg!!,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (submitSuccess) Color(0xFF15803D) else Color(0xFFDC2626)
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            enabled = !isSubmitting && !submitSuccess && feedbackContent.trim().length >= 2,
+                            onClick = {
+                                settingsScope.launch {
+                                    isSubmitting = true
+                                    submitResultMsg = null
+                                    val res = AppStatsService.submitFeedback(
+                                        category = feedbackCategory,
+                                        content = feedbackContent,
+                                        contact = feedbackContact
+                                    )
+                                    isSubmitting = false
+                                    res.fold(
+                                        onSuccess = {
+                                            submitSuccess = true
+                                            submitResultMsg = "提交成功，感谢你的反馈！"
+                                            delay(900)
+                                            showFeedbackDialog = false
+                                        },
+                                        onFailure = {
+                                            submitResultMsg = it.message ?: "提交失败，请稍后重试"
+                                        }
+                                    )
+                                }
+                            }
+                        ) {
+                            Text(if (isSubmitting) "提交中..." else if (submitSuccess) "已提交" else "提交反馈")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(enabled = !isSubmitting, onClick = { showFeedbackDialog = false }) {
+                            Text("关闭", color = Color(0xFF64748B))
+                        }
+                    }
+                )
+            }
+
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -2314,6 +2447,38 @@ private fun SettingsTab(
                             )
                         }
                     }
+
+                    // Minimal anonymous user count bar (zero PII)
+                    Surface(
+                        color = Color(0xFFF8FAFC),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(0.6.dp, Color(0xFFE2E8F0)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val statsText = usageStats?.let {
+                                "👥 累计服务 ${it.totalUsers} 位同学 · 今日活跃 ${it.activeToday} 人"
+                            } ?: "👥 匿名使用人数统计加载中..."
+                            Text(
+                                text = statsText,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFF334155)
+                            )
+                            Text(
+                                text = "零隐私计数",
+                                fontSize = 10.sp,
+                                color = Color(0xFF94A3B8)
+                            )
+                        }
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2333,7 +2498,7 @@ private fun SettingsTab(
                             ) {
                                 Text(
                                     text = if (isCheckingNotice) "拉取中..." else "📢 公告",
-                                    fontSize = 12.sp,
+                                    fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = Color(0xFF334155),
                                     maxLines = 1
@@ -2355,7 +2520,29 @@ private fun SettingsTab(
                             ) {
                                 Text(
                                     text = if (isCheckingUpdate) "检查中..." else "↻ 检查更新",
-                                    fontSize = 12.sp,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color(0xFF334155),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Surface(
+                            color = Color(0xFFF1F5F9),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { showFeedbackDialog = true }
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "📝 反馈建议",
+                                    fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = Color(0xFF334155),
                                     maxLines = 1
@@ -2463,6 +2650,72 @@ private fun SettingsTab(
                             }
                         }
                     }
+
+                    // 友情链接
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            color = Color(0xFFF8FAFC),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(0.6.dp, Color(0xFFE2E8F0)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    runCatching {
+                                        settingsContext.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse("https://www.snut.edu.cn/"))
+                                        )
+                                    }
+                                }
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "🏛️ 陕理工官网",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color(0xFF334155),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Surface(
+                            color = Color(0xFFF8FAFC),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(0.6.dp, Color(0xFFE2E8F0)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    runCatching {
+                                        settingsContext.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse("https://pd.qq.com/s/guaw6qsins?b=9"))
+                                        )
+                                    }
+                                }
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "🔥 陕理工校园论坛",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color(0xFF334155),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -4267,6 +4520,7 @@ private fun ElectricMeterDialog(onDismiss: () -> Unit) {
     }
 
     fun queryNow(openIdToUse: String) {
+        if (isLoading) return
         scope.launch {
             isLoading = true
             errorMsg = null
@@ -4390,11 +4644,16 @@ private fun ElectricMeterDialog(onDismiss: () -> Unit) {
                                 if (extracted.isBlank()) {
                                     errorMsg = "未检测到 openId，请确保复制的是微信电费页面的完整链接"
                                 } else {
+                                    val changed = savedOpenId != extracted
                                     store.electricOpenId = extracted
                                     savedOpenId = extracted
                                     editingLink = false
                                     errorMsg = null
-                                    queryNow(extracted)
+                                    // If savedOpenId changed, LaunchedEffect(savedOpenId) triggers queryNow once;
+                                    // avoid firing two concurrent queries against the meter concentrator!
+                                    if (!changed) {
+                                        queryNow(extracted)
+                                    }
                                 }
                             },
                             shape = RoundedCornerShape(10.dp),
@@ -4844,7 +5103,7 @@ private fun ToolsTab(
                             pwdInput = it
                             verifyError = null
                         },
-                        label = { Text("校园网密码") },
+                        label = { Text("校园统一身份认证密码") },
                         singleLine = true,
                         visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth()
