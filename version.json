@@ -3,7 +3,7 @@
   "minSupportedVersion": "1.6",
   "releaseNotes": "v1.6 重大版本更新（含 v1.5+v1.6 全面升级）：\n- 双主题体系 + 120fps 丝滑重构：支持极简纯净白 / 深色液态玻璃 / 跟随系统一键切换，移除离屏重绘，课表滑动与切换极致流畅\n- 课表颜值与导出升级：自定义壁纸与卡片透明度、1-25周直选、高清单周/全学期课表长图导出、.ics 系统日历导出、课表离线口令分享、未交作业红点角标\n- 桌面大小组件：新增 4×2 今日+明日双列大组件，支持一键添加到桌面，新增可选通知栏常驻显示下节课\n- 权限与提醒一站式引导：合并「上课与作业提醒」单通知通道、首次启动权限+免责必读引导、小米桌面快捷方式与电池优化实时检测\n- 教务与工具升级：双列成绩考试卡片、GPA 绩点模拟器、自适应任意年份法定节假日与考完放假倒计时圆环、冬/夏季作息切换\n- 全新 SNUT 液态玻璃图标，R8 极限瘦身，零隐私多余权限，纯公益开源免费",
   "downloadUrl": "https://github.com/wcy4435/snut-helper/releases/download/v1.6/SnutHelper-v1.6.apk",
-  "mirrorDownloadUrl": "https://dl.cyw.skin/v1.6/SnutHelper-v1.6.apk",
+  "mirrorDownloadUrl": "https://gitee.com/cyw06/snut-helper/releases/download/v1.6/SnutHelper-v1.6.apk",
   "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v1.6",
   "notices": [
     {
