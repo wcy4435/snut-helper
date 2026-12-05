@@ -9,7 +9,9 @@ import com.snut.assistant.data.CourseEntity
 import com.snut.assistant.data.ExamEntity
 import com.snut.assistant.data.GradeEntity
 import com.snut.assistant.data.SessionStore
+import com.snut.assistant.network.AppStatsService
 import com.snut.assistant.network.AppUpdateInfo
+import com.snut.assistant.network.AppUsageStats
 import com.snut.assistant.network.ChaoxingSyncService
 import com.snut.assistant.network.RemoteNotice
 import com.snut.assistant.network.SnutSyncService
@@ -45,6 +47,7 @@ data class AccountUiState(
     val isCheckingUpdate: Boolean = false,
     val remoteNotice: RemoteNotice? = null,
     val activeNoticeDialog: RemoteNotice? = null,
+    val activeNoticeList: List<RemoteNotice> = emptyList(),
     val isCheckingNotice: Boolean = false,
     val notify24h: Boolean = true,
     val notify2h: Boolean = true,
@@ -57,7 +60,11 @@ data class AccountUiState(
     val studentName: String = "",
     val studentMajor: String = "",
     val studentEnrollDate: String = "",
-    val studentExpectedGradDate: String = ""
+    val studentExpectedGradDate: String = "",
+    val isSummerSchedule: Boolean = false,
+    val showWeekendCourses: Boolean = false,
+    val pinnedHolidayKey: String = "",
+    val usageStats: AppUsageStats? = null
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -95,15 +102,72 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             studentName = store.studentName,
             studentMajor = store.studentMajor,
             studentEnrollDate = store.studentEnrollDate,
-            studentExpectedGradDate = store.studentExpectedGradDate
+            studentExpectedGradDate = store.studentExpectedGradDate,
+            isSummerSchedule = store.isSummerSchedule,
+            showWeekendCourses = store.showWeekendCourses,
+            pinnedHolidayKey = store.pinnedHolidayKey
         )
     )
     val uiState: StateFlow<AccountUiState> = _uiState.asStateFlow()
 
     init {
         refreshWeather()
+        refreshUsageStats()
         checkForUpdate(silent = true)
         checkRemoteNotice(forceShow = false)
+    }
+
+    fun refreshUsageStats() {
+        viewModelScope.launch {
+            val stats = AppStatsService.pingAndFetchStats(store)
+            if (stats != null) {
+                _uiState.value = _uiState.value.copy(usageStats = stats)
+            }
+        }
+    }
+
+    fun updateScheduleSeason(isSummer: Boolean) {
+        store.isSummerSchedule = isSummer
+        _uiState.value = _uiState.value.copy(
+            isSummerSchedule = isSummer,
+            statusMessage = if (isSummer) "已切换为夏季作息（南校区）" else "已切换为冬季作息（北校区全年适用）"
+        )
+        viewModelScope.launch {
+            ReminderScheduler.rescheduleAll(getApplication())
+            TodayCourseWidgetProvider.updateAllWidgets(getApplication())
+        }
+    }
+
+    fun updateShowWeekend(show: Boolean) {
+        store.showWeekendCourses = show
+        _uiState.value = _uiState.value.copy(showWeekendCourses = show)
+    }
+
+    fun updatePinnedHoliday(key: String) {
+        store.pinnedHolidayKey = key
+        _uiState.value = _uiState.value.copy(pinnedHolidayKey = key)
+    }
+
+    fun importSharedCourses(incoming: List<CourseEntity>, replaceAll: Boolean) {
+        if (incoming.isEmpty()) return
+        viewModelScope.launch {
+            if (replaceAll) {
+                db.courseDao().replaceAll(incoming)
+            } else {
+                for (c in incoming) {
+                    db.courseDao().upsert(c)
+                }
+            }
+            if (incoming.any { it.dayOfWeek >= 6 }) {
+                store.showWeekendCourses = true
+                _uiState.value = _uiState.value.copy(showWeekendCourses = true)
+            }
+            ReminderScheduler.rescheduleAll(getApplication())
+            TodayCourseWidgetProvider.updateAllWidgets(getApplication())
+            _uiState.value = _uiState.value.copy(
+                statusMessage = if (replaceAll) "已通过口令替换导入 ${incoming.size} 门课程" else "已通过口令追加导入 ${incoming.size} 门课程"
+            )
+        }
     }
 
     fun checkRemoteNotice(forceShow: Boolean = false) {
@@ -111,19 +175,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (forceShow) {
                 _uiState.value = _uiState.value.copy(isCheckingNotice = true)
             }
-            val notice = UpdateChecker.fetchRemoteNotice()
-            if (notice != null && notice.enabled) {
-                val shouldShow = forceShow || notice.blocking || notice.id != store.dismissedNoticeId
+            val notices = UpdateChecker.fetchRemoteNotices()
+            val primary = notices.firstOrNull()
+            if (primary != null) {
+                val combinedId = notices.joinToString("|") { it.id }
+                val hasBlocking = notices.any { it.blocking }
+                val shouldShow = forceShow || hasBlocking || combinedId != store.dismissedNoticeId
                 _uiState.value = _uiState.value.copy(
                     isCheckingNotice = false,
-                    remoteNotice = notice,
-                    activeNoticeDialog = if (shouldShow) notice else _uiState.value.activeNoticeDialog
+                    remoteNotice = primary,
+                    activeNoticeDialog = if (shouldShow) primary else _uiState.value.activeNoticeDialog,
+                    activeNoticeList = if (shouldShow) notices else _uiState.value.activeNoticeList
                 )
             } else {
                 _uiState.value = _uiState.value.copy(
                     isCheckingNotice = false,
                     remoteNotice = null,
                     activeNoticeDialog = null,
+                    activeNoticeList = emptyList(),
                     statusMessage = if (forceShow) "当前暂无新公告" else _uiState.value.statusMessage
                 )
             }
@@ -131,10 +200,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun dismissNoticeDialog() {
+        val list = _uiState.value.activeNoticeList
         val current = _uiState.value.activeNoticeDialog ?: return
-        if (current.blocking) return
-        store.dismissedNoticeId = current.id
-        _uiState.value = _uiState.value.copy(activeNoticeDialog = null)
+        if (current.blocking || list.any { it.blocking }) return
+        store.dismissedNoticeId = if (list.isNotEmpty()) list.joinToString("|") { it.id } else current.id
+        _uiState.value = _uiState.value.copy(activeNoticeDialog = null, activeNoticeList = emptyList())
     }
 
     fun checkForUpdate(silent: Boolean = false) {

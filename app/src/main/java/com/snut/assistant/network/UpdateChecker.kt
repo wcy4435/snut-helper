@@ -225,7 +225,28 @@ object UpdateChecker {
     private fun cleanVersion(raw: String): String =
         raw.trim().removePrefix("v").removePrefix("V").trim()
 
-    suspend fun fetchRemoteNotice(): RemoteNotice? = withContext(Dispatchers.IO) {
+    private fun parseNoticeObj(obj: JSONObject): RemoteNotice? {
+        val enabled = obj.optBoolean("enabled", false)
+        val id = obj.optString("id", "").trim()
+        if (!enabled || id.isBlank()) return null
+        return RemoteNotice(
+            id = id,
+            enabled = true,
+            mode = obj.optString("mode", "optional").trim().ifBlank { "optional" },
+            blocking = obj.optBoolean("blocking", false),
+            title = obj.optString("title", "公告通知").trim().ifBlank { "公告通知" },
+            content = obj.optString("content", "").trim(),
+            imageUrl = obj.optString("imageUrl", "").trim(),
+            docUrl = obj.optString("docUrl", "").trim(),
+            actionText = obj.optString("actionText", "").trim(),
+            actionUrl = obj.optString("actionUrl", "").trim()
+        )
+    }
+
+    /**
+     * Supports BOTH multi-notice array `"notices": [ {...}, {...} ]` AND legacy single `"notice": {...}`.
+     */
+    suspend fun fetchRemoteNotices(): List<RemoteNotice> = withContext(Dispatchers.IO) {
         for (cdnUrl in CDN_VERSION_URLS) {
             try {
                 val req = Request.Builder()
@@ -238,29 +259,27 @@ object UpdateChecker {
                 HttpClients.shared.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) return@use
                     val root = JSONObject(resp.body?.string().orEmpty())
-                    val obj = root.optJSONObject("notice") ?: return@withContext null
-                    val enabled = obj.optBoolean("enabled", false)
-                    val id = obj.optString("id", "").trim()
-                    if (!enabled || id.isBlank()) return@withContext null
-                    return@withContext RemoteNotice(
-                        id = id,
-                        enabled = true,
-                        mode = obj.optString("mode", "optional").trim().ifBlank { "optional" },
-                        blocking = obj.optBoolean("blocking", false),
-                        title = obj.optString("title", "公告通知").trim().ifBlank { "公告通知" },
-                        content = obj.optString("content", "").trim(),
-                        imageUrl = obj.optString("imageUrl", "").trim(),
-                        docUrl = obj.optString("docUrl", "").trim(),
-                        actionText = obj.optString("actionText", "").trim(),
-                        actionUrl = obj.optString("actionUrl", "").trim()
-                    )
+                    val out = mutableListOf<RemoteNotice>()
+                    val arr = root.optJSONArray("notices")
+                    if (arr != null) {
+                        for (i in 0 until arr.length()) {
+                            val item = arr.optJSONObject(i) ?: continue
+                            parseNoticeObj(item)?.let { out.add(it) }
+                        }
+                    }
+                    if (out.isEmpty()) {
+                        root.optJSONObject("notice")?.let { parseNoticeObj(it) }?.let { out.add(it) }
+                    }
+                    return@withContext out
                 }
             } catch (_: Exception) {
                 // try next mirror
             }
         }
-        null
+        emptyList()
     }
+
+    suspend fun fetchRemoteNotice(): RemoteNotice? = fetchRemoteNotices().firstOrNull()
 
     suspend fun fetchImageBytes(url: String): ByteArray? = withContext(Dispatchers.IO) {
         if (url.isBlank()) return@withContext null

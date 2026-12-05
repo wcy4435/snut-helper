@@ -11,6 +11,7 @@ import com.snut.assistant.MainActivity
 import com.snut.assistant.R
 import com.snut.assistant.data.AppDatabase
 import com.snut.assistant.data.SessionStore
+import com.snut.assistant.data.SnutScheduleClock
 import com.snut.assistant.data.WeekUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -66,7 +67,7 @@ class TodayCourseWidgetProvider : AppWidgetProvider() {
                     .sortedBy { it.startSection }
 
                 val remaining = todayCourses.filter { c ->
-                    val endMin = sectionEndMinutes(c.endSection)
+                    val endMin = SnutScheduleClock.slot(c.endSection, store.isSummerSchedule).endMinutesOfDay
                     endMin > nowMin
                 }
 
@@ -77,7 +78,7 @@ class TodayCourseWidgetProvider : AppWidgetProvider() {
                     todayCourses.isEmpty() -> "今天没有课 ✨\n好好放松或自习吧"
                     remaining.isEmpty() -> "今日 ${todayCourses.size} 节课\n已全部上完 🎉"
                     else -> remaining.take(3).joinToString("\n") { c ->
-                        val startStr = sectionStartText(c.startSection)
+                        val startStr = SnutScheduleClock.slot(c.startSection, store.isSummerSchedule).startText
                         val loc = c.location.ifBlank { "地点待定" }
                         "$startStr ${c.name}\n📍$loc (${c.startSection}-${c.endSection}节)"
                     }

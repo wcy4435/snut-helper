@@ -10,6 +10,7 @@ import com.snut.assistant.data.AssignmentEntity
 import com.snut.assistant.data.CourseEntity
 import com.snut.assistant.data.ExamEntity
 import com.snut.assistant.data.SessionStore
+import com.snut.assistant.data.SnutScheduleClock
 import com.snut.assistant.data.WeekUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -58,10 +59,12 @@ object ReminderScheduler {
         minutesBefore: Int
     ) {
         val now = Calendar.getInstance()
-        val currentWeek = SessionStore(context).currentTeachingWeek
+        val store = SessionStore(context)
+        val currentWeek = store.currentTeachingWeek
+        val isSummer = store.isSummerSchedule
         for (course in courses) {
             if (!WeekUtils.isCourseActiveInWeek(course.weeksText, currentWeek)) continue
-            val (hour, minute) = sectionStartTimes[course.startSection] ?: continue
+            val (hour, minute) = SnutScheduleClock.startHourMinute(course.startSection, isSummer)
             val target = Calendar.getInstance().apply {
                 set(Calendar.DAY_OF_WEEK, mapIsoDayToCalendar(course.dayOfWeek))
                 set(Calendar.HOUR_OF_DAY, hour)

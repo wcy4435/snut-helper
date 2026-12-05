@@ -478,6 +478,7 @@ class SnutSyncService(private val sessionStore: SessionStore) {
             ?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 12
 
         val teacherObjRegex = Regex("""name\s*:\s*["']([^"']+)["']""")
+        val pushTeacherRegex = Regex("""actTeacherName\.push\(\s*["']([^"']+)["']\s*\)""")
         val indexRegex = Regex("""index\s*=\s*(\d+)\s*\*\s*unitCount\s*\+\s*(\d+)""")
 
         val lines = html.lines()
@@ -633,11 +634,21 @@ class SnutSyncService(private val sessionStore: SessionStore) {
         }
 
         for (line in lines) {
-            if (line.contains("actTeachers") || line.contains("teachers =") || line.contains("var teachers")) {
+            // Only replace pendingTeachers when the line actually declares teacher objects (NOT on `for (... actTeachers.length ...)` loops!)
+            val objNames = teacherObjRegex.findAll(line)
+                .map { it.groupValues[1].trim() }
+                .filter { it.isNotBlank() }
+                .toList()
+            if (objNames.isNotEmpty() && (line.contains("teacher", ignoreCase = true) || line.contains("actTeachers"))) {
                 pendingTeachers.clear()
-                teacherObjRegex.findAll(line).forEach { m ->
-                    pendingTeachers.add(m.groupValues[1].trim())
-                }
+                pendingTeachers.addAll(objNames)
+            }
+            val pushedNames = pushTeacherRegex.findAll(line)
+                .map { it.groupValues[1].trim() }
+                .filter { it.isNotBlank() }
+                .toList()
+            if (pushedNames.isNotEmpty()) {
+                pendingTeachers.addAll(pushedNames)
             }
             val args = extractTaskActivityArgs(line)
             if (args != null) {
@@ -648,6 +659,7 @@ class SnutSyncService(private val sessionStore: SessionStore) {
                 } else {
                     pendingTeachers.distinct().joinToString(",")
                 }
+                pendingTeachers.clear()
                 currentCourse = unquoteJs(args[3])
                 currentRoom = unquoteJs(args[5])
                 currentWeeks = unquoteJs(args[6])

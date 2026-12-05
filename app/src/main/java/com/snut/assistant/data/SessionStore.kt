@@ -124,6 +124,18 @@ class SessionStore(context: Context) {
         get() = prefs.getString(KEY_CAMPUS_NET_TOKEN, "") ?: ""
         set(value) = prefs.edit().putString(KEY_CAMPUS_NET_TOKEN, value).apply()
 
+    var isSummerSchedule: Boolean
+        get() = prefs.getBoolean(KEY_IS_SUMMER_SCHEDULE, false)
+        set(value) = prefs.edit().putBoolean(KEY_IS_SUMMER_SCHEDULE, value).apply()
+
+    var showWeekendCourses: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_WEEKEND, false)
+        set(value) = prefs.edit().putBoolean(KEY_SHOW_WEEKEND, value).apply()
+
+    var pinnedHolidayKey: String
+        get() = prefs.getString(KEY_PINNED_HOLIDAY, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_PINNED_HOLIDAY, value).apply()
+
     // Random anonymous install ID (UUID v4, zero PII) for minimal user-count statistics
     val anonymousInstallId: String
         get() {
@@ -166,6 +178,9 @@ class SessionStore(context: Context) {
         private const val KEY_CAMPUS_NET_PASSWORD = "campus_net_password"
         private const val KEY_CAMPUS_NET_TOKEN = "campus_net_token"
         private const val KEY_ANON_INSTALL_ID = "anon_install_id"
+        private const val KEY_IS_SUMMER_SCHEDULE = "is_summer_schedule"
+        private const val KEY_SHOW_WEEKEND = "show_weekend_courses"
+        private const val KEY_PINNED_HOLIDAY = "pinned_holiday_key"
 
         const val SNUT_LOGIN_URL = "http://jwgl.snut.edu.cn/eams/loginExt.action"
         const val DEFAULT_SNUT_SCHEDULE_URL = "http://jwgl.snut.edu.cn/eams/courseTableForStd.action"
