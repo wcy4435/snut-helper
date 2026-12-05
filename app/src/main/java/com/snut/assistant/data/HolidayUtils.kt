@@ -1,6 +1,9 @@
 package com.snut.assistant.data
 
+import android.icu.util.ChineseCalendar
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 data class NextHolidayInfo(
@@ -11,37 +14,101 @@ data class NextHolidayInfo(
     val progress: Float // 0f..1f progress from previous holiday to next holiday
 )
 
+/**
+ * Fully adaptive Chinese statutory holiday calculator for ANY year (2000–2099+)
+ * powered by Android's built-in ICU ChineseCalendar (zero hardcoded year tables).
+ */
 object HolidayUtils {
-    private val holidays: List<Pair<String, LocalDate>> = listOf(
-        // 2026
-        "元旦" to LocalDate.of(2026, 1, 1),
-        "春节" to LocalDate.of(2026, 2, 17),
-        "清明节" to LocalDate.of(2026, 4, 5),
-        "劳动节" to LocalDate.of(2026, 5, 1),
-        "端午节" to LocalDate.of(2026, 6, 19),
-        "中秋节" to LocalDate.of(2026, 9, 25),
-        "国庆节" to LocalDate.of(2026, 10, 1),
-        // 2027
-        "元旦" to LocalDate.of(2027, 1, 1),
-        "春节" to LocalDate.of(2027, 2, 6),
-        "清明节" to LocalDate.of(2027, 4, 5),
-        "劳动节" to LocalDate.of(2027, 5, 1),
-        "端午节" to LocalDate.of(2027, 6, 9),
-        "中秋节" to LocalDate.of(2027, 9, 15),
-        "国庆节" to LocalDate.of(2027, 10, 1),
-        // 2028
-        "元旦" to LocalDate.of(2028, 1, 1),
-        "春节" to LocalDate.of(2028, 1, 26),
-        "清明节" to LocalDate.of(2028, 4, 4),
-        "劳动节" to LocalDate.of(2028, 5, 1),
-        "端午节" to LocalDate.of(2028, 5, 28),
-        "中秋节" to LocalDate.of(2028, 10, 3),
-        "国庆节" to LocalDate.of(2028, 10, 1)
-    ).sortedBy { it.second }
+    const val KEY_LAST_EXAM = "LAST_EXAM"
+    private val dateRegex = Regex("(\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})")
+    private val cnZone = ZoneId.of("Asia/Shanghai")
 
-    private fun buildInfo(idx: Int, today: LocalDate): NextHolidayInfo {
-        val (name, targetDate) = holidays[idx]
-        val prevDate = if (idx > 0) holidays[idx - 1].second else targetDate.minusDays(60)
+    fun parseLocalDate(raw: String): LocalDate? {
+        val m = dateRegex.find(raw) ?: return null
+        val y = m.groupValues[1].toIntOrNull() ?: return null
+        val mo = m.groupValues[2].toIntOrNull() ?: return null
+        val d = m.groupValues[3].toIntOrNull() ?: return null
+        return runCatching { LocalDate.of(y, mo, d) }.getOrNull()
+    }
+
+    /**
+     * Converts a Chinese lunar date (lunarYear, lunarMonth 1..12, lunarDay 1..30)
+     * into the corresponding Gregorian LocalDate using Android ICU ChineseCalendar.
+     */
+    private fun lunarToSolar(lunarYear: Int, lunarMonth: Int, lunarDay: Int): LocalDate? {
+        return runCatching {
+            val cal = ChineseCalendar()
+            cal.clear()
+            cal.set(ChineseCalendar.EXTENDED_YEAR, lunarYear + 2637)
+            cal.set(ChineseCalendar.MONTH, lunarMonth - 1)
+            cal.set(ChineseCalendar.IS_LEAP_MONTH, 0)
+            cal.set(ChineseCalendar.DAY_OF_MONTH, lunarDay)
+            Instant.ofEpochMilli(cal.timeInMillis).atZone(cnZone).toLocalDate()
+        }.getOrNull()
+    }
+
+    /**
+     * Exact Qingming Festival day in April for 2000–2099 (4th or 5th).
+     */
+    private fun qingmingDate(year: Int): LocalDate {
+        val y = year % 100
+        val day = (y * 0.2422 + 4.81).toInt() - (y / 4)
+        return LocalDate.of(year, 4, day.coerceIn(4, 6))
+    }
+
+    private fun holidaysForYear(year: Int): List<Pair<String, LocalDate>> {
+        val list = mutableListOf<Pair<String, LocalDate>>()
+        list.add("元旦" to LocalDate.of(year, 1, 1))
+        lunarToSolar(year, 1, 1)?.let { list.add("春节" to it) }
+        list.add("清明节" to qingmingDate(year))
+        list.add("劳动节" to LocalDate.of(year, 5, 1))
+        lunarToSolar(year, 5, 5)?.let { list.add("端午节" to it) }
+        lunarToSolar(year, 8, 15)?.let { list.add("中秋节" to it) }
+        list.add("国庆节" to LocalDate.of(year, 10, 1))
+        return list
+    }
+
+    private fun dynamicHolidaysAround(today: LocalDate): List<Pair<String, LocalDate>> {
+        return ((today.year - 1)..(today.year + 2))
+            .flatMap { holidaysForYear(it) }
+            .sortedBy { it.second }
+    }
+
+    /**
+     * Computes countdown ring info for the last exam of the current semester,
+     * falling back to the user's custom vacation/last-exam date if exams are not yet published.
+     */
+    fun computeLastExamHolidayInfo(
+        exams: List<ExamEntity>,
+        customDateStr: String,
+        today: LocalDate = LocalDate.now()
+    ): NextHolidayInfo? {
+        val latestExam = exams.mapNotNull { exam ->
+            val d = parseLocalDate(exam.examTime) ?: return@mapNotNull null
+            if (d.isBefore(today)) return@mapNotNull null
+            exam.courseName to d
+        }.maxByOrNull { it.second }
+
+        val targetDate = latestExam?.second
+            ?: parseLocalDate(customDateStr)?.takeIf { !it.isBefore(today) }
+            ?: return null
+
+        val daysLeft = ChronoUnit.DAYS.between(today, targetDate).coerceAtLeast(0L)
+        val totalSpan = 120L
+        val progress = ((totalSpan - daysLeft).toFloat() / totalSpan.toFloat()).coerceIn(0.08f, 1f)
+        val label = if (latestExam != null) "考完放假" else "最后一考"
+        return NextHolidayInfo(
+            key = KEY_LAST_EXAM,
+            name = label,
+            date = targetDate,
+            daysRemaining = daysLeft,
+            progress = progress
+        )
+    }
+
+    private fun buildInfo(all: List<Pair<String, LocalDate>>, idx: Int, today: LocalDate): NextHolidayInfo {
+        val (name, targetDate) = all[idx]
+        val prevDate = if (idx > 0) all[idx - 1].second else targetDate.minusDays(60)
         val totalSpan = ChronoUnit.DAYS.between(prevDate, targetDate).coerceAtLeast(1L)
         val daysLeft = ChronoUnit.DAYS.between(today, targetDate).coerceAtLeast(0L)
         val progress = ((totalSpan - daysLeft).toFloat() / totalSpan.toFloat()).coerceIn(0.06f, 1f)
@@ -55,13 +122,22 @@ object HolidayUtils {
     }
 
     fun getUpcomingHolidays(limit: Int = 6, today: LocalDate = LocalDate.now()): List<NextHolidayInfo> {
-        val startIdx = holidays.indexOfFirst { !it.second.isBefore(today) }
+        val all = dynamicHolidaysAround(today)
+        val startIdx = all.indexOfFirst { !it.second.isBefore(today) }
         if (startIdx == -1) return listOf(getNextHoliday(today))
-        val endIdx = (startIdx + limit).coerceAtMost(holidays.size)
-        return (startIdx until endIdx).map { buildInfo(it, today) }
+        val endIdx = (startIdx + limit).coerceAtMost(all.size)
+        return (startIdx until endIdx).map { buildInfo(all, it, today) }
     }
 
-    fun getHolidayForKey(pinnedKey: String, today: LocalDate = LocalDate.now()): NextHolidayInfo {
+    fun getHolidayForKey(
+        pinnedKey: String,
+        exams: List<ExamEntity> = emptyList(),
+        customVacationDate: String = "",
+        today: LocalDate = LocalDate.now()
+    ): NextHolidayInfo {
+        if (pinnedKey == KEY_LAST_EXAM) {
+            computeLastExamHolidayInfo(exams, customVacationDate, today)?.let { return it }
+        }
         val upcoming = getUpcomingHolidays(limit = 10, today = today)
         if (pinnedKey.isNotBlank()) {
             upcoming.firstOrNull { it.key == pinnedKey }?.let { return it }
@@ -70,12 +146,13 @@ object HolidayUtils {
     }
 
     fun getNextHoliday(today: LocalDate = LocalDate.now()): NextHolidayInfo {
-        val nextIdx = holidays.indexOfFirst { !it.second.isBefore(today) }
+        val all = dynamicHolidaysAround(today)
+        val nextIdx = all.indexOfFirst { !it.second.isBefore(today) }
         if (nextIdx == -1) {
             val fallbackDate = LocalDate.of(today.year + 1, 1, 1)
             val left = ChronoUnit.DAYS.between(today, fallbackDate).coerceAtLeast(0L)
             return NextHolidayInfo("${fallbackDate}_元旦", "元旦", fallbackDate, left, (1f - left / 90f).coerceIn(0.08f, 1f))
         }
-        return buildInfo(nextIdx, today)
+        return buildInfo(all, nextIdx, today)
     }
 }

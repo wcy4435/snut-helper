@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">陕理工助手</string>
     <string name="widget_today_desc">在桌面展示陕西理工大学今日剩余课程与上课时间</string>
+    <string name="widget_large_desc">4×2 大号课表小部件：左列展示今日待上课程，右列预览明日课程</string>
 </resources>

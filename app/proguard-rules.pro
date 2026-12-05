@@ -5,6 +5,8 @@
 
 # Keep Android components & widgets
 -keep public class com.snut.assistant.widget.TodayCourseWidgetProvider
+-keep public class com.snut.assistant.widget.TodayCourseLargeWidgetProvider
+-keep public class com.snut.assistant.data.WidgetPinnedReceiver
 -keep public class com.snut.assistant.notification.ReminderReceiver
 -keep public class com.snut.assistant.notification.BootReceiver
 -keep public class com.snut.assistant.worker.SyncWorker

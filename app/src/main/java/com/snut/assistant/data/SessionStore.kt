@@ -136,6 +136,31 @@ class SessionStore(context: Context) {
         get() = prefs.getString(KEY_PINNED_HOLIDAY, "") ?: ""
         set(value) = prefs.edit().putString(KEY_PINNED_HOLIDAY, value).apply()
 
+    var scheduleBgImagePath: String
+        get() = prefs.getString(KEY_SCHEDULE_BG_IMAGE, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_SCHEDULE_BG_IMAGE, value).apply()
+
+    var scheduleCardAlpha: Float
+        get() = prefs.getFloat(KEY_SCHEDULE_CARD_ALPHA, 0.90f).coerceIn(0.35f, 1.0f)
+        set(value) = prefs.edit().putFloat(KEY_SCHEDULE_CARD_ALPHA, value.coerceIn(0.35f, 1.0f)).apply()
+
+    var persistentNextClassNotice: Boolean
+        get() = prefs.getBoolean(KEY_PERSISTENT_NEXT_CLASS, false)
+        set(value) = prefs.edit().putBoolean(KEY_PERSISTENT_NEXT_CLASS, value).apply()
+
+    var customVacationDate: String
+        get() = prefs.getString(KEY_CUSTOM_VACATION_DATE, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_CUSTOM_VACATION_DATE, value).apply()
+
+    var permissionOnboardingDone: Boolean
+        get() = prefs.getBoolean(KEY_PERMISSION_ONBOARDING_DONE, false)
+        set(value) = prefs.edit().putBoolean(KEY_PERMISSION_ONBOARDING_DONE, value).apply()
+
+    // 0 = Follow System, 1 = Light (Theme A), 2 = Dark Liquid Glass (Theme B)
+    var themeMode: Int
+        get() = prefs.getInt(KEY_THEME_MODE, 0).coerceIn(0, 2)
+        set(value) = prefs.edit().putInt(KEY_THEME_MODE, value.coerceIn(0, 2)).apply()
+
     // Random anonymous install ID (UUID v4, zero PII) for minimal user-count statistics
     val anonymousInstallId: String
         get() {
@@ -181,6 +206,12 @@ class SessionStore(context: Context) {
         private const val KEY_IS_SUMMER_SCHEDULE = "is_summer_schedule"
         private const val KEY_SHOW_WEEKEND = "show_weekend_courses"
         private const val KEY_PINNED_HOLIDAY = "pinned_holiday_key"
+        private const val KEY_SCHEDULE_BG_IMAGE = "schedule_bg_image_path"
+        private const val KEY_SCHEDULE_CARD_ALPHA = "schedule_card_alpha"
+        private const val KEY_PERSISTENT_NEXT_CLASS = "persistent_next_class_notice"
+        private const val KEY_CUSTOM_VACATION_DATE = "custom_vacation_date"
+        private const val KEY_PERMISSION_ONBOARDING_DONE = "permission_onboarding_done"
+        private const val KEY_THEME_MODE = "app_theme_mode"
 
         const val SNUT_LOGIN_URL = "http://jwgl.snut.edu.cn/eams/loginExt.action"
         const val DEFAULT_SNUT_SCHEDULE_URL = "http://jwgl.snut.edu.cn/eams/courseTableForStd.action"

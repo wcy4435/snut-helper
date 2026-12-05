@@ -109,7 +109,74 @@ fun ScheduleShareAndCalendarDialog(
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("一键导出至系统日历", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text("📅 一键导出全学期至系统日历（.ics）", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                enabled = courses.isNotEmpty(),
+                                onClick = {
+                                    val store = com.snut.assistant.data.SessionStore(context)
+                                    val res = com.snut.assistant.data.ScheduleImageExporter.exportWeekScheduleToGallery(
+                                        context = context,
+                                        courses = courses,
+                                        displayWeek = currentTeachingWeek,
+                                        currentTeachingWeek = currentTeachingWeek,
+                                        isSummerSchedule = isSummerSchedule,
+                                        showWeekend = true,
+                                        bgImagePath = store.scheduleBgImagePath,
+                                        cardAlpha = store.scheduleCardAlpha,
+                                        allWeeks = false
+                                    )
+                                    res.fold(
+                                        onSuccess = { msg ->
+                                            isError = false
+                                            feedbackMsg = "✅ $msg"
+                                        },
+                                        onFailure = { err ->
+                                            isError = true
+                                            feedbackMsg = err.message ?: "图片导出失败"
+                                        }
+                                    )
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("📸 导出本周图片", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            OutlinedButton(
+                                enabled = courses.isNotEmpty(),
+                                onClick = {
+                                    val store = com.snut.assistant.data.SessionStore(context)
+                                    val res = com.snut.assistant.data.ScheduleImageExporter.exportWeekScheduleToGallery(
+                                        context = context,
+                                        courses = courses,
+                                        displayWeek = currentTeachingWeek,
+                                        currentTeachingWeek = currentTeachingWeek,
+                                        isSummerSchedule = isSummerSchedule,
+                                        showWeekend = true,
+                                        bgImagePath = store.scheduleBgImagePath,
+                                        cardAlpha = store.scheduleCardAlpha,
+                                        allWeeks = true
+                                    )
+                                    res.fold(
+                                        onSuccess = { msg ->
+                                            isError = false
+                                            feedbackMsg = "✅ $msg"
+                                        },
+                                        onFailure = { err ->
+                                            isError = true
+                                            feedbackMsg = err.message ?: "图片导出失败"
+                                        }
+                                    )
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("🖼️ 导出整学期图片", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }
@@ -235,10 +302,14 @@ fun ScheduleShareAndCalendarDialog(
 @Composable
 fun HolidayPickerDialog(
     pinnedHolidayKey: String,
+    lastExamInfo: com.snut.assistant.data.NextHolidayInfo? = null,
     onSelectHoliday: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val upcoming = remember { HolidayUtils.getUpcomingHolidays(limit = 6) }
+    val upcoming = remember(lastExamInfo) {
+        val base = HolidayUtils.getUpcomingHolidays(limit = 6)
+        if (lastExamInfo != null) listOf(lastExamInfo) + base else base
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("🎉 法定节假日倒计时", fontWeight = FontWeight.Bold) },

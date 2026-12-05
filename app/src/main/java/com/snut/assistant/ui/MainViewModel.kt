@@ -19,6 +19,7 @@ import com.snut.assistant.network.UpdateChecker
 import com.snut.assistant.network.WeatherInfo
 import com.snut.assistant.network.WeatherService
 import com.snut.assistant.notification.NotificationHelper
+import com.snut.assistant.notification.PersistentNextClassNotifier
 import com.snut.assistant.notification.ReminderScheduler
 import com.snut.assistant.widget.TodayCourseWidgetProvider
 import com.snut.assistant.worker.SyncWorker
@@ -64,6 +65,10 @@ data class AccountUiState(
     val isSummerSchedule: Boolean = false,
     val showWeekendCourses: Boolean = false,
     val pinnedHolidayKey: String = "",
+    val scheduleBgImagePath: String = "",
+    val scheduleCardAlpha: Float = 0.90f,
+    val persistentNextClassNotice: Boolean = false,
+    val themeMode: Int = 0,
     val usageStats: AppUsageStats? = null
 )
 
@@ -105,7 +110,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             studentExpectedGradDate = store.studentExpectedGradDate,
             isSummerSchedule = store.isSummerSchedule,
             showWeekendCourses = store.showWeekendCourses,
-            pinnedHolidayKey = store.pinnedHolidayKey
+            pinnedHolidayKey = store.pinnedHolidayKey,
+            scheduleBgImagePath = store.scheduleBgImagePath,
+            scheduleCardAlpha = store.scheduleCardAlpha,
+            persistentNextClassNotice = store.persistentNextClassNotice,
+            themeMode = store.themeMode
         )
     )
     val uiState: StateFlow<AccountUiState> = _uiState.asStateFlow()
@@ -115,6 +124,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshUsageStats()
         checkForUpdate(silent = true)
         checkRemoteNotice(forceShow = false)
+        viewModelScope.launch {
+            PersistentNextClassNotifier.sync(getApplication(), db.courseDao().getAll())
+        }
     }
 
     fun refreshUsageStats() {
@@ -774,6 +786,63 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             "陕理工课表作业助手 - 测试通知",
             "系统通知通道工作正常，课前与作业截止提醒将按设定准时推送。"
         )
+    }
+
+    fun saveCustomScheduleBg(uri: android.net.Uri) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val app = getApplication<Application>()
+                val outFile = java.io.File(app.filesDir, "custom_schedule_bg_${System.currentTimeMillis()}.jpg")
+                // Remove old background files
+                app.filesDir.listFiles { f -> f.name.startsWith("custom_schedule_bg_") }?.forEach { it.delete() }
+                app.contentResolver.openInputStream(uri)?.use { input ->
+                    outFile.outputStream().use { output -> input.copyTo(output) }
+                } ?: error("无法读取所选图片")
+                store.scheduleBgImagePath = outFile.absolutePath
+                _uiState.value = _uiState.value.copy(
+                    scheduleBgImagePath = outFile.absolutePath,
+                    statusMessage = "已更新自定义课表背景图"
+                )
+            }.onFailure {
+                _uiState.value = _uiState.value.copy(statusMessage = "设置背景图失败：${it.message}")
+            }
+        }
+    }
+
+    fun clearCustomScheduleBg() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val app = getApplication<Application>()
+            app.filesDir.listFiles { f -> f.name.startsWith("custom_schedule_bg_") }?.forEach { it.delete() }
+            store.scheduleBgImagePath = ""
+            _uiState.value = _uiState.value.copy(
+                scheduleBgImagePath = "",
+                statusMessage = "已恢复默认素雅背景"
+            )
+        }
+    }
+
+    fun updateScheduleCardAlpha(alpha: Float) {
+        val safe = alpha.coerceIn(0.35f, 1.0f)
+        store.scheduleCardAlpha = safe
+        _uiState.value = _uiState.value.copy(scheduleCardAlpha = safe)
+    }
+
+    fun updatePersistentNextClassNotice(enabled: Boolean) {
+        store.persistentNextClassNotice = enabled
+        _uiState.value = _uiState.value.copy(persistentNextClassNotice = enabled)
+        viewModelScope.launch {
+            if (enabled) {
+                PersistentNextClassNotifier.sync(getApplication(), db.courseDao().getAll())
+            } else {
+                PersistentNextClassNotifier.cancel(getApplication())
+            }
+        }
+    }
+
+    fun updateThemeMode(mode: Int) {
+        val safe = mode.coerceIn(0, 2)
+        store.themeMode = safe
+        _uiState.value = _uiState.value.copy(themeMode = safe)
     }
 
     fun clearSessions() {

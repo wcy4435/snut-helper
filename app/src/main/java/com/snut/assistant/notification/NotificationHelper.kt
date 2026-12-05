@@ -14,28 +14,24 @@ import androidx.core.content.ContextCompat
 import com.snut.assistant.MainActivity
 
 object NotificationHelper {
-    const val CHANNEL_HOMEWORK = "channel_homework_deadline"
     const val CHANNEL_COURSE = "channel_course_reminder"
+    // Merged with CHANNEL_COURSE so enabling floating/banner notifications once covers BOTH class & homework reminders!
+    const val CHANNEL_HOMEWORK = CHANNEL_COURSE
     const val CHANNEL_AUTH = "channel_auth_status"
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-        val hwChannel = NotificationChannel(
-            CHANNEL_HOMEWORK,
-            "学习通作业截止提醒",
-            NotificationManager.IMPORTANCE_HIGH
-        ).apply {
-            description = "在学习通作业即将截止前发送提醒"
-        }
+        // Remove legacy separate homework channel so users only see one unified high-priority channel
+        runCatching { nm.deleteNotificationChannel("channel_homework_deadline") }
 
-        val courseChannel = NotificationChannel(
+        val courseAndHwChannel = NotificationChannel(
             CHANNEL_COURSE,
-            "课程上课提醒",
+            "上课与作业提醒",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "在上课前发送教室与节次提醒"
+            description = "在上课前与学习通作业截止前发送横幅提醒"
         }
 
         val authChannel = NotificationChannel(
@@ -46,7 +42,7 @@ object NotificationHelper {
             description = "当教务或学习通会话过期时提醒重新登录"
         }
 
-        nm.createNotificationChannels(listOf(hwChannel, courseChannel, authChannel))
+        nm.createNotificationChannels(listOf(courseAndHwChannel, authChannel))
     }
 
     fun showNotification(

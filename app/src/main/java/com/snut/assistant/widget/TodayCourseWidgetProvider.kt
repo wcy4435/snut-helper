@@ -127,6 +127,7 @@ class TodayCourseWidgetProvider : AppWidgetProvider() {
                 }
                 appCtx.sendBroadcast(intent)
             }
+            TodayCourseLargeWidgetProvider.updateAllWidgets(appCtx)
         }
 
         private fun sectionStartText(sec: Int): String = mapOf(

@@ -1,37 +1,26 @@
 {
-  "version": "1.5",
-  "minSupportedVersion": "1.5",
-  "releaseNotes": "v1.5 重大版本更新（液态玻璃全面焕新）：\n- 全新 AndroidLiquidGlass 液态玻璃美术风格：浮动实时折射底栏 + 全局液态玻璃卡片（Android 13+ 实时色散折射，低版本自动顺滑磨砂兼容）\n- 课程表全面升级：支持双指缩放（点击左上角比例重置）、周几下方显示具体日期、支持周六/周日点击加课\n- 新增首页法定节假日圆环倒计时：点击可查看近期节假日列表并自由置顶想倒计时的节日\n- 新增陕理工官方冬/夏季作息时间切换（北校区全年冬季、南校区冬夏切换），课表/下一节课/桌面小部件/上课提醒全同步\n- 新增课程表离线口令分享（$SNUT1:...$ 零服务器纯离线传输）与一键复制最新版下载链接\n- 新增系统日历深度集成：支持单节课程/作业/考试一键加系统日程，支持全学期课表 .ics 一键导出\n- 考试与成绩页升级为紧凑双列卡片布局，浏览更高效\n- 修复教务课表导入后缺失任课教师姓名的问题；启用 R8 代码与资源瘦身，安装包体积大幅缩小",
-  "downloadUrl": "https://github.com/wcy4435/snut-helper/releases/download/v1.5/SnutHelper-v1.5.apk",
-  "mirrorDownloadUrl": "https://dl.cyw.skin/v1.5/SnutHelper-v1.5.apk",
-  "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v1.5",
+  "version": "1.6",
+  "minSupportedVersion": "1.6",
+  "releaseNotes": "v1.6 重大版本更新（含 v1.5+v1.6 全面升级）：\n- 双主题体系 + 120fps 丝滑重构：支持极简纯净白 / 深色液态玻璃 / 跟随系统一键切换，移除离屏重绘，课表滑动与切换极致流畅\n- 课表颜值与导出升级：自定义壁纸与卡片透明度、1-25周直选、高清单周/全学期课表长图导出、.ics 系统日历导出、课表离线口令分享、未交作业红点角标\n- 桌面大小组件：新增 4×2 今日+明日双列大组件，支持一键添加到桌面，新增可选通知栏常驻显示下节课\n- 权限与提醒一站式引导：合并「上课与作业提醒」单通知通道、首次启动权限+免责必读引导、小米桌面快捷方式与电池优化实时检测\n- 教务与工具升级：双列成绩考试卡片、GPA 绩点模拟器、自适应任意年份法定节假日与考完放假倒计时圆环、冬/夏季作息切换\n- 全新 SNUT 液态玻璃图标，R8 极限瘦身，零隐私多余权限，纯公益开源免费",
+  "downloadUrl": "https://github.com/wcy4435/snut-helper/releases/download/v1.6/SnutHelper-v1.6.apk",
+  "mirrorDownloadUrl": "https://dl.cyw.skin/v1.6/SnutHelper-v1.6.apk",
+  "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v1.6",
   "notices": [
     {
-      "id": "2026-12-05-v1.5-release-poster",
+      "id": "2026-12-05-v1.6-release-poster",
       "enabled": true,
       "mode": "once",
       "blocking": false,
-      "title": "陕理工助手 v1.5 液态玻璃版更新亮点",
-      "content": "欢迎升级至 v1.5！全新全局液态玻璃美学、课表双指缩放、周末加课、节假日圆环倒计时、官方冬夏作息、系统日历导出、课表离线口令分享、双列考试成绩卡片，整包瘦身至 1.93 MB。",
-      "imageUrl": "https://gitee.com/cyw06/snut-helper/raw/main/update-image.png",
-      "actionText": "查看使用注意事项",
-      "actionUrl": "https://www.kdocs.cn/l/csEzIAxfKtXf"
-    },
-    {
-      "id": "2026-12-03-kdocs-guide",
-      "enabled": true,
-      "mode": "force",
-      "blocking": false,
-      "title": "陕理工助手使用注意事项（很重要，一定要看文档，务必打开相关权限）",
-      "content": "⚠️重要风险告知\n1. 本项目是学生个人开源学习作品，没有获得陕西理工大学、超星学习通任何官方授权。本 APP 通过模拟网页浏览器方式访问教务与学习通网页接口。\n2. 仅供个人学习研究使用，禁止商业使用，禁止大规模推广。大量高频访问教务系统可能触发学校安全策略，导致个人账号受限，使用本工具带来的风险由使用者自行承担。\n3. 请不要短时间频繁刷新接口，避免给学校教务服务器造成压力。\n4. 本项目仅提供 APK 源码，不在任何官方应用商店上架。\n5. 如果你是学校管理人员，有下架要求，请提 Issue，我会配合处理。\n\n欢迎使用陕理工助手！首次使用请先阅读完整使用注意事项文档（含教务/学习通同步频率提示、通知权限与 2×2 小部件开启方式）。",
-      "imageUrl": "",
-      "actionText": "查看使用注意事项",
-      "actionUrl": "https://www.kdocs.cn/l/csEzIAxfKtXf"
+      "title": "陕理工助手 v1.6 焕新升级（含 v1.5+v1.6 一图看懂）",
+      "content": "欢迎升级至 v1.6！双主题 120fps 丝滑重构、自定义课表壁纸与高清长图导出、4×2 大号桌面小部件、状态栏常驻下节课、GPA 模拟器、自适应放假倒计时圆环与一站式权限引导。",
+      "imageUrl": "https://gitee.com/cyw06/snut-helper/raw/main/update-image.jpg",
+      "actionText": "",
+      "actionUrl": ""
     }
   ],
   "notice": {
     "id": "2026-12-03-kdocs-guide",
-    "enabled": true,
+    "enabled": false,
     "mode": "force",
     "blocking": false,
     "title": "陕理工助手使用注意事项（很重要，一定要看文档，务必打开相关权限）",
