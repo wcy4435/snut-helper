@@ -36,9 +36,11 @@ class SyncWorker(
             store.recordSnutSyncAttempt()
             when (val res = SnutSyncService(store).fetchSchedule()) {
                 is SnutSyncService.SyncResult.Success -> {
+                    store.snutSessionExpired = false
                     db.courseDao().replaceAll(res.courses)
                 }
                 is SnutSyncService.SyncResult.AuthExpired -> {
+                    store.snutSessionExpired = true
                     NotificationHelper.showNotification(
                         ctx,
                         NotificationHelper.CHANNEL_AUTH,

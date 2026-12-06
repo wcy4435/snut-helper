@@ -1,10 +1,20 @@
 {
-  "version": "1.7",
+  "version": "1.7.5",
   "minSupportedVersion": "1.6",
-  "releaseNotes": "v1.7 核心亮点升级：\n- 4+1 磨砂液态玻璃浮岛导航：冷银磨砂模糊 + 边缘液态折射，支持指尖拖拽切页与全局 5 大页面、考试/成绩页左右丝滑滑动，设置页可自定义浮岛长宽与浮起高度\n- 课表体验全面升级：默认极简浅色主题、今日列高亮与实时时间进度线、自定义四六级/考研/放假倒计时、免登录口令秒导入及「共同空课对比」5×7 可视化矩阵\n- 学习通作业红点联动：课表右上角红点角标避让文字不遮挡，点击直看具体 DDL；新增作业本地「忽略 / 恢复」，同步消除红点与小部件提醒\n- 4 款桌面小部件优化：2×2 综合、4×2 双列、2×2 纯作业、2×2 纯课表分栏清晰，手动刷新仅拉取学习通不扰教务网；针对一加 / OPPO / vivo 提供 3 步防误解手动引导\n- 必读新手指引与隐私守护：5 步图文教程（含用户协议与信息收集说明、3 步小部件示意图）、权限跳转气泡操作提示、教务 2 次/h 与学习通 5 次/h 严格限流（支持设置页底部自定义）\n- 新增「中午吃什么」「3D 掷硬币」等趣味校园小工具",
-  "downloadUrl": "https://github.com/wcy4435/snut-helper/releases/download/v1.7/SnutHelper-v1.7.apk",
-  "mirrorDownloadUrl": "https://gitee.com/cyw06/snut-helper/releases/download/v1.7/SnutHelper-v1.7.apk",
-  "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v1.7",
+  "releaseNotes": "v1.7.5 体验优化与关键修复：\n- 新增应用内直接下载更新：内置高速下载进度条与系统安装器直连，不再依赖外部浏览器，避免浏览器拦截 APK 下载\n- 教务登录体验升级：新增教务直连与统一身份认证说明，修复统一认证网页（authserver.snut.edu.cn）明文拦截问题；统一认证掉登录态后，课表与考试/成绩页顶部同步提醒重新登录\n- 修复学习通已完成/已忽略作业刷新消失后仍弹出旧提醒的 Bug（重排自动清理旧闹钟 + 触发前二次校验）\n- 新增全局顶部悬浮通知条：每小时自动检测临时通知，学校系统维护或异常时第一时间触达，点击可看详情\n- 权限引导按品牌精准适配：ColorOS / 鸿蒙标注「横幅通知」，OriginOS / HyperOS / One UI 同步对应系统真实路径\n- 反馈弹窗新增联系方式类型选择（QQ/微信/邮箱/手机号），未填联系方式时弹出本地无后端提示确认",
+  "downloadUrl": "https://github.com/wcy4435/snut-helper/releases/download/v1.7.5/SnutHelper-v1.7.5.apk",
+  "mirrorDownloadUrl": "https://gitee.com/cyw06/snut-helper/releases/download/v1.7.5/SnutHelper-v1.7.5.apk",
+  "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v1.7.5",
+  "floatingNotice": {
+    "id": "2026-12-06-cas-outage",
+    "enabled": false,
+    "level": "warn",
+    "brief": "通知：学校统一身份认证维护中，请暂用教务直连登录",
+    "title": "临时服务通知",
+    "content": "当前学校统一身份认证系统可能出现异常，建议优先使用「教务直连（学号+密码）」登录；已有缓存课表仍可正常离线查看。",
+    "actionText": "",
+    "actionUrl": ""
+  },
   "notices": [
     {
       "id": "2026-12-06-v1.7-highlights-poster",

@@ -245,6 +245,14 @@ class SessionStore(context: Context) {
         get() = prefs.getInt(KEY_CX_MAX_PER_HOUR, DEFAULT_CX_MAX_PER_HOUR).coerceIn(1, 15)
         set(value) = prefs.edit().putInt(KEY_CX_MAX_PER_HOUR, value.coerceIn(1, 15)).apply()
 
+    var snutSessionExpired: Boolean
+        get() = prefs.getBoolean(KEY_SNUT_SESSION_EXPIRED, false)
+        set(value) = prefs.edit().putBoolean(KEY_SNUT_SESSION_EXPIRED, value).apply()
+
+    var dismissedFloatingNoticeId: String
+        get() = prefs.getString(KEY_DISMISSED_FLOATING_NOTICE_ID, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_DISMISSED_FLOATING_NOTICE_ID, value).apply()
+
     // Random anonymous install ID (UUID v4, zero PII) for minimal user-count statistics
     val anonymousInstallId: String
         get() {
@@ -366,6 +374,8 @@ class SessionStore(context: Context) {
         private const val KEY_CX_SYNC_TIMESTAMPS = "chaoxing_sync_rate_timestamps"
         private const val KEY_SNUT_MAX_PER_HOUR = "snut_max_per_hour"
         private const val KEY_CX_MAX_PER_HOUR = "cx_max_per_hour"
+        private const val KEY_SNUT_SESSION_EXPIRED = "snut_session_expired"
+        private const val KEY_DISMISSED_FLOATING_NOTICE_ID = "dismissed_floating_notice_id"
         private const val RATE_WINDOW_MS = 60L * 60L * 1000L
         private const val SNUT_MIN_INTERVAL_MS = 60_000L
         private const val DEFAULT_SNUT_MAX_PER_HOUR = 2

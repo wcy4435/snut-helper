@@ -894,8 +894,8 @@ fun PermissionGuideDialog(
                 )
                 val floatingOk = snapshot.floatingNotificationEnabled && floatingVisited
                 CompactPermissionRow(
-                    title = "2. 悬浮通知（横幅）",
-                    subtitle = if (floatingOk) "已前往渠道页确认" else "国产系统默认关闭，请点右侧手动打开",
+                    title = PermissionGuideHelper.floatingNotificationTitle(),
+                    subtitle = if (floatingOk) "已前往渠道页确认" else PermissionGuideHelper.floatingNotificationGuide(),
                     granted = floatingOk,
                     btnText = if (floatingOk) "再查" else "开启",
                     onClick = {

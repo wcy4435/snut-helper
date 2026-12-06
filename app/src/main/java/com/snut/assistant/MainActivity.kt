@@ -15,6 +15,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.core.app.NotificationManagerCompat
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -525,11 +526,18 @@ private fun SnutAssistantRootContent(
 
     if (uiState.activeNoticeDialog?.blocking != true) {
         uiState.availableUpdate?.let { update ->
+            val updateDownloadScope = rememberCoroutineScope()
+            var isDownloadingApk by remember(update.latestVersion) { mutableStateOf(false) }
+            var downloadReadBytes by remember(update.latestVersion) { mutableStateOf(0L) }
+            var downloadTotalBytes by remember(update.latestVersion) { mutableStateOf(-1L) }
+            var downloadError by remember(update.latestVersion) { mutableStateOf<String?>(null) }
+            var downloadedApkFile by remember(update.latestVersion) { mutableStateOf<java.io.File?>(null) }
+
             AlertDialog(
-                onDismissRequest = { if (!update.forceUpdate) vm.dismissUpdateDialog() },
+                onDismissRequest = { if (!update.forceUpdate && !isDownloadingApk) vm.dismissUpdateDialog() },
                 properties = DialogProperties(
-                    dismissOnBackPress = !update.forceUpdate,
-                    dismissOnClickOutside = !update.forceUpdate
+                    dismissOnBackPress = !update.forceUpdate && !isDownloadingApk,
+                    dismissOnClickOutside = !update.forceUpdate && !isDownloadingApk
                 ),
                 title = {
                     Text(
@@ -558,29 +566,110 @@ private fun SnutAssistantRootContent(
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF334155)
                         )
+                        if (isDownloadingApk) {
+                            val progress = if (downloadTotalBytes > 0) {
+                                (downloadReadBytes.toFloat() / downloadTotalBytes.toFloat()).coerceIn(0f, 1f)
+                            } else 0f
+                            val mbRead = String.format(java.util.Locale.US, "%.2f", downloadReadBytes / 1048576.0)
+                            val mbTotal = if (downloadTotalBytes > 0) {
+                                String.format(java.util.Locale.US, " / %.2f MB (%d%%)", downloadTotalBytes / 1048576.0, (progress * 100).toInt())
+                            } else " MB"
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = "⬇️ 正在软件内高速下载：$mbRead$mbTotal",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF1D4ED8)
+                                )
+                                if (downloadTotalBytes > 0) {
+                                    androidx.compose.material3.LinearProgressIndicator(
+                                        progress = { progress },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                } else {
+                                    androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                }
+                            }
+                        } else if (downloadedApkFile != null) {
+                            Text(
+                                text = "✅ 安装包已下载完成，点击下方「立即安装」直接覆盖升级（不丢失数据）",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF047857)
+                            )
+                        }
+                        if (!downloadError.isNullOrBlank()) {
+                            Text(
+                                text = "⚠️ 直下失败：$downloadError（可重试或点浏览器备选）",
+                                fontSize = 11.sp,
+                                color = Color(0xFFDC2626)
+                            )
+                        }
                     }
                 },
                 confirmButton = {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(
-                            onClick = {
-                                if (!update.forceUpdate) vm.dismissUpdateDialog()
-                                runCatching {
-                                    rootContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl)))
+                        if (!isDownloadingApk) {
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        rootContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.mirrorDownloadUrl)))
+                                    }
                                 }
-                            }
-                        ) { Text("原链下载", fontSize = 12.sp) }
+                            ) { Text("浏览器", fontSize = 11.5.sp) }
+                        }
                         Button(
+                            enabled = !isDownloadingApk,
                             onClick = {
-                                if (!update.forceUpdate) vm.dismissUpdateDialog()
-                                runCatching {
-                                    rootContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.mirrorDownloadUrl)))
+                                val readyFile = downloadedApkFile
+                                if (readyFile != null && readyFile.exists()) {
+                                    com.snut.assistant.network.ApkDownloader.installApk(rootContext, readyFile)
+                                    return@Button
+                                }
+                                isDownloadingApk = true
+                                downloadError = null
+                                downloadReadBytes = 0L
+                                downloadTotalBytes = -1L
+                                updateDownloadScope.launch {
+                                    val candidateUrls = listOf(
+                                        "https://dl.cyw.skin/v${update.latestVersion}/SnutHelper-v${update.latestVersion}.apk",
+                                        update.mirrorDownloadUrl,
+                                        update.downloadUrl
+                                    )
+                                    val res = com.snut.assistant.network.ApkDownloader.downloadApk(
+                                        context = rootContext,
+                                        urls = candidateUrls,
+                                        version = update.latestVersion
+                                    ) { read, total ->
+                                        downloadReadBytes = read
+                                        downloadTotalBytes = total
+                                    }
+                                    isDownloadingApk = false
+                                    res.fold(
+                                        onSuccess = { apk ->
+                                            downloadedApkFile = apk
+                                            com.snut.assistant.network.ApkDownloader.installApk(rootContext, apk)
+                                        },
+                                        onFailure = { err ->
+                                            downloadError = err.message ?: "网络异常"
+                                        }
+                                    )
                                 }
                             }
-                        ) { Text("国内加速下载", fontSize = 12.sp) }
+                        ) {
+                            Text(
+                                text = when {
+                                    isDownloadingApk -> "下载中..."
+                                    downloadedApkFile != null -> "📦 立即安装"
+                                    else -> "⬇️ 应用内直接升级"
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 },
-                dismissButton = if (update.forceUpdate) null else {
+                dismissButton = if (update.forceUpdate || isDownloadingApk) null else {
                     {
                         TextButton(onClick = { vm.dismissUpdateDialog() }) {
                             Text("暂不更新", fontSize = 12.sp, color = Color(0xFF64748B))
@@ -589,6 +678,66 @@ private fun SnutAssistantRootContent(
                 }
             )
         }
+    }
+
+    // Poll Gitee floating notice on launch and every 1 hour for urgent temporary alerts
+    LaunchedEffect(Unit) {
+        while (true) {
+            vm.checkFloatingNotice()
+            delay(3_600_000L)
+        }
+    }
+
+    var showFloatingNoticeDetail by remember { mutableStateOf(false) }
+    val activeFloatingNotice = uiState.activeFloatingNotice
+    if (showFloatingNoticeDetail && activeFloatingNotice != null) {
+        val notice = activeFloatingNotice
+        AlertDialog(
+            onDismissRequest = { showFloatingNoticeDetail = false },
+            title = {
+                Text(
+                    text = notice.title,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = notice.content,
+                        fontSize = 13.5.sp,
+                        lineHeight = 20.sp
+                    )
+                    if (notice.actionText.isNotBlank() && notice.actionUrl.isNotBlank()) {
+                        OutlinedButton(
+                            onClick = {
+                                runCatching {
+                                    rootContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(notice.actionUrl)))
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(notice.actionText, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = { showFloatingNoticeDetail = false }) {
+                    Text("知道了")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showFloatingNoticeDetail = false
+                        vm.dismissFloatingNotice(notice.id)
+                    }
+                ) {
+                    Text("不再显示此条", color = Color(0xFF64748B))
+                }
+            }
+        )
     }
 
     // Auto-dismiss sync status banner 5 seconds after sync finishes so timetable stays uncluttered
@@ -884,6 +1033,7 @@ private fun SnutAssistantRootContent(
                             onDeleteCourse = vm::deleteCourse,
                             onMoveCourse = vm::moveCourse,
                             onImportSharedCourses = vm::importSharedCourses,
+                            snutSessionExpired = uiState.snutSessionExpired,
                             parentPagerState = mainPagerState
                         )
                         1 -> AssignmentsTab(
@@ -895,6 +1045,7 @@ private fun SnutAssistantRootContent(
                         2 -> AcademicTab(
                             exams = exams,
                             grades = grades,
+                            snutSessionExpired = uiState.snutSessionExpired,
                             onGoLogin = { switchToTab(4) },
                             parentPagerState = mainPagerState
                         )
@@ -980,6 +1131,65 @@ private fun SnutAssistantRootContent(
                 bottomOffsetDp = uiState.navBarBottomOffsetDp,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
+
+            // Compact global floating notice pill overlaid at the top across all tabs
+            AnimatedVisibility(
+                visible = activeFloatingNotice != null,
+                enter = fadeIn(tween(180)) + expandVertically(tween(180)),
+                exit = fadeOut(tween(140)) + shrinkVertically(tween(140)),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 6.dp, start = 16.dp, end = 16.dp)
+            ) {
+                activeFloatingNotice?.let { notice ->
+                    val (bgColor, borderColor, textColor, iconEmoji) = when (notice.level.lowercase()) {
+                        "error" -> listOf(Color(0xF2FEF2F2), Color(0xFFFCA5A5), Color(0xFFB91C1C), "🚨")
+                        "info" -> listOf(Color(0xF2EFF6FF), Color(0xFF93C5FD), Color(0xFF1D4ED8), "📢")
+                        else -> listOf(Color(0xF2FFFBEB), Color(0xFFFCD34D), Color(0xFF92400E), "⚠️")
+                    }
+                    Surface(
+                        color = bgColor as Color,
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(0.9.dp, borderColor as Color),
+                        shadowElevation = 4.dp,
+                        modifier = Modifier
+                            .widthIn(max = 360.dp)
+                            .clickable { showFloatingNoticeDetail = true }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(text = iconEmoji as String, fontSize = 11.5.sp)
+                            Text(
+                                text = notice.brief,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = textColor as Color,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Text(
+                                text = "详情",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = textColor.copy(alpha = 0.85f)
+                            )
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "关闭悬浮通知",
+                                tint = textColor.copy(alpha = 0.72f),
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clickable { vm.dismissFloatingNotice(notice.id) }
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -1030,6 +1240,7 @@ private fun ScheduleTab(
     onDeleteCourse: (Long) -> Unit,
     onMoveCourse: (course: CourseEntity, newDay: Int, newStartSection: Int, onlyThisWeek: Boolean, targetWeek: Int) -> Unit,
     onImportSharedCourses: (List<CourseEntity>, Boolean) -> Unit,
+    snutSessionExpired: Boolean = false,
     parentPagerState: PagerState? = null
 ) {
     val scheduleContext = LocalContext.current
@@ -1717,6 +1928,10 @@ private fun ScheduleTab(
                     modifier = Modifier.padding(vertical = 5.dp, horizontal = 4.dp)
                 )
             }
+        }
+
+        if (snutSessionExpired) {
+            SnutSessionExpiredBanner(onGoLogin = onGoLogin)
         }
 
         if (pendingHwByCourse.isNotEmpty()) {
@@ -3015,6 +3230,7 @@ private fun AssignmentsTab(
 private fun AcademicTab(
     exams: List<ExamEntity>,
     grades: List<GradeEntity>,
+    snutSessionExpired: Boolean = false,
     onGoLogin: () -> Unit,
     parentPagerState: PagerState? = null
 ) {
@@ -3024,6 +3240,9 @@ private fun AcademicTab(
     val mode = academicPagerState.targetPage
 
     Column(modifier = Modifier.fillMaxSize()) {
+        if (snutSessionExpired) {
+            SnutSessionExpiredBanner(onGoLogin = onGoLogin)
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -3626,10 +3845,11 @@ private fun SettingsTab(
         NativeLoginDialog(
             title = if (isSnut) "登录陕西理工大学教务系统" else "登录超星学习通",
             accountLabel = if (isSnut) "学号" else "学习通手机号",
-            passwordLabel = if (isSnut) "教务系统密码" else "学习通密码",
+            passwordLabel = if (isSnut) "教务直连密码（非统一认证）" else "学习通密码",
             initialAccount = if (isSnut) savedSnutUsername else savedChaoxingPhone,
             keyboardType = if (isSnut) KeyboardType.Text else KeyboardType.Phone,
             isSyncing = isSyncing,
+            isSnut = isSnut,
             onDismiss = { activeLoginDialog = null },
             onSubmit = { acc, pwd ->
                 activeLoginDialog = null
@@ -3987,10 +4207,77 @@ private fun SettingsTab(
             if (showFeedbackDialog) {
                 var feedbackCategory by remember { mutableStateOf("bug") }
                 var feedbackContent by remember { mutableStateOf("") }
+                var feedbackContactType by remember { mutableStateOf("QQ") }
                 var feedbackContact by remember { mutableStateOf("") }
+                var showNoContactWarning by remember { mutableStateOf(false) }
                 var isSubmitting by remember { mutableStateOf(false) }
                 var submitResultMsg by remember { mutableStateOf<String?>(null) }
                 var submitSuccess by remember { mutableStateOf(false) }
+                val contactTypes = listOf("QQ", "微信", "邮箱", "手机号")
+                val contactPlaceholder = when (feedbackContactType) {
+                    "QQ" -> "请输入 QQ 号"
+                    "微信" -> "请输入微信号"
+                    "邮箱" -> "请输入邮箱地址"
+                    else -> "请输入手机号"
+                }
+
+                val doSubmitFeedback: () -> Unit = {
+                    val formattedContact = if (feedbackContact.isBlank()) {
+                        ""
+                    } else {
+                        "[$feedbackContactType] ${feedbackContact.trim()}"
+                    }
+                    settingsScope.launch {
+                        isSubmitting = true
+                        submitResultMsg = null
+                        val res = AppStatsService.submitFeedback(
+                            category = feedbackCategory,
+                            content = feedbackContent,
+                            contact = formattedContact
+                        )
+                        isSubmitting = false
+                        res.fold(
+                            onSuccess = {
+                                submitSuccess = true
+                                submitResultMsg = "提交成功，感谢你的反馈！"
+                                delay(900)
+                                showFeedbackDialog = false
+                            },
+                            onFailure = {
+                                submitResultMsg = it.message ?: "提交失败，请稍后重试"
+                            }
+                        )
+                    }
+                }
+
+                if (showNoContactWarning) {
+                    AlertDialog(
+                        onDismissRequest = { showNoContactWarning = false },
+                        title = { Text("⚠️ 未填写联系方式", fontWeight = FontWeight.Bold) },
+                        text = {
+                            Text(
+                                text = "本软件本着本地运行无后端的方式，没有详细细节作者可能无法准确定位修复问题，你确定要提交吗？",
+                                fontSize = 13.5.sp,
+                                lineHeight = 20.sp
+                            )
+                        },
+                        confirmButton = {
+                            Button(onClick = { showNoContactWarning = false }) {
+                                Text("返回补充")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                onClick = {
+                                    showNoContactWarning = false
+                                    doSubmitFeedback()
+                                }
+                            ) {
+                                Text("确定提交", color = Color(0xFFDC2626))
+                            }
+                        }
+                    )
+                }
 
                 AlertDialog(
                     onDismissRequest = { if (!isSubmitting) showFeedbackDialog = false },
@@ -4020,13 +4307,43 @@ private fun SettingsTab(
                                 maxLines = 5,
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            OutlinedTextField(
-                                value = feedbackContact,
-                                onValueChange = { feedbackContact = it.take(100) },
-                                label = { Text("联系方式（选填，如 QQ / 邮箱）") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "联系方式（选填，便于作者联系复现问题）",
+                                    fontSize = 11.5.sp,
+                                    color = Color(0xFF475569),
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    contactTypes.forEach { type ->
+                                        val selected = feedbackContactType == type
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = if (selected) Color(0xFF2563EB) else Color(0xFFF1F5F9),
+                                            modifier = Modifier.clickable { feedbackContactType = type }
+                                        ) {
+                                            Text(
+                                                text = type,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = if (selected) Color.White else Color(0xFF475569),
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                OutlinedTextField(
+                                    value = feedbackContact,
+                                    onValueChange = { feedbackContact = it.take(100) },
+                                    label = { Text("$feedbackContactType（选填）") },
+                                    placeholder = { Text(contactPlaceholder, fontSize = 13.sp) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                             Text(
                                 text = "提交时仅附带版本号（v${BuildConfig.VERSION_NAME}）与系统版本，不收集任何个人身份信息。",
                                 fontSize = 11.sp,
@@ -4046,26 +4363,10 @@ private fun SettingsTab(
                         Button(
                             enabled = !isSubmitting && !submitSuccess && feedbackContent.trim().length >= 2,
                             onClick = {
-                                settingsScope.launch {
-                                    isSubmitting = true
-                                    submitResultMsg = null
-                                    val res = AppStatsService.submitFeedback(
-                                        category = feedbackCategory,
-                                        content = feedbackContent,
-                                        contact = feedbackContact
-                                    )
-                                    isSubmitting = false
-                                    res.fold(
-                                        onSuccess = {
-                                            submitSuccess = true
-                                            submitResultMsg = "提交成功，感谢你的反馈！"
-                                            delay(900)
-                                            showFeedbackDialog = false
-                                        },
-                                        onFailure = {
-                                            submitResultMsg = it.message ?: "提交失败，请稍后重试"
-                                        }
-                                    )
+                                if (feedbackContact.isBlank()) {
+                                    showNoContactWarning = true
+                                } else {
+                                    doSubmitFeedback()
                                 }
                             }
                         ) {
@@ -4836,6 +5137,46 @@ private fun CompactAccountRow(
 }
 
 @Composable
+private fun SnutSessionExpiredBanner(onGoLogin: () -> Unit) {
+    Surface(
+        color = Color(0xFFFFFBEB),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(0.8.dp, Color(0xFFF59E0B).copy(alpha = 0.65f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 4.dp)
+            .clickable(onClick = onGoLogin)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "⚠️ 教务登录态已过期（统一认证会定期掉线），当前显示本地缓存",
+                fontSize = 11.sp,
+                lineHeight = 14.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color(0xFF92400E),
+                modifier = Modifier.weight(1f).padding(end = 8.dp)
+            )
+            Surface(
+                color = Color(0xFFD97706),
+                shape = RoundedCornerShape(999.dp)
+            ) {
+                Text(
+                    text = "去重登",
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun NativeLoginDialog(
     title: String,
     accountLabel: String,
@@ -4843,6 +5184,7 @@ private fun NativeLoginDialog(
     initialAccount: String,
     keyboardType: KeyboardType,
     isSyncing: Boolean,
+    isSnut: Boolean = false,
     onDismiss: () -> Unit,
     onSubmit: (String, String) -> Unit,
     onWebFallback: () -> Unit
@@ -4856,6 +5198,22 @@ private fun NativeLoginDialog(
         title = { Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (isSnut) {
+                    Surface(
+                        color = Color(0xFFEFF6FF),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(0.7.dp, Color(0xFFBFDBFE)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "💡 默认走教务直连接口，不使用统一身份认证（带验证码的是统一认证）。如提示密码错误，请点下方「统一身份认证网页登录」（注：统一认证会定期掉登录态，掉线时课表与考试页会提醒重登，不影响离线查看）。",
+                            fontSize = 11.sp,
+                            lineHeight = 15.5.sp,
+                            color = Color(0xFF1E3A8A),
+                            modifier = Modifier.padding(9.dp)
+                        )
+                    }
+                }
                 OutlinedTextField(
                     value = account,
                     onValueChange = { account = it },
@@ -4894,7 +5252,7 @@ private fun NativeLoginDialog(
                         onClick = onWebFallback,
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
                     ) {
-                        Text("验证码网页登录", fontSize = 11.sp)
+                        Text(if (isSnut) "统一身份认证网页登录" else "验证码网页登录", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }

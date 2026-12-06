@@ -121,7 +121,11 @@ class SnutSyncService(private val sessionStore: SessionStore) {
                         "教务系统要求输入验证码，请点击下方「验证码网页登录」完成验证"
                     )
                 }
-                return@withContext LoginResult.Error(errMsg.ifBlank { "学号或教务密码错误，请核对后重试" })
+                return@withContext LoginResult.Error(
+                    errMsg.ifBlank {
+                        "学号或教务直连密码错误（默认走教务直连而非统一认证；如密码无误请点下方「统一身份认证网页登录」）"
+                    }
+                )
             }
 
             val jwglCookies = jar.cookieHeaderForDomain("jwgl.snut.edu.cn")

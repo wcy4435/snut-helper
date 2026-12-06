@@ -2,7 +2,8 @@
 <network-security-config>
     <base-config cleartextTrafficPermitted="false" />
     <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">jwgl.snut.edu.cn</domain>
+        <!-- Allow all SNUT campus subdomains (jwgl.snut.edu.cn, authserver.snut.edu.cn, etc.) -->
+        <domain includeSubdomains="true">snut.edu.cn</domain>
         <domain includeSubdomains="false">10.100.100.100</domain>
         <!-- WeatherService.CHINA_WEATHER_URL uses HTTP (falls back to HTTPS Open-Meteo if unavailable) -->
         <domain includeSubdomains="false">t.weather.itboy.net</domain>

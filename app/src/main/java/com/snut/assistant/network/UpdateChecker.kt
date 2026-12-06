@@ -31,6 +31,17 @@ data class RemoteNotice(
     val isForce: Boolean get() = mode.equals("force", ignoreCase = true)
 }
 
+data class FloatingNotice(
+    val id: String,
+    val enabled: Boolean,
+    val level: String = "warn", // "info" | "warn" | "error"
+    val brief: String,
+    val title: String,
+    val content: String,
+    val actionText: String = "",
+    val actionUrl: String = ""
+)
+
 object UpdateChecker {
     private const val GITEE_REPO = "cyw06/snut-helper"
     private const val GITHUB_REPO = "wcy4435/snut-helper"
@@ -272,6 +283,49 @@ object UpdateChecker {
     }
 
     suspend fun fetchRemoteNotice(): RemoteNotice? = fetchRemoteNotices().firstOrNull()
+
+    /**
+     * Fetches the compact global top floating notice (`floatingNotice`) from Gitee / CDN version.json.
+     * Polled every 1 hour for temporary urgent alerts (e.g. campus CAS/EAMS outages).
+     */
+    suspend fun fetchFloatingNotice(): FloatingNotice? = withContext(Dispatchers.IO) {
+        for (cdnUrl in CDN_VERSION_URLS) {
+            try {
+                val req = Request.Builder()
+                    .url(cdnUrl)
+                    .header("Accept", "application/json")
+                    .header("Cache-Control", "no-cache")
+                    .header("User-Agent", "SnutHelper/${BuildConfig.VERSION_NAME}")
+                    .get()
+                    .build()
+                HttpClients.shared.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use
+                    val bodyStr = resp.body?.string().orEmpty()
+                    val root = parseVersionJsonObject(bodyStr) ?: return@use
+                    val obj = root.optJSONObject("floatingNotice") ?: return@withContext null
+                    val enabled = obj.optBoolean("enabled", false)
+                    val id = obj.optString("id", "").trim()
+                    val brief = obj.optString("brief", "").trim()
+                    if (!enabled || id.isBlank() || brief.isBlank()) {
+                        return@withContext null
+                    }
+                    return@withContext FloatingNotice(
+                        id = id,
+                        enabled = true,
+                        level = obj.optString("level", "warn").trim().ifBlank { "warn" },
+                        brief = brief,
+                        title = obj.optString("title", "临时通知").trim().ifBlank { "临时通知" },
+                        content = obj.optString("content", brief).trim().ifBlank { brief },
+                        actionText = obj.optString("actionText", "").trim(),
+                        actionUrl = obj.optString("actionUrl", "").trim()
+                    )
+                }
+            } catch (_: Exception) {
+                // try next mirror
+            }
+        }
+        null
+    }
 
     suspend fun fetchImageBytes(url: String): ByteArray? = withContext(Dispatchers.IO) {
         if (url.isBlank()) return@withContext null

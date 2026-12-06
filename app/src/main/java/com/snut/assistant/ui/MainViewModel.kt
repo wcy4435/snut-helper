@@ -13,6 +13,7 @@ import com.snut.assistant.network.AppStatsService
 import com.snut.assistant.network.AppUpdateInfo
 import com.snut.assistant.network.AppUsageStats
 import com.snut.assistant.network.ChaoxingSyncService
+import com.snut.assistant.network.FloatingNotice
 import com.snut.assistant.network.RemoteNotice
 import com.snut.assistant.network.SnutSyncService
 import com.snut.assistant.network.UpdateChecker
@@ -49,6 +50,7 @@ data class AccountUiState(
     val remoteNotice: RemoteNotice? = null,
     val activeNoticeDialog: RemoteNotice? = null,
     val activeNoticeList: List<RemoteNotice> = emptyList(),
+    val activeFloatingNotice: FloatingNotice? = null,
     val isCheckingNotice: Boolean = false,
     val notify24h: Boolean = true,
     val notify2h: Boolean = true,
@@ -74,6 +76,7 @@ data class AccountUiState(
     val navBarBottomOffsetDp: Int = 28,
     val snutMaxPerHour: Int = 2,
     val cxMaxPerHour: Int = 5,
+    val snutSessionExpired: Boolean = false,
     val ignoredAssignmentIds: Set<String> = emptySet(),
     val usageStats: AppUsageStats? = null
 )
@@ -126,6 +129,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             navBarBottomOffsetDp = store.navBarBottomOffsetDp,
             snutMaxPerHour = store.snutMaxPerHour,
             cxMaxPerHour = store.cxMaxPerHour,
+            snutSessionExpired = store.snutSessionExpired,
             ignoredAssignmentIds = store.ignoredAssignmentIds
         )
     )
@@ -231,6 +235,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.value = _uiState.value.copy(activeNoticeDialog = null, activeNoticeList = emptyList())
     }
 
+    fun checkFloatingNotice() {
+        viewModelScope.launch {
+            val notice = UpdateChecker.fetchFloatingNotice()
+            val visible = if (notice != null && notice.enabled && notice.id != store.dismissedFloatingNoticeId) {
+                notice
+            } else {
+                null
+            }
+            _uiState.value = _uiState.value.copy(activeFloatingNotice = visible)
+        }
+    }
+
+    fun dismissFloatingNotice(id: String) {
+        if (id.isNotBlank()) {
+            store.dismissedFloatingNoticeId = id
+        }
+        _uiState.value = _uiState.value.copy(activeFloatingNotice = null)
+    }
+
     fun checkForUpdate(silent: Boolean = false) {
         viewModelScope.launch {
             if (!silent) {
@@ -297,8 +320,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             when (val res = snutService.loginWithPassword(studentId, password)) {
                 is SnutSyncService.LoginResult.Success -> {
+                    store.snutSessionExpired = false
                     _uiState.value = _uiState.value.copy(
                         snutLoggedIn = true,
+                        snutSessionExpired = false,
                         savedSnutUsername = store.snutUsername,
                         snutSyncStatus = "登录成功，正在同步课表、考试与成绩..."
                     )
@@ -460,8 +485,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
 
+            store.snutSessionExpired = false
             _uiState.value = _uiState.value.copy(
                 isSyncing = false,
+                snutSessionExpired = false,
                 statusMessage = if (msgs.isNotEmpty()) "同步完成：${msgs.joinToString("、")}" else "会话已保存"
             )
         }
@@ -515,12 +542,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val snutJob = async {
                     if (runSnut) {
                         val msgs = mutableListOf<String>()
+                        var snutExpired = false
                         when (val r = snutService.fetchSchedule()) {
                             is SnutSyncService.SyncResult.Success -> {
+                                store.snutSessionExpired = false
                                 db.courseDao().replaceAll(r.courses)
                                 msgs.add("课表 ${r.courses.size} 节")
                             }
-                            is SnutSyncService.SyncResult.AuthExpired -> msgs.add(r.reason)
+                            is SnutSyncService.SyncResult.AuthExpired -> {
+                                snutExpired = true
+                                store.snutSessionExpired = true
+                                msgs.add(r.reason)
+                            }
                             is SnutSyncService.SyncResult.Error -> msgs.add(r.message)
                         }
                         val (ex, gr) = snutService.fetchExamsAndGrades()
@@ -536,6 +569,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         _uiState.value = _uiState.value.copy(
                             isSyncingSnut = false,
                             snutLoggedIn = store.hasSnutSession(),
+                            snutSessionExpired = snutExpired,
                             snutSyncStatus = msgs.joinToString(" · ")
                         )
                     } else {
@@ -611,12 +645,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 snutSyncStatus = "正在同步教务课表、考试与成绩..."
             )
             val msgs = mutableListOf<String>()
+            var snutExpired = false
             when (val r = snutService.fetchSchedule()) {
                 is SnutSyncService.SyncResult.Success -> {
+                    store.snutSessionExpired = false
                     db.courseDao().replaceAll(r.courses)
                     msgs.add("课表 ${r.courses.size} 节")
                 }
-                is SnutSyncService.SyncResult.AuthExpired -> msgs.add(r.reason)
+                is SnutSyncService.SyncResult.AuthExpired -> {
+                    snutExpired = true
+                    store.snutSessionExpired = true
+                    msgs.add(r.reason)
+                }
                 is SnutSyncService.SyncResult.Error -> msgs.add(r.message)
             }
             val (ex, gr) = snutService.fetchExamsAndGrades()
@@ -635,6 +675,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 isSyncing = _uiState.value.isSyncingChaoxing,
                 isSyncingSnut = false,
                 snutLoggedIn = store.hasSnutSession(),
+                snutSessionExpired = snutExpired,
                 studentName = store.studentName,
                 studentMajor = store.studentMajor,
                 studentEnrollDate = store.studentEnrollDate,
@@ -926,6 +967,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             statusMessage = if (nowIgnored) "已本地忽略该作业（课表红点与小部件已同步隐藏，可随时恢复）" else "已恢复该作业提醒"
         )
         viewModelScope.launch {
+            if (nowIgnored) {
+                ReminderScheduler.cancelHomeworkAlarms(getApplication(), id)
+            } else {
+                ReminderScheduler.rescheduleAll(getApplication())
+            }
             TodayCourseWidgetProvider.updateAllWidgets(getApplication())
         }
     }

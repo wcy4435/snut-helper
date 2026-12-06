@@ -45,12 +45,17 @@ object ReminderScheduler {
         val db = AppDatabase.getInstance(context)
         val store = SessionStore(context)
         val courses = db.courseDao().getAll()
-        val assignments = db.assignmentDao().getPending()
+        val allAssignments = db.assignmentDao().getAll()
         val exams = db.examDao().getAll()
 
         scheduleCourseReminders(context, courses, store.classRemindMinutesBefore)
-        scheduleHomeworkReminders(context, assignments, store)
+        scheduleHomeworkReminders(context, allAssignments, store)
         scheduleExamReminders(context, exams)
+    }
+
+    fun cancelHomeworkAlarms(context: Context, assignmentId: String) {
+        cancelAlarm(context, ("hw24_$assignmentId").hashCode())
+        cancelAlarm(context, ("hw2_$assignmentId").hashCode())
     }
 
     private fun scheduleCourseReminders(
@@ -99,39 +104,61 @@ object ReminderScheduler {
         store: SessionStore
     ) {
         val now = System.currentTimeMillis()
+        val ignoredIds = store.ignoredAssignmentIds
         for (hw in assignments) {
-            if (hw.statusText.contains("未开始")) continue
-            val deadline = hw.deadlineEpochMillis ?: continue
-            if (deadline <= now) continue
+            val req24 = ("hw24_${hw.id}").hashCode()
+            val req2 = ("hw2_${hw.id}").hashCode()
+            val deadline = hw.deadlineEpochMillis
+            val ineligible = hw.isSubmitted ||
+                hw.id in ignoredIds ||
+                hw.statusText.contains("未开始") ||
+                deadline == null ||
+                deadline <= now
+
+            if (ineligible) {
+                cancelAlarm(context, req24)
+                cancelAlarm(context, req2)
+                continue
+            }
 
             if (store.notifyHomework24h && !hw.notified24h) {
                 val h1 = store.homeworkRemindHours1.coerceAtLeast(1)
-                val trigger1 = deadline - h1 * 3600_000L
+                val trigger1 = deadline!! - h1 * 3600_000L
                 if (trigger1 > now) {
                     scheduleAlarm(
                         context = context,
                         triggerAtMillis = trigger1,
-                        requestCode = ("hw24_${hw.id}").hashCode(),
+                        requestCode = req24,
                         channelId = NotificationHelper.CHANNEL_HOMEWORK,
                         title = "作业 ${h1} 小时后截止：${hw.title}",
-                        content = "课程：${hw.courseName} | 截止时间：${hw.deadlineText}"
+                        content = "课程：${hw.courseName} | 截止时间：${hw.deadlineText}",
+                        assignmentId = hw.id
                     )
+                } else {
+                    cancelAlarm(context, req24)
                 }
+            } else {
+                cancelAlarm(context, req24)
             }
 
             if (store.notifyHomework2h && !hw.notified2h) {
                 val h2 = store.homeworkRemindHours2.coerceAtLeast(1)
-                val trigger2 = deadline - h2 * 3600_000L
+                val trigger2 = deadline!! - h2 * 3600_000L
                 if (trigger2 > now) {
                     scheduleAlarm(
                         context = context,
                         triggerAtMillis = trigger2,
-                        requestCode = ("hw2_${hw.id}").hashCode(),
+                        requestCode = req2,
                         channelId = NotificationHelper.CHANNEL_HOMEWORK,
                         title = "紧急提醒！作业 ${h2} 小时后截止",
-                        content = "${hw.courseName} - ${hw.title}（截止：${hw.deadlineText}）"
+                        content = "${hw.courseName} - ${hw.title}（截止：${hw.deadlineText}）",
+                        assignmentId = hw.id
                     )
+                } else {
+                    cancelAlarm(context, req2)
                 }
+            } else {
+                cancelAlarm(context, req2)
             }
         }
     }
@@ -195,13 +222,31 @@ object ReminderScheduler {
         return null
     }
 
+    private fun cancelAlarm(context: Context, requestCode: Int) {
+        runCatching {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val intent = Intent(context, ReminderReceiver::class.java)
+            val pi = PendingIntent.getBroadcast(
+                context,
+                requestCode,
+                intent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (pi != null) {
+                am.cancel(pi)
+                pi.cancel()
+            }
+        }
+    }
+
     private fun scheduleAlarm(
         context: Context,
         triggerAtMillis: Long,
         requestCode: Int,
         channelId: String,
         title: String,
-        content: String
+        content: String,
+        assignmentId: String? = null
     ) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, ReminderReceiver::class.java).apply {
@@ -209,6 +254,9 @@ object ReminderScheduler {
             putExtra(ReminderReceiver.EXTRA_CONTENT, content)
             putExtra(ReminderReceiver.EXTRA_CHANNEL, channelId)
             putExtra(ReminderReceiver.EXTRA_ID, requestCode)
+            if (!assignmentId.isNullOrBlank()) {
+                putExtra(ReminderReceiver.EXTRA_ASSIGNMENT_ID, assignmentId)
+            }
         }
         val pi = PendingIntent.getBroadcast(
             context,

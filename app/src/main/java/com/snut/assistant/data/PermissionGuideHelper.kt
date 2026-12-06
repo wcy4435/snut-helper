@@ -97,8 +97,33 @@ object PermissionGuideHelper {
         startSafely(context, intent)
     }
 
+    fun floatingNotificationTitle(): String = when (WidgetPinHelper.detectFamily()) {
+        OemFamily.OPPO -> "2. 横幅通知（顶部弹出）"
+        OemFamily.HUAWEI, OemFamily.HONOR -> "2. 横幅通知"
+        OemFamily.SAMSUNG -> "2. 弹出窗口 / 简要弹窗"
+        OemFamily.VIVO -> "2. 悬浮通知（提醒方式）"
+        else -> "2. 悬浮通知（横幅）"
+    }
+
+    fun floatingNotificationGuide(): String = when (WidgetPinHelper.detectFamily()) {
+        OemFamily.OPPO -> "ColorOS 中叫「横幅」：点右侧进入后勾选「横幅 / 顶部弹出」与锁屏显示"
+        OemFamily.VIVO -> "OriginOS 路径：进入后点「提醒方式」→ 开启「悬浮通知」与锁屏显示"
+        OemFamily.HUAWEI, OemFamily.HONOR -> "华为/荣耀路径：进入后打开「横幅通知」（顶部弹出提醒）"
+        OemFamily.XIAOMI -> "HyperOS/MIUI 路径：进入后打开「悬浮通知」与「锁屏通知」"
+        OemFamily.SAMSUNG -> "One UI 路径：进入后开启「以弹出窗口形式显示」"
+        else -> "进入渠道页后开启「悬浮通知 / 横幅通知 / 顶部弹出」"
+    }
+
     fun openFloatingNotificationSettings(context: Context) {
-        showJumpHint(context, "👉 请打开「悬浮通知 / 横幅通知」与锁屏显示，避免提醒被折叠")
+        val tip = when (WidgetPinHelper.detectFamily()) {
+            OemFamily.OPPO -> "👉 ColorOS 请开启「横幅」（屏幕顶部弹出通知）与「锁屏通知」"
+            OemFamily.VIVO -> "👉 OriginOS 请进入「提醒方式」并开启「悬浮通知」"
+            OemFamily.HUAWEI, OemFamily.HONOR -> "👉 请打开「横幅通知」与「锁屏通知」，避免提醒被折叠"
+            OemFamily.XIAOMI -> "👉 请打开「悬浮通知」与「锁屏通知」，避免上课/作业提醒被折叠"
+            OemFamily.SAMSUNG -> "👉 请开启「以弹出窗口形式显示」与响铃/震动"
+            else -> "👉 请打开「悬浮通知 / 横幅通知」与锁屏显示，避免提醒被折叠"
+        }
+        showJumpHint(context, tip)
         NotificationHelper.ensureChannels(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val chIntent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
