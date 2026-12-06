@@ -62,9 +62,65 @@ class SessionStore(context: Context) {
         get() = prefs.getInt(KEY_HW_HOURS_2, 2)
         set(value) = prefs.edit().putInt(KEY_HW_HOURS_2, value).apply()
 
+    var semesterStartMondayMillis: Long
+        get() = prefs.getLong(KEY_SEMESTER_START_MONDAY_MILLIS, 0L)
+        set(value) = prefs.edit().putLong(KEY_SEMESTER_START_MONDAY_MILLIS, value.coerceAtLeast(0L)).apply()
+
     var currentTeachingWeek: Int
-        get() = prefs.getInt(KEY_CURRENT_WEEK, 13).coerceIn(1, 25)
-        set(value) = prefs.edit().putInt(KEY_CURRENT_WEEK, value.coerceIn(1, 25)).apply()
+        get() {
+            val start = semesterStartMondayMillis
+            if (start > 0L) {
+                val diff = System.currentTimeMillis() - start
+                val week = (Math.floorDiv(diff, WEEK_MILLIS) + 1L).toInt()
+                return week.coerceIn(1, 25)
+            }
+            return prefs.getInt(KEY_CURRENT_WEEK, 13).coerceIn(1, 25)
+        }
+        set(value) {
+            val clamped = value.coerceIn(1, 25)
+            val week1Monday = currentWeekMondayStartMillis() - (clamped - 1L) * WEEK_MILLIS
+            prefs.edit()
+                .putInt(KEY_CURRENT_WEEK, clamped)
+                .putLong(KEY_SEMESTER_START_MONDAY_MILLIS, week1Monday)
+                .apply()
+        }
+
+    /**
+     * Returns the absolute timestamp (local 00:00:00.000) of Monday in the given teaching week (1..25).
+     */
+    fun weekMondayStartMillis(week: Int): Long {
+        val clamped = week.coerceIn(1, 25)
+        val savedStart = semesterStartMondayMillis
+        val week1Monday = if (savedStart > 0L) {
+            savedStart
+        } else {
+            val manualWeek = prefs.getInt(KEY_CURRENT_WEEK, 13).coerceIn(1, 25)
+            currentWeekMondayStartMillis() - (manualWeek - 1L) * WEEK_MILLIS
+        }
+        return week1Monday + (clamped - 1L) * WEEK_MILLIS
+    }
+
+    private fun currentWeekMondayStartMillis(): Long {
+        val cal = java.util.Calendar.getInstance().apply {
+            firstDayOfWeek = java.util.Calendar.MONDAY
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val dow = cal.get(java.util.Calendar.DAY_OF_WEEK)
+        val daysFromMonday = when (dow) {
+            java.util.Calendar.MONDAY -> 0
+            java.util.Calendar.TUESDAY -> 1
+            java.util.Calendar.WEDNESDAY -> 2
+            java.util.Calendar.THURSDAY -> 3
+            java.util.Calendar.FRIDAY -> 4
+            java.util.Calendar.SATURDAY -> 5
+            else -> 6
+        }
+        cal.add(java.util.Calendar.DAY_OF_YEAR, -daysFromMonday)
+        return cal.timeInMillis
+    }
 
     var snutUsername: String
         get() = prefs.getString(KEY_SNUT_USERNAME, "") ?: ""
@@ -156,10 +212,38 @@ class SessionStore(context: Context) {
         get() = prefs.getBoolean(KEY_PERMISSION_ONBOARDING_DONE, false)
         set(value) = prefs.edit().putBoolean(KEY_PERMISSION_ONBOARDING_DONE, value).apply()
 
+    var featureOnboardingDone: Boolean
+        get() = prefs.getBoolean(KEY_FEATURE_ONBOARDING_DONE, false)
+        set(value) = prefs.edit().putBoolean(KEY_FEATURE_ONBOARDING_DONE, value).apply()
+
     // 0 = Follow System, 1 = Light (Theme A), 2 = Dark Liquid Glass (Theme B)
     var themeMode: Int
-        get() = prefs.getInt(KEY_THEME_MODE, 0).coerceIn(0, 2)
+        get() = prefs.getInt(KEY_THEME_MODE, 1).coerceIn(0, 2)
         set(value) = prefs.edit().putInt(KEY_THEME_MODE, value.coerceIn(0, 2)).apply()
+
+    var navBarWidthDp: Int
+        get() = prefs.getInt(KEY_NAV_BAR_WIDTH_DP, 228).coerceIn(180, 280)
+        set(value) = prefs.edit().putInt(KEY_NAV_BAR_WIDTH_DP, value.coerceIn(180, 280)).apply()
+
+    var navBarHeightDp: Int
+        get() = prefs.getInt(KEY_NAV_BAR_HEIGHT_DP, 52).coerceIn(44, 64)
+        set(value) = prefs.edit().putInt(KEY_NAV_BAR_HEIGHT_DP, value.coerceIn(44, 64)).apply()
+
+    var navBarBottomOffsetDp: Int
+        get() = prefs.getInt(KEY_NAV_BAR_BOTTOM_OFFSET_DP, 28).coerceIn(8, 56)
+        set(value) = prefs.edit().putInt(KEY_NAV_BAR_BOTTOM_OFFSET_DP, value.coerceIn(8, 56)).apply()
+
+    var ignoredAssignmentIds: Set<String>
+        get() = prefs.getStringSet(KEY_IGNORED_ASSIGNMENT_IDS, emptySet())?.toSet() ?: emptySet()
+        set(value) = prefs.edit().putStringSet(KEY_IGNORED_ASSIGNMENT_IDS, value.toSet()).apply()
+
+    var snutMaxPerHour: Int
+        get() = prefs.getInt(KEY_SNUT_MAX_PER_HOUR, DEFAULT_SNUT_MAX_PER_HOUR).coerceIn(1, 10)
+        set(value) = prefs.edit().putInt(KEY_SNUT_MAX_PER_HOUR, value.coerceIn(1, 10)).apply()
+
+    var cxMaxPerHour: Int
+        get() = prefs.getInt(KEY_CX_MAX_PER_HOUR, DEFAULT_CX_MAX_PER_HOUR).coerceIn(1, 15)
+        set(value) = prefs.edit().putInt(KEY_CX_MAX_PER_HOUR, value.coerceIn(1, 15)).apply()
 
     // Random anonymous install ID (UUID v4, zero PII) for minimal user-count statistics
     val anonymousInstallId: String
@@ -175,6 +259,65 @@ class SessionStore(context: Context) {
     fun hasChaoxingSession(): Boolean = chaoxingCookies.contains("UID") || chaoxingCookies.contains("_uid")
     fun hasSnutCredentials(): Boolean = snutUsername.isNotBlank() && snutPassword.isNotBlank()
     fun hasChaoxingCredentials(): Boolean = chaoxingPhone.isNotBlank() && chaoxingPassword.isNotBlank()
+
+    // Strict persisted sliding-window rate limiters to protect school EAMS & Chaoxing accounts
+    private fun loadRecentTimestamps(key: String, nowMs: Long): List<Long> {
+        val raw = prefs.getString(key, "").orEmpty()
+        if (raw.isBlank()) return emptyList()
+        val cutoff = nowMs - RATE_WINDOW_MS
+        return raw.split(',')
+            .mapNotNull { it.toLongOrNull() }
+            .filter { it in cutoff..nowMs }
+            .sorted()
+    }
+
+    private fun saveRecentTimestamps(key: String, list: List<Long>) {
+        prefs.edit().putString(key, list.joinToString(",")).apply()
+    }
+
+    fun checkSnutRateLimit(nowMs: Long = System.currentTimeMillis()): String? {
+        val recent = loadRecentTimestamps(KEY_SNUT_SYNC_TIMESTAMPS, nowMs)
+        val last = recent.lastOrNull() ?: 0L
+        val elapsed = nowMs - last
+        if (last > 0L && elapsed < SNUT_MIN_INTERVAL_MS) {
+            val waitSec = ((SNUT_MIN_INTERVAL_MS - elapsed + 999L) / 1000L).coerceAtLeast(1L)
+            return "⏳ 为保护教务账号安全，请 ${waitSec} 秒后再刷新（可在设置最底部调整限流）"
+        }
+        val cap = snutMaxPerHour
+        if (recent.size >= cap) {
+            val oldest = recent.first()
+            val waitMin = (((oldest + RATE_WINDOW_MS - nowMs) + 59_999L) / 60_000L).coerceAtLeast(1L)
+            return "⏳ 教务刷新已达每小时上限（${cap}次），请约 ${waitMin} 分钟后再试或前往设置调整"
+        }
+        return null
+    }
+
+    fun recordSnutSyncAttempt(nowMs: Long = System.currentTimeMillis()) {
+        val updated = (loadRecentTimestamps(KEY_SNUT_SYNC_TIMESTAMPS, nowMs) + nowMs).takeLast(12)
+        saveRecentTimestamps(KEY_SNUT_SYNC_TIMESTAMPS, updated)
+    }
+
+    fun checkChaoxingRateLimit(nowMs: Long = System.currentTimeMillis()): String? {
+        val recent = loadRecentTimestamps(KEY_CX_SYNC_TIMESTAMPS, nowMs)
+        val last = recent.lastOrNull() ?: 0L
+        val elapsed = nowMs - last
+        if (last > 0L && elapsed < CX_MIN_INTERVAL_MS) {
+            val waitSec = ((CX_MIN_INTERVAL_MS - elapsed + 999L) / 1000L).coerceAtLeast(1L)
+            return "⏳ 为防止学习通风控，请 ${waitSec} 秒后再刷新（可在设置最底部调整限流）"
+        }
+        val cap = cxMaxPerHour
+        if (recent.size >= cap) {
+            val oldest = recent.first()
+            val waitMin = (((oldest + RATE_WINDOW_MS - nowMs) + 59_999L) / 60_000L).coerceAtLeast(1L)
+            return "⏳ 学习通刷新已达每小时上限（${cap}次），请约 ${waitMin} 分钟后再试或前往设置调整"
+        }
+        return null
+    }
+
+    fun recordChaoxingSyncAttempt(nowMs: Long = System.currentTimeMillis()) {
+        val updated = (loadRecentTimestamps(KEY_CX_SYNC_TIMESTAMPS, nowMs) + nowMs).takeLast(18)
+        saveRecentTimestamps(KEY_CX_SYNC_TIMESTAMPS, updated)
+    }
 
     companion object {
         private const val KEY_SNUT_COOKIES = "snut_cookies"
@@ -192,6 +335,8 @@ class SessionStore(context: Context) {
         private const val KEY_HW_HOURS_1 = "hw_hours_1"
         private const val KEY_HW_HOURS_2 = "hw_hours_2"
         private const val KEY_CURRENT_WEEK = "current_teaching_week"
+        private const val KEY_SEMESTER_START_MONDAY_MILLIS = "semester_start_monday_millis"
+        private const val WEEK_MILLIS = 7L * 24L * 60L * 60L * 1000L
         private const val KEY_DISMISSED_NOTICE_ID = "dismissed_notice_id"
         private const val KEY_ELECTRIC_OPEN_ID = "electric_open_id"
         private const val KEY_SNUT_SYNC_INTERVAL_HOURS = "snut_sync_interval_hours"
@@ -211,7 +356,21 @@ class SessionStore(context: Context) {
         private const val KEY_PERSISTENT_NEXT_CLASS = "persistent_next_class_notice"
         private const val KEY_CUSTOM_VACATION_DATE = "custom_vacation_date"
         private const val KEY_PERMISSION_ONBOARDING_DONE = "permission_onboarding_done"
+        private const val KEY_FEATURE_ONBOARDING_DONE = "feature_onboarding_done"
         private const val KEY_THEME_MODE = "app_theme_mode"
+        private const val KEY_NAV_BAR_WIDTH_DP = "nav_bar_width_dp"
+        private const val KEY_NAV_BAR_HEIGHT_DP = "nav_bar_height_dp"
+        private const val KEY_NAV_BAR_BOTTOM_OFFSET_DP = "nav_bar_bottom_offset_dp"
+        private const val KEY_IGNORED_ASSIGNMENT_IDS = "ignored_assignment_ids"
+        private const val KEY_SNUT_SYNC_TIMESTAMPS = "snut_sync_rate_timestamps"
+        private const val KEY_CX_SYNC_TIMESTAMPS = "chaoxing_sync_rate_timestamps"
+        private const val KEY_SNUT_MAX_PER_HOUR = "snut_max_per_hour"
+        private const val KEY_CX_MAX_PER_HOUR = "cx_max_per_hour"
+        private const val RATE_WINDOW_MS = 60L * 60L * 1000L
+        private const val SNUT_MIN_INTERVAL_MS = 60_000L
+        private const val DEFAULT_SNUT_MAX_PER_HOUR = 2
+        private const val CX_MIN_INTERVAL_MS = 45_000L
+        private const val DEFAULT_CX_MAX_PER_HOUR = 5
 
         const val SNUT_LOGIN_URL = "http://jwgl.snut.edu.cn/eams/loginExt.action"
         const val DEFAULT_SNUT_SCHEDULE_URL = "http://jwgl.snut.edu.cn/eams/courseTableForStd.action"

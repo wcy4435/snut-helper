@@ -68,7 +68,13 @@ data class AccountUiState(
     val scheduleBgImagePath: String = "",
     val scheduleCardAlpha: Float = 0.90f,
     val persistentNextClassNotice: Boolean = false,
-    val themeMode: Int = 0,
+    val themeMode: Int = 1,
+    val navBarWidthDp: Int = 228,
+    val navBarHeightDp: Int = 52,
+    val navBarBottomOffsetDp: Int = 28,
+    val snutMaxPerHour: Int = 2,
+    val cxMaxPerHour: Int = 5,
+    val ignoredAssignmentIds: Set<String> = emptySet(),
     val usageStats: AppUsageStats? = null
 )
 
@@ -114,7 +120,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             scheduleBgImagePath = store.scheduleBgImagePath,
             scheduleCardAlpha = store.scheduleCardAlpha,
             persistentNextClassNotice = store.persistentNextClassNotice,
-            themeMode = store.themeMode
+            themeMode = store.themeMode,
+            navBarWidthDp = store.navBarWidthDp,
+            navBarHeightDp = store.navBarHeightDp,
+            navBarBottomOffsetDp = store.navBarBottomOffsetDp,
+            snutMaxPerHour = store.snutMaxPerHour,
+            cxMaxPerHour = store.cxMaxPerHour,
+            ignoredAssignmentIds = store.ignoredAssignmentIds
         )
     )
     val uiState: StateFlow<AccountUiState> = _uiState.asStateFlow()
@@ -358,6 +370,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             }
                             db.assignmentDao().upsertAll(merged)
                             ReminderScheduler.rescheduleAll(getApplication())
+                            TodayCourseWidgetProvider.updateAllWidgets(getApplication())
                             "${r.courseCount} 门课 · ${merged.size} 项作业考试"
                         }
                         is ChaoxingSyncService.SyncResult.AuthExpired -> r.reason
@@ -464,21 +477,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun syncAll() {
+        if (_uiState.value.isSyncing) return
+        val canSnut = store.hasSnutSession() || store.hasSnutCredentials()
+        val canCx = store.hasChaoxingSession() || store.hasChaoxingCredentials()
+        val snutLimit = if (canSnut) store.checkSnutRateLimit() else null
+        val cxLimit = if (canCx) store.checkChaoxingRateLimit() else null
+        val runSnut = canSnut && snutLimit == null
+        val runCx = canCx && cxLimit == null
+        if (!runSnut && !runCx) {
+            val reason = snutLimit ?: cxLimit ?: "请先登录教务或学习通"
+            _uiState.value = _uiState.value.copy(statusMessage = reason)
+            return
+        }
+        if (runSnut) store.recordSnutSyncAttempt()
+        if (runCx) store.recordChaoxingSyncAttempt()
         refreshWeather()
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 isSyncing = true,
-                isSyncingSnut = store.hasSnutSession() || store.hasSnutCredentials(),
-                isSyncingChaoxing = store.hasChaoxingSession() || store.hasChaoxingCredentials(),
-                snutSyncStatus = if (store.hasSnutSession() || store.hasSnutCredentials()) "同步中..." else "未登录",
-                chaoxingSyncStatus = if (store.hasChaoxingSession() || store.hasChaoxingCredentials()) "并发拉取中..." else "未登录",
-                statusMessage = null
+                isSyncingSnut = runSnut,
+                isSyncingChaoxing = runCx,
+                snutSyncStatus = when {
+                    runSnut -> "同步中..."
+                    snutLimit != null -> snutLimit
+                    else -> "未登录"
+                },
+                chaoxingSyncStatus = when {
+                    runCx -> "拉取中..."
+                    cxLimit != null -> cxLimit
+                    else -> "未登录"
+                },
+                statusMessage = snutLimit ?: cxLimit
             )
 
             // Run SNUT sync and Chaoxing sync IN PARALLEL so each updates immediately when done!
             coroutineScope {
                 val snutJob = async {
-                    if (store.hasSnutSession() || store.hasSnutCredentials()) {
+                    if (runSnut) {
                         val msgs = mutableListOf<String>()
                         when (val r = snutService.fetchSchedule()) {
                             is SnutSyncService.SyncResult.Success -> {
@@ -504,12 +539,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             snutSyncStatus = msgs.joinToString(" · ")
                         )
                     } else {
-                        _uiState.value = _uiState.value.copy(isSyncingSnut = false, snutSyncStatus = "未登录")
+                        _uiState.value = _uiState.value.copy(
+                            isSyncingSnut = false,
+                            snutSyncStatus = snutLimit ?: "未登录"
+                        )
                     }
                 }
 
                 val cxJob = async {
-                    if (store.hasChaoxingSession() || store.hasChaoxingCredentials()) {
+                    if (runCx) {
                         val cxMsg = when (val r = chaoxingService.fetchAssignments()) {
                             is ChaoxingSyncService.SyncResult.Success -> {
                                 val merged = r.assignments.map { incoming ->
@@ -529,7 +567,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             chaoxingSyncStatus = cxMsg
                         )
                     } else {
-                        _uiState.value = _uiState.value.copy(isSyncingChaoxing = false, chaoxingSyncStatus = "未登录")
+                        _uiState.value = _uiState.value.copy(
+                            isSyncingChaoxing = false,
+                            chaoxingSyncStatus = cxLimit ?: "未登录"
+                        )
                     }
                 }
 
@@ -548,12 +589,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun syncSnutOnly() {
-        refreshWeather()
+        if (_uiState.value.isSyncingSnut) return
         viewModelScope.launch {
             if (!store.hasSnutSession() && !store.hasSnutCredentials()) {
                 _uiState.value = _uiState.value.copy(snutSyncStatus = "尚未登录教务系统")
                 return@launch
             }
+            val limitMsg = store.checkSnutRateLimit()
+            if (limitMsg != null) {
+                _uiState.value = _uiState.value.copy(
+                    snutSyncStatus = limitMsg,
+                    statusMessage = limitMsg
+                )
+                return@launch
+            }
+            store.recordSnutSyncAttempt()
+            refreshWeather()
             _uiState.value = _uiState.value.copy(
                 isSyncing = true,
                 isSyncingSnut = true,
@@ -594,11 +645,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun syncChaoxingOnly() {
+        if (_uiState.value.isSyncingChaoxing) return
         viewModelScope.launch {
             if (!store.hasChaoxingSession() && !store.hasChaoxingCredentials()) {
                 _uiState.value = _uiState.value.copy(chaoxingSyncStatus = "尚未登录学习通")
                 return@launch
             }
+            val limitMsg = store.checkChaoxingRateLimit()
+            if (limitMsg != null) {
+                _uiState.value = _uiState.value.copy(
+                    chaoxingSyncStatus = limitMsg,
+                    statusMessage = limitMsg
+                )
+                return@launch
+            }
+            store.recordChaoxingSyncAttempt()
             _uiState.value = _uiState.value.copy(
                 isSyncing = true,
                 isSyncingChaoxing = true,
@@ -613,6 +674,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     db.assignmentDao().upsertAll(merged)
                     ReminderScheduler.rescheduleAll(getApplication())
+                    TodayCourseWidgetProvider.updateAllWidgets(getApplication())
                     "${r.courseCount} 门课 · ${merged.size} 项作业考试"
                 }
                 is ChaoxingSyncService.SyncResult.AuthExpired -> r.reason
@@ -827,6 +889,47 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.value = _uiState.value.copy(scheduleCardAlpha = safe)
     }
 
+    fun updateSnutMaxPerHour(limit: Int) {
+        val safe = limit.coerceIn(1, 10)
+        store.snutMaxPerHour = safe
+        _uiState.value = _uiState.value.copy(snutMaxPerHour = safe)
+    }
+
+    fun updateCxMaxPerHour(limit: Int) {
+        val safe = limit.coerceIn(1, 15)
+        store.cxMaxPerHour = safe
+        _uiState.value = _uiState.value.copy(cxMaxPerHour = safe)
+    }
+
+    fun resetRateLimits() {
+        store.snutMaxPerHour = 2
+        store.cxMaxPerHour = 5
+        _uiState.value = _uiState.value.copy(
+            snutMaxPerHour = 2,
+            cxMaxPerHour = 5,
+            statusMessage = "已恢复默认安全限流（教务 2 次/h · 学习通 5 次/h）"
+        )
+    }
+
+    fun toggleIgnoreAssignment(id: String) {
+        val cur = store.ignoredAssignmentIds.toMutableSet()
+        val nowIgnored = if (cur.contains(id)) {
+            cur.remove(id)
+            false
+        } else {
+            cur.add(id)
+            true
+        }
+        store.ignoredAssignmentIds = cur
+        _uiState.value = _uiState.value.copy(
+            ignoredAssignmentIds = cur.toSet(),
+            statusMessage = if (nowIgnored) "已本地忽略该作业（课表红点与小部件已同步隐藏，可随时恢复）" else "已恢复该作业提醒"
+        )
+        viewModelScope.launch {
+            TodayCourseWidgetProvider.updateAllWidgets(getApplication())
+        }
+    }
+
     fun updatePersistentNextClassNotice(enabled: Boolean) {
         store.persistentNextClassNotice = enabled
         _uiState.value = _uiState.value.copy(persistentNextClassNotice = enabled)
@@ -843,6 +946,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val safe = mode.coerceIn(0, 2)
         store.themeMode = safe
         _uiState.value = _uiState.value.copy(themeMode = safe)
+    }
+
+    fun updateNavBarWidthDp(dp: Int) {
+        val safe = dp.coerceIn(180, 280)
+        store.navBarWidthDp = safe
+        _uiState.value = _uiState.value.copy(navBarWidthDp = safe)
+    }
+
+    fun updateNavBarHeightDp(dp: Int) {
+        val safe = dp.coerceIn(44, 64)
+        store.navBarHeightDp = safe
+        _uiState.value = _uiState.value.copy(navBarHeightDp = safe)
+    }
+
+    fun updateNavBarBottomOffsetDp(dp: Int) {
+        val safe = dp.coerceIn(8, 56)
+        store.navBarBottomOffsetDp = safe
+        _uiState.value = _uiState.value.copy(navBarBottomOffsetDp = safe)
+    }
+
+    fun resetNavBarLayout() {
+        store.navBarWidthDp = 228
+        store.navBarHeightDp = 52
+        store.navBarBottomOffsetDp = 28
+        _uiState.value = _uiState.value.copy(
+            navBarWidthDp = 228,
+            navBarHeightDp = 52,
+            navBarBottomOffsetDp = 28
+        )
     }
 
     fun clearSessions() {

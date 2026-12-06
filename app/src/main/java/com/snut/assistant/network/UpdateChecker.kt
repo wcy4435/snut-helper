@@ -44,8 +44,7 @@ object UpdateChecker {
     private val CDN_VERSION_URLS = listOf(
         "https://gitee.com/$GITEE_REPO/raw/main/version.json",
         "https://gitee.com/$GITEE_REPO/raw/master/version.json",
-        "https://gh-proxy.com/https://raw.githubusercontent.com/$GITHUB_REPO/main/version.json",
-        "https://cdn.jsdelivr.net/gh/$GITHUB_REPO@main/version.json"
+        "https://dl.cyw.skin/version.json"
     )
 
     sealed interface CheckResult {
@@ -58,44 +57,29 @@ object UpdateChecker {
         val errors = mutableListOf<String>()
         var reachedServer = false
 
-        // 1. 优先读 Gitee Raw / 国内镜像 version.json（随 Git 同步自动更新，不会被旧 Gitee 发行版挡住）
+        // 1. 优先查国内镜像 version.json（最快，且支持强制更新与公告字段）
         for (cdnUrl in CDN_VERSION_URLS) {
             try {
                 val res = fetchVersionJson(cdnUrl)
                 if (res is CheckResult.UpdateAvailable) return@withContext res
                 if (res is CheckResult.UpToDate) reachedServer = true
-                if (res == null) reachedServer = true
             } catch (e: Exception) {
                 errors += "镜像: ${e.message ?: "连接失败"}"
             }
         }
 
-        // 2. 备用：Gitee Releases API
-        try {
-            val res = fetchReleaseApi(
-                url = GITEE_RELEASE_API,
-                acceptHeader = "application/json",
-                fallbackPage = GITEE_RELEASES_PAGE,
-                sourceName = "Gitee"
-            )
-            if (res is CheckResult.UpdateAvailable) return@withContext res
-            reachedServer = true
-        } catch (e: Exception) {
-            errors += "Gitee: ${e.message ?: "连接失败"}"
-        }
-
-        // 3. 兜底：直连 GitHub Releases API
-        try {
-            val res = fetchReleaseApi(
-                url = GITHUB_RELEASE_API,
-                acceptHeader = "application/vnd.github+json",
-                fallbackPage = GITHUB_RELEASES_PAGE,
-                sourceName = "GitHub"
-            )
-            if (res is CheckResult.UpdateAvailable) return@withContext res
-            reachedServer = true
-        } catch (e: Exception) {
-            errors += "GitHub: ${e.message ?: "连接失败"}"
+        // 2. 兜底查 Gitee / GitHub Latest Release API
+        for ((apiUrl, accept, page, source) in listOf(
+            listOf(GITEE_RELEASE_API, "application/json", GITEE_RELEASES_PAGE, "Gitee"),
+            listOf(GITHUB_RELEASE_API, "application/vnd.github+json", GITHUB_RELEASES_PAGE, "GitHub")
+        )) {
+            try {
+                val res = fetchReleaseApi(apiUrl, accept, page, source)
+                if (res is CheckResult.UpdateAvailable) return@withContext res
+                if (res is CheckResult.UpToDate) reachedServer = true
+            } catch (e: Exception) {
+                errors += "$source: ${e.message ?: "连接失败"}"
+            }
         }
 
         if (reachedServer) {
@@ -180,9 +164,11 @@ object UpdateChecker {
             if (resp.code == 404) return null
             if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
 
-            val json = JSONObject(resp.body?.string().orEmpty())
+            val bodyStr = resp.body?.string().orEmpty()
+            val json = parseVersionJsonObject(bodyStr)
+                ?: return CheckResult.UpToDate(BuildConfig.VERSION_NAME)
             val latestClean = cleanVersion(json.optString("version", ""))
-            if (latestClean.isBlank()) return null
+            if (latestClean.isBlank()) return CheckResult.UpToDate(BuildConfig.VERSION_NAME)
 
             if (!isNewerVersion(latestClean, BuildConfig.VERSION_NAME)) {
                 return CheckResult.UpToDate(BuildConfig.VERSION_NAME)
@@ -217,9 +203,14 @@ object UpdateChecker {
         val ghPrefix = "https://github.com/$GITHUB_REPO/releases/download/"
         return when {
             url.startsWith(ghPrefix) -> "https://dl.cyw.skin/${url.removePrefix(ghPrefix)}"
-            url.startsWith("https://github.com/") -> "https://gh-proxy.com/$url"
             else -> url
         }
+    }
+
+    private fun parseVersionJsonObject(raw: String): JSONObject? {
+        val clean = raw.substringBefore("\n-----SIGNATURE-----").trim()
+        if (clean.isBlank()) return null
+        return runCatching { JSONObject(clean) }.getOrNull()
     }
 
     private fun cleanVersion(raw: String): String =
@@ -258,7 +249,8 @@ object UpdateChecker {
                     .build()
                 HttpClients.shared.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) return@use
-                    val root = JSONObject(resp.body?.string().orEmpty())
+                    val bodyStr = resp.body?.string().orEmpty()
+                    val root = parseVersionJsonObject(bodyStr) ?: return@use
                     val out = mutableListOf<RemoteNotice>()
                     val arr = root.optJSONArray("notices")
                     if (arr != null) {

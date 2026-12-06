@@ -6,35 +6,33 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import android.widget.RemoteViews
 import com.snut.assistant.MainActivity
 import com.snut.assistant.R
-import com.snut.assistant.data.AppDatabase
-import com.snut.assistant.data.SessionStore
 import com.snut.assistant.data.SnutScheduleClock
-import com.snut.assistant.data.WeekUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.util.Calendar
+import java.util.concurrent.atomic.AtomicLong
 
 /**
- * 4x2 Large Home Screen Widget: Left column shows Today's remaining schedule,
- * Right column previews Tomorrow's schedule.
+ * 4x2 Large Dual-Column Widget: Left 3 pastel course cards + Right 3 pastel homework cards.
  */
 class TodayCourseLargeWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        updateWidgetsAsync(context, appWidgetManager, appWidgetIds)
+        updateWidgetsAsync(context, appWidgetManager, appWidgetIds, syncChaoxing = false)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == ACTION_REFRESH_LARGE) {
+            if (!tryAcquireRefreshSlot()) return
             val mgr = AppWidgetManager.getInstance(context)
             val ids = mgr.getAppWidgetIds(ComponentName(context, TodayCourseLargeWidgetProvider::class.java))
             if (ids.isNotEmpty()) {
-                updateWidgetsAsync(context, mgr, ids)
+                updateWidgetsAsync(context, mgr, ids, syncChaoxing = true)
             }
         }
     }
@@ -42,99 +40,178 @@ class TodayCourseLargeWidgetProvider : AppWidgetProvider() {
     private fun updateWidgetsAsync(
         context: Context,
         appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray
+        appWidgetIds: IntArray,
+        syncChaoxing: Boolean
     ) {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val appCtx = context.applicationContext
-                val store = SessionStore(appCtx)
-                val db = AppDatabase.getInstance(appCtx)
-                val allCourses = db.courseDao().getAll()
-
-                val cal = Calendar.getInstance()
-                val todayIso = when (cal.get(Calendar.DAY_OF_WEEK)) {
-                    Calendar.MONDAY -> 1
-                    Calendar.TUESDAY -> 2
-                    Calendar.WEDNESDAY -> 3
-                    Calendar.THURSDAY -> 4
-                    Calendar.FRIDAY -> 5
-                    Calendar.SATURDAY -> 6
-                    else -> 7
-                }
-                val tomorrowIso = if (todayIso == 7) 1 else todayIso + 1
-                val week = store.currentTeachingWeek
-                val tomorrowWeek = if (todayIso == 7) (week + 1).coerceAtMost(25) else week
-                val dayNames = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
-                val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-                val isSummer = store.isSummerSchedule
-
-                val todayCourses = allCourses
-                    .filter { it.dayOfWeek == todayIso && WeekUtils.isCourseActiveInWeek(it.weeksText, week) }
-                    .sortedBy { it.startSection }
-                val remaining = todayCourses.filter {
-                    SnutScheduleClock.slot(it.endSection, isSummer).endMinutesOfDay > nowMin
-                }
-                val tomorrowCourses = allCourses
-                    .filter { it.dayOfWeek == tomorrowIso && WeekUtils.isCourseActiveInWeek(it.weeksText, tomorrowWeek) }
-                    .sortedBy { it.startSection }
-
-                val seasonText = if (isSummer) "夏季" else "冬季"
-                val title = "今日 ${dayNames[todayIso - 1]} · 第${week}周 · $seasonText"
-                val badge = "今日剩${remaining.size}节"
-
-                val todayBody = when {
-                    allCourses.isEmpty() -> "暂未导入课表\n点此打开同步"
-                    todayCourses.isEmpty() -> "今天没有课 ✨\n自由安排时间"
-                    remaining.isEmpty() -> "今日 ${todayCourses.size} 节课\n已全部上完 🎉"
-                    else -> remaining.take(4).joinToString("\n") { c ->
-                        val startStr = SnutScheduleClock.slot(c.startSection, isSummer).startText
-                        val loc = c.location.ifBlank { "地点待定" }
-                        "$startStr ${c.name} · $loc"
+                if (syncChaoxing) {
+                    renderWidgets(appCtx, appWidgetManager, appWidgetIds)
+                    if (WidgetDataHelper.syncChaoxingOnManualTap(appCtx)) {
+                        TodayCourseWidgetProvider.updateAllWidgets(appCtx)
+                        return@launch
                     }
                 }
-
-                val tomorrowHeader = "明日 ${dayNames[tomorrowIso - 1]}（${tomorrowCourses.size}节）"
-                val tomorrowBody = when {
-                    allCourses.isEmpty() -> "同步后自动预览明日课程"
-                    tomorrowCourses.isEmpty() -> "明天没课 🎉\n可以睡个懒觉"
-                    else -> tomorrowCourses.take(4).joinToString("\n") { c ->
-                        val startStr = SnutScheduleClock.slot(c.startSection, isSummer).startText
-                        val loc = c.location.ifBlank { "待定" }
-                        "$startStr ${c.name} · $loc"
-                    }
-                }
-
-                val openPi = PendingIntent.getActivity(
-                    appCtx, 10, Intent(appCtx, MainActivity::class.java),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-                val refreshPi = PendingIntent.getBroadcast(
-                    appCtx, 11,
-                    Intent(appCtx, TodayCourseLargeWidgetProvider::class.java).apply { action = ACTION_REFRESH_LARGE },
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-
-                for (id in appWidgetIds) {
-                    val views = RemoteViews(appCtx.packageName, R.layout.widget_today_courses_large).apply {
-                        setTextViewText(R.id.widget_large_title, title)
-                        setTextViewText(R.id.widget_large_badge, badge)
-                        setTextViewText(R.id.widget_large_today_body, todayBody)
-                        setTextViewText(R.id.widget_large_tomorrow_title, tomorrowHeader)
-                        setTextViewText(R.id.widget_large_tomorrow_body, tomorrowBody)
-                        setOnClickPendingIntent(R.id.widget_large_root, openPi)
-                        setOnClickPendingIntent(R.id.widget_large_refresh, refreshPi)
-                    }
-                    appWidgetManager.updateAppWidget(id, views)
-                }
+                renderWidgets(appCtx, appWidgetManager, appWidgetIds)
             } finally {
                 pendingResult.finish()
             }
         }
     }
 
+    private suspend fun renderWidgets(
+        appCtx: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray
+    ) {
+        val data = WidgetDataHelper.load(appCtx)
+        val seasonText = if (data.isSummer) "夏季" else "冬季"
+        val title = "${data.todayName} · 第${data.week}周 · $seasonText"
+        val badge = if (data.urgent24hCount > 0) {
+            "剩${data.remainingCourses.size}课 · 24h急${data.urgent24hCount}"
+        } else {
+            "剩${data.remainingCourses.size}课 · 待交${data.activeAssignments.size}"
+        }
+        val leftHeader = "📚 今日课程（剩${data.remainingCourses.size}节）"
+        val rightHeader = if (data.urgent24hCount > 0) {
+            "📝 待交作业（24h急${data.urgent24hCount}）"
+        } else {
+            "📝 待交作业（${data.activeAssignments.size}项）"
+        }
+
+        val leftSlots = listOf(
+            R.id.widget_large_l0_card to R.id.widget_large_l0_text,
+            R.id.widget_large_l1_card to R.id.widget_large_l1_text,
+            R.id.widget_large_l2_card to R.id.widget_large_l2_text
+        )
+        val rightSlots = listOf(
+            Triple(R.id.widget_large_r0_card, R.id.widget_large_r0_head, R.id.widget_large_r0_body),
+            Triple(R.id.widget_large_r1_card, R.id.widget_large_r1_head, R.id.widget_large_r1_body),
+            Triple(R.id.widget_large_r2_card, R.id.widget_large_r2_head, R.id.widget_large_r2_body)
+        )
+
+        val openPi = PendingIntent.getActivity(
+            appCtx, 10,
+            Intent(appCtx, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val refreshPi = PendingIntent.getBroadcast(
+            appCtx, 11,
+            Intent(appCtx, TodayCourseLargeWidgetProvider::class.java).apply { action = ACTION_REFRESH_LARGE },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        for (id in appWidgetIds) {
+            val views = RemoteViews(appCtx.packageName, R.layout.widget_today_courses_large).apply {
+                setTextViewText(R.id.widget_large_title, title)
+                setTextViewText(R.id.widget_large_badge, badge)
+                setTextViewText(R.id.widget_large_left_title, leftHeader)
+                setTextViewText(R.id.widget_large_tomorrow_title, rightHeader)
+
+                when {
+                    data.allCoursesEmpty -> {
+                        WidgetDataHelper.bindNeutralSlot(this, leftSlots[0].first, leftSlots[0].second, "暂未导入课表\n点此打开同步")
+                        WidgetDataHelper.hideSlot(this, leftSlots[1].first)
+                        WidgetDataHelper.hideSlot(this, leftSlots[2].first)
+                    }
+                    data.todayCourses.isEmpty() -> {
+                        WidgetDataHelper.bindNeutralSlot(this, leftSlots[0].first, leftSlots[0].second, "今天没有课 ✨\n自由安排时间")
+                        WidgetDataHelper.hideSlot(this, leftSlots[1].first)
+                        WidgetDataHelper.hideSlot(this, leftSlots[2].first)
+                    }
+                    data.remainingCourses.isEmpty() -> {
+                        WidgetDataHelper.bindSlot(
+                            this, leftSlots[0].first, leftSlots[0].second,
+                            R.drawable.widget_tile_6, 0xFF15803D.toInt(),
+                            "今日 ${data.todayCourses.size} 节课已上完 🎉"
+                        )
+                        WidgetDataHelper.hideSlot(this, leftSlots[1].first)
+                        WidgetDataHelper.hideSlot(this, leftSlots[2].first)
+                    }
+                    else -> {
+                        for (i in leftSlots.indices) {
+                            val c = data.remainingCourses.getOrNull(i)
+                            if (c == null) {
+                                WidgetDataHelper.hideSlot(this, leftSlots[i].first)
+                            } else {
+                                val (bg, fg) = WidgetDataHelper.tileStyleFor(c.name)
+                                val startStr = SnutScheduleClock.slot(c.startSection, data.isSummer).startText
+                                val loc = c.location.ifBlank { "地点待定" }
+                                WidgetDataHelper.bindSlot(
+                                    this, leftSlots[i].first, leftSlots[i].second, bg, fg,
+                                    "$startStr ${c.name}\n📍$loc (${c.startSection}-${c.endSection}节)"
+                                )
+                            }
+                        }
+                    }
+                }
+
+                when {
+                    data.allAssignmentsEmpty && !data.hasChaoxingSession -> {
+                        WidgetDataHelper.bindNeutralTwoLineSlot(this, rightSlots[0].first, rightSlots[0].second, rightSlots[0].third, "📝 暂未登录学习通", "点此同步作业")
+                        WidgetDataHelper.hideSlot(this, rightSlots[1].first)
+                        WidgetDataHelper.hideSlot(this, rightSlots[2].first)
+                    }
+                    data.activeAssignments.isEmpty() && data.notStartedCount > 0 -> {
+                        WidgetDataHelper.bindNeutralTwoLineSlot(this, rightSlots[0].first, rightSlots[0].second, rightSlots[0].third, "✨ 暂无进行中作业", "另有${data.notStartedCount}项未开始")
+                        WidgetDataHelper.hideSlot(this, rightSlots[1].first)
+                        WidgetDataHelper.hideSlot(this, rightSlots[2].first)
+                    }
+                    data.activeAssignments.isEmpty() -> {
+                        WidgetDataHelper.bindTwoLineSlot(
+                            this, rightSlots[0].first, rightSlots[0].second, rightSlots[0].third,
+                            R.drawable.widget_tile_6, 0xFF15803D.toInt(),
+                            "🎉 待交作业已清零",
+                            "暂无未交任务"
+                        )
+                        WidgetDataHelper.hideSlot(this, rightSlots[1].first)
+                        WidgetDataHelper.hideSlot(this, rightSlots[2].first)
+                    }
+                    else -> {
+                        for (i in rightSlots.indices) {
+                            val hw = data.activeAssignments.getOrNull(i)
+                            if (hw == null) {
+                                WidgetDataHelper.hideSlot(this, rightSlots[i].first)
+                            } else {
+                                val rawCourse = hw.courseName.ifBlank { "学习通" }
+                                val courseShort = WidgetDataHelper.cleanShortCourseName(rawCourse, 8)
+                                val (bg, fg) = WidgetDataHelper.tileStyleFor(rawCourse)
+                                val cd = WidgetDataHelper.formatCompactCountdown(hw, data.nowMillis)
+                                val d = WidgetDataHelper.formatShortDate(hw)
+                                val dTail = if (d.isNotBlank()) " · $d" else ""
+                                val hwTitle = hw.title.ifBlank { "待交作业" }
+                                WidgetDataHelper.bindTwoLineSlot(
+                                    this, rightSlots[i].first, rightSlots[i].second, rightSlots[i].third, bg, fg,
+                                    "$cd · $courseShort$dTail",
+                                    hwTitle
+                                )
+                            }
+                        }
+                    }
+                }
+
+                setOnClickPendingIntent(R.id.widget_large_root, openPi)
+                setOnClickPendingIntent(R.id.widget_large_refresh, refreshPi)
+            }
+            appWidgetManager.updateAppWidget(id, views)
+        }
+    }
+
     companion object {
         private const val ACTION_REFRESH_LARGE = "com.snut.assistant.widget.ACTION_REFRESH_LARGE"
+        private const val REFRESH_THROTTLE_MS = 5_000L
+        private val lastRefreshElapsedMs = AtomicLong(0L)
+
+        private fun tryAcquireRefreshSlot(): Boolean {
+            val now = SystemClock.elapsedRealtime()
+            val prev = lastRefreshElapsedMs.get()
+            if (prev != 0L && now - prev < REFRESH_THROTTLE_MS) return false
+            return lastRefreshElapsedMs.compareAndSet(prev, now)
+        }
 
         fun updateAllWidgets(context: Context) {
             val appCtx = context.applicationContext

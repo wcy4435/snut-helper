@@ -1,7 +1,6 @@
 package com.snut.assistant.data
 
 import android.app.AlarmManager
-import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
@@ -9,8 +8,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
-import android.os.Process
 import android.provider.Settings
+import android.widget.Toast
 import androidx.core.app.NotificationManagerCompat
 import com.snut.assistant.notification.NotificationHelper
 
@@ -20,8 +19,8 @@ data class PermissionStatusSnapshot(
     val exactAlarmAllowed: Boolean,
     val batteryOptimizationIgnored: Boolean,
     /**
-     * Strict desktop shortcut permission state on Xiaomi/MIUI/HyperOS (AppOps op=10017 == MODE_ALLOWED).
-     * Null on non-Xiaomi OEMs where no standard system op exists.
+     * Strict desktop shortcut permission state where OEM exposes a reliable check
+     * (Xiaomi AppOps 10017 == MODE_ALLOWED, ColorOS launcher_shortcut_permission_settings); null if unknown.
      */
     val desktopShortcutGranted: Boolean?,
     val brandLabel: String,
@@ -77,33 +76,20 @@ object PermissionGuideHelper {
             floatingNotificationEnabled = floatingOk,
             exactAlarmAllowed = exactOk,
             batteryOptimizationIgnored = batteryOk,
-            desktopShortcutGranted = checkXiaomiDesktopShortcut(context),
+            desktopShortcutGranted = WidgetPinHelper.checkShortcutPermission(context),
             brandLabel = WidgetPinHelper.detectBrandLabel(),
             oemKeepAliveGuide = oemGuide
         )
     }
 
-    /**
-     * Strictly checks MIUI / HyperOS "桌面快捷方式" (OP_INSTALL_SHORTCUT = 10017).
-     * Returns true ONLY when AppOpsManager reports MODE_ALLOWED (0) — rejects MODE_IGNORED (1) and MODE_ASK (5).
-     * Returns null on non-Xiaomi devices.
-     */
-    private fun checkXiaomiDesktopShortcut(context: Context): Boolean? {
-        if (!WidgetPinHelper.isXiaomiFamily()) return null
-        return runCatching {
-            val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return null
-            val method = AppOpsManager::class.java.getMethod(
-                "checkOpNoThrow",
-                Int::class.javaPrimitiveType,
-                Int::class.javaPrimitiveType,
-                String::class.java
-            )
-            val result = method.invoke(appOps, 10017, Process.myUid(), context.packageName) as? Int
-            result == AppOpsManager.MODE_ALLOWED
-        }.getOrNull()
+    private fun showJumpHint(context: Context, message: String) {
+        runCatching {
+            Toast.makeText(context.applicationContext, message, Toast.LENGTH_LONG).show()
+        }
     }
 
     fun openNotificationSettings(context: Context) {
+        showJumpHint(context, "👉 请开启「允许通知」，确保课前与作业 DDL 提醒正常送达")
         val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
             putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -112,6 +98,7 @@ object PermissionGuideHelper {
     }
 
     fun openFloatingNotificationSettings(context: Context) {
+        showJumpHint(context, "👉 请打开「悬浮通知 / 横幅通知」与锁屏显示，避免提醒被折叠")
         NotificationHelper.ensureChannels(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val chIntent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
@@ -125,6 +112,7 @@ object PermissionGuideHelper {
     }
 
     fun openExactAlarmSettings(context: Context) {
+        showJumpHint(context, "👉 请开启「允许设置闹钟和提醒」，保障课前/作业准点推送")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
                 data = Uri.parse("package:${context.packageName}")
@@ -136,6 +124,14 @@ object PermissionGuideHelper {
     }
 
     fun openBatteryOptimizationSettings(context: Context) {
+        val batteryTip = when (WidgetPinHelper.detectFamily()) {
+            OemFamily.XIAOMI -> "👉 请在省电策略中设置为「无限制」（或点允许忽略电池优化）"
+            OemFamily.OPPO -> "👉 请设置为「无限制 / 允许完全后台行为」，避免后台被清理"
+            OemFamily.VIVO -> "👉 请设置为「无限制 / 允许后台高耗电」，避免小部件停止刷新"
+            OemFamily.HUAWEI, OemFamily.HONOR -> "👉 请关闭「自动管理」并设为「无限制 / 允许后台活动」"
+            else -> "👉 请将电池优化设置为「无限制 / 不优化」"
+        }
+        showJumpHint(context, batteryTip)
         // Direct system dialog ("Allow app to always run in background?") without resolveActivity block on API 30+
         val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
             data = Uri.parse("package:${context.packageName}")
@@ -155,22 +151,45 @@ object PermissionGuideHelper {
     }
 
     /**
-     * Opens Xiaomi/MIUI/HyperOS permission editor (for "桌面快捷方式" / background popups)
-     * or falls back to OEM auto-start / app details.
+     * Opens the OEM per-app permission editor directly (for "桌面快捷方式" / "创建桌面快捷方式").
      */
-    fun openOemAutoStartOrPermissionSettings(context: Context) {
+    fun openShortcutPermissionSettings(context: Context) {
+        WidgetPinHelper.openShortcutPermissionSettings(context)
+    }
+
+    /**
+     * Opens the OEM Auto-Start ("自启动") management page directly, separated from permission editor.
+     */
+    fun openAutoStartSettings(context: Context) {
+        val autoStartTip = when (WidgetPinHelper.detectFamily()) {
+            OemFamily.XIAOMI -> "👉 请在列表中找到「陕理工助手」并打开「自启动」开关"
+            OemFamily.OPPO -> "👉 请在「允许自启动」列表中找到「陕理工助手」并开启"
+            OemFamily.VIVO -> "👉 请在「自启动」列表中找到「陕理工助手」并开启开关"
+            OemFamily.HUAWEI, OemFamily.HONOR -> "👉 请找到「陕理工助手」关闭自动管理，开启「允许自启动」"
+            else -> "👉 请在列表中找到「陕理工助手」并开启后台自启动"
+        }
+        showJumpHint(context, autoStartTip)
+        val pkg = context.packageName
         val candidates = mutableListOf<Intent>()
         val m = (Build.MANUFACTURER + " " + Build.BRAND).lowercase()
         when {
             m.contains("xiaomi") || m.contains("redmi") || m.contains("poco") -> {
-                candidates.add(Intent("miui.intent.action.APP_PERM_EDITOR").apply {
-                    putExtra("extra_pkgname", context.packageName)
-                })
                 candidates.add(Intent().apply {
                     component = ComponentName(
                         "com.miui.securitycenter",
                         "com.miui.permcenter.autostart.AutoStartManagementActivity"
                     )
+                })
+                candidates.add(Intent().apply {
+                    component = ComponentName(
+                        "com.miui.securitycenter",
+                        "com.miui.permcenter.autostart.AutoStartDetailManagementActivity"
+                    )
+                    putExtra("extra_pkgname", pkg)
+                    putExtra("packageName", pkg)
+                })
+                candidates.add(Intent("miui.intent.action.OP_AUTO_START").apply {
+                    addCategory(Intent.CATEGORY_DEFAULT)
                 })
             }
             m.contains("huawei") -> {
@@ -178,6 +197,12 @@ object PermissionGuideHelper {
                     component = ComponentName(
                         "com.huawei.systemmanager",
                         "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"
+                    )
+                })
+                candidates.add(Intent().apply {
+                    component = ComponentName(
+                        "com.huawei.systemmanager",
+                        "com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity"
                     )
                 })
                 candidates.add(Intent().apply {
@@ -194,6 +219,12 @@ object PermissionGuideHelper {
                         "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"
                     )
                 })
+                candidates.add(Intent().apply {
+                    component = ComponentName(
+                        "com.hihonor.systemmanager",
+                        "com.hihonor.systemmanager.appcontrol.activity.StartupAppControlActivity"
+                    )
+                })
             }
             m.contains("oppo") || m.contains("oneplus") || m.contains("realme") -> {
                 candidates.add(Intent().apply {
@@ -204,8 +235,20 @@ object PermissionGuideHelper {
                 })
                 candidates.add(Intent().apply {
                     component = ComponentName(
-                        "com.oplus.battery",
-                        "com.oplus.powermanager.fuelgaue.PowerUsageModelActivity"
+                        "com.oplus.safecenter",
+                        "com.oplus.safecenter.startupapp.StartupAppListActivity"
+                    )
+                })
+                candidates.add(Intent().apply {
+                    component = ComponentName(
+                        "com.coloros.safecenter",
+                        "com.coloros.safecenter.permission.startup.StartupAppListActivity"
+                    )
+                })
+                candidates.add(Intent().apply {
+                    component = ComponentName(
+                        "com.oppo.safe",
+                        "com.oppo.safe.permission.startup.StartupAppListActivity"
                     )
                 })
             }
@@ -220,6 +263,20 @@ object PermissionGuideHelper {
                     component = ComponentName(
                         "com.vivo.permissionmanager",
                         "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"
+                    )
+                })
+                candidates.add(Intent().apply {
+                    component = ComponentName(
+                        "com.iqoo.secure",
+                        "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"
+                    )
+                })
+            }
+            m.contains("meizu") -> {
+                candidates.add(Intent().apply {
+                    component = ComponentName(
+                        "com.meizu.safe",
+                        "com.meizu.safe.permission.SmartBGActivity"
                     )
                 })
             }

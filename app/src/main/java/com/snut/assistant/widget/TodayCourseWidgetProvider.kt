@@ -6,31 +6,33 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import android.widget.RemoteViews
 import com.snut.assistant.MainActivity
 import com.snut.assistant.R
-import com.snut.assistant.data.AppDatabase
-import com.snut.assistant.data.SessionStore
 import com.snut.assistant.data.SnutScheduleClock
-import com.snut.assistant.data.WeekUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.util.Calendar
+import java.util.concurrent.atomic.AtomicLong
 
+/**
+ * 2x2 Four-Grid Combo Widget: Top 2 square course cards + horizontal divider + Bottom 2 square homework cards.
+ */
 class TodayCourseWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        updateWidgetsAsync(context, appWidgetManager, appWidgetIds)
+        updateWidgetsAsync(context, appWidgetManager, appWidgetIds, syncChaoxing = false)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == ACTION_REFRESH) {
+            if (!tryAcquireRefreshSlot()) return
             val mgr = AppWidgetManager.getInstance(context)
             val ids = mgr.getAppWidgetIds(ComponentName(context, TodayCourseWidgetProvider::class.java))
             if (ids.isNotEmpty()) {
-                updateWidgetsAsync(context, mgr, ids)
+                updateWidgetsAsync(context, mgr, ids, syncChaoxing = true)
             }
         }
     }
@@ -38,83 +40,168 @@ class TodayCourseWidgetProvider : AppWidgetProvider() {
     private fun updateWidgetsAsync(
         context: Context,
         appWidgetManager: AppWidgetManager,
-        appWidgetIds: IntArray
+        appWidgetIds: IntArray,
+        syncChaoxing: Boolean
     ) {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val appCtx = context.applicationContext
-                val store = SessionStore(appCtx)
-                val db = AppDatabase.getInstance(appCtx)
-                val allCourses = db.courseDao().getAll()
-
-                val cal = Calendar.getInstance()
-                val todayIso = when (cal.get(Calendar.DAY_OF_WEEK)) {
-                    Calendar.MONDAY -> 1
-                    Calendar.TUESDAY -> 2
-                    Calendar.WEDNESDAY -> 3
-                    Calendar.THURSDAY -> 4
-                    Calendar.FRIDAY -> 5
-                    Calendar.SATURDAY -> 6
-                    else -> 7
-                }
-                val dayNames = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
-                val week = store.currentTeachingWeek
-                val nowMin = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-
-                val todayCourses = allCourses
-                    .filter { it.dayOfWeek == todayIso && WeekUtils.isCourseActiveInWeek(it.weeksText, week) }
-                    .sortedBy { it.startSection }
-
-                val remaining = todayCourses.filter { c ->
-                    val endMin = SnutScheduleClock.slot(c.endSection, store.isSummerSchedule).endMinutesOfDay
-                    endMin > nowMin
-                }
-
-                val title = "${dayNames[todayIso - 1]} · 第${week}周"
-                val remainBadge = "剩${remaining.size}节"
-                val body = when {
-                    allCourses.isEmpty() -> "暂未导入课表\n点此打开 App 同步"
-                    todayCourses.isEmpty() -> "今天没有课 ✨\n好好放松或自习吧"
-                    remaining.isEmpty() -> "今日 ${todayCourses.size} 节课\n已全部上完 🎉"
-                    else -> remaining.take(3).joinToString("\n") { c ->
-                        val startStr = SnutScheduleClock.slot(c.startSection, store.isSummerSchedule).startText
-                        val loc = c.location.ifBlank { "地点待定" }
-                        "$startStr ${c.name}\n📍$loc (${c.startSection}-${c.endSection}节)"
+                if (syncChaoxing) {
+                    renderWidgets(appCtx, appWidgetManager, appWidgetIds)
+                    if (WidgetDataHelper.syncChaoxingOnManualTap(appCtx)) {
+                        updateAllWidgets(appCtx)
+                        return@launch
                     }
                 }
-
-                val openIntent = Intent(appCtx, MainActivity::class.java)
-                val openPi = PendingIntent.getActivity(
-                    appCtx, 0, openIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-                val refreshIntent = Intent(appCtx, TodayCourseWidgetProvider::class.java).apply {
-                    action = ACTION_REFRESH
-                }
-                val refreshPi = PendingIntent.getBroadcast(
-                    appCtx, 1, refreshIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-
-                for (id in appWidgetIds) {
-                    val views = RemoteViews(appCtx.packageName, R.layout.widget_today_courses).apply {
-                        setTextViewText(R.id.widget_title, title)
-                        setTextViewText(R.id.widget_remaining, remainBadge)
-                        setTextViewText(R.id.widget_courses_body, body)
-                        setOnClickPendingIntent(R.id.widget_root, openPi)
-                        setOnClickPendingIntent(R.id.widget_refresh, refreshPi)
-                    }
-                    appWidgetManager.updateAppWidget(id, views)
-                }
+                renderWidgets(appCtx, appWidgetManager, appWidgetIds)
             } finally {
                 pendingResult.finish()
             }
         }
     }
 
+    private suspend fun renderWidgets(
+        appCtx: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray
+    ) {
+        val data = WidgetDataHelper.load(appCtx)
+        val title = "${data.todayName}·${data.week}周"
+        val remainBadge = if (data.urgent24hCount > 0) {
+            "剩${data.remainingCourses.size}课·24h急${data.urgent24hCount}"
+        } else {
+            "剩${data.remainingCourses.size}课·待${data.activeAssignments.size}"
+        }
+
+        val c0 = data.remainingCourses.getOrNull(0)
+        val c1 = data.remainingCourses.getOrNull(1)
+        val h0 = data.activeAssignments.getOrNull(0)
+        val h1 = data.activeAssignments.getOrNull(1)
+
+        val openPi = PendingIntent.getActivity(
+            appCtx, 0,
+            Intent(appCtx, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val refreshPi = PendingIntent.getBroadcast(
+            appCtx, 1,
+            Intent(appCtx, TodayCourseWidgetProvider::class.java).apply { action = ACTION_REFRESH },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        for (id in appWidgetIds) {
+            val views = RemoteViews(appCtx.packageName, R.layout.widget_today_courses).apply {
+                setTextViewText(R.id.widget_title, title)
+                setTextViewText(R.id.widget_remaining, remainBadge)
+
+                // Top-left course card
+                when {
+                    data.allCoursesEmpty ->
+                        WidgetDataHelper.bindNeutralTwoLineSlot(this, R.id.widget_combo_c0_card, R.id.widget_combo_c0_head, R.id.widget_combo_c0_body, "📚 今日课程", "未导课表\n点此打开同步")
+                    data.todayCourses.isEmpty() ->
+                        WidgetDataHelper.bindNeutralTwoLineSlot(this, R.id.widget_combo_c0_card, R.id.widget_combo_c0_head, R.id.widget_combo_c0_body, "📚 今日课程", "今日无课\n自由安排 ✨")
+                    c0 == null ->
+                        WidgetDataHelper.bindTwoLineSlot(this, R.id.widget_combo_c0_card, R.id.widget_combo_c0_head, R.id.widget_combo_c0_body, R.drawable.widget_tile_6, 0xFF15803D.toInt(), "📚 今日课程", "今日${data.todayCourses.size}节\n已全部上完 ✅")
+                    else -> {
+                        val (bg, fg) = WidgetDataHelper.tileStyleFor(c0.name)
+                        val t = SnutScheduleClock.slot(c0.startSection, data.isSummer).startText
+                        val loc = c0.location.ifBlank { "待定" }
+                        val shortName = WidgetDataHelper.cleanShortCourseName(c0.name, 7)
+                        WidgetDataHelper.bindTwoLineSlot(
+                            this, R.id.widget_combo_c0_card, R.id.widget_combo_c0_head, R.id.widget_combo_c0_body, bg, fg,
+                            "📚 $shortName",
+                            "$t (${c0.startSection}-${c0.endSection}节)\n📍$loc"
+                        )
+                    }
+                }
+
+                // Top-right course card
+                when {
+                    c1 != null -> {
+                        val (bg, fg) = WidgetDataHelper.tileStyleFor(c1.name)
+                        val t = SnutScheduleClock.slot(c1.startSection, data.isSummer).startText
+                        val loc = c1.location.ifBlank { "待定" }
+                        val tail = if (data.remainingCourses.size > 2) " +${data.remainingCourses.size - 2}" else ""
+                        val shortName = WidgetDataHelper.cleanShortCourseName(c1.name, 7)
+                        WidgetDataHelper.bindTwoLineSlot(
+                            this, R.id.widget_combo_c1_card, R.id.widget_combo_c1_head, R.id.widget_combo_c1_body, bg, fg,
+                            "📚 $shortName",
+                            "$t (${c1.startSection}-${c1.endSection}节)$tail\n📍$loc"
+                        )
+                    }
+                    c0 != null ->
+                        WidgetDataHelper.bindNeutralTwoLineSlot(this, R.id.widget_combo_c1_card, R.id.widget_combo_c1_head, R.id.widget_combo_c1_body, "📚 后续课程", "今日仅余\n左侧这一节")
+                    else ->
+                        WidgetDataHelper.bindNeutralTwoLineSlot(this, R.id.widget_combo_c1_card, R.id.widget_combo_c1_head, R.id.widget_combo_c1_body, "📚 休息时间", "好好休息\n准备下一天 🌙")
+                }
+
+                // Bottom-left homework card
+                when {
+                    data.allAssignmentsEmpty && !data.hasChaoxingSession ->
+                        WidgetDataHelper.bindNeutralTwoLineSlot(this, R.id.widget_combo_h0_card, R.id.widget_combo_h0_head, R.id.widget_combo_h0_body, "📝 待交作业", "未登学习通\n点此同步")
+                    h0 == null && data.notStartedCount > 0 ->
+                        WidgetDataHelper.bindNeutralTwoLineSlot(this, R.id.widget_combo_h0_card, R.id.widget_combo_h0_head, R.id.widget_combo_h0_body, "📝 待交作业", "进行中 0 项\n${data.notStartedCount}项未开始")
+                    h0 == null ->
+                        WidgetDataHelper.bindTwoLineSlot(this, R.id.widget_combo_h0_card, R.id.widget_combo_h0_head, R.id.widget_combo_h0_body, R.drawable.widget_tile_6, 0xFF15803D.toInt(), "📝 待交作业", "作业全清 🎉\n待交 0 项")
+                    else -> {
+                        val rawCourse = h0.courseName.ifBlank { "学习通" }
+                        val courseShort = WidgetDataHelper.cleanShortCourseName(rawCourse, 6)
+                        val (bg, fg) = WidgetDataHelper.tileStyleFor(rawCourse)
+                        val cd = WidgetDataHelper.formatCompactCountdown(h0, data.nowMillis)
+                        val d = WidgetDataHelper.formatShortDate(h0)
+                        val dTail = if (d.isNotBlank()) " ($d)" else ""
+                        val hwTitle = h0.title.ifBlank { "待交作业" }
+                        WidgetDataHelper.bindTwoLineSlot(
+                            this, R.id.widget_combo_h0_card, R.id.widget_combo_h0_head, R.id.widget_combo_h0_body, bg, fg,
+                            "📝 $cd $courseShort",
+                            "$hwTitle$dTail"
+                        )
+                    }
+                }
+
+                // Bottom-right homework card
+                when {
+                    h1 != null -> {
+                        val rawCourse = h1.courseName.ifBlank { "学习通" }
+                        val courseShort = WidgetDataHelper.cleanShortCourseName(rawCourse, 6)
+                        val (bg, fg) = WidgetDataHelper.tileStyleFor(rawCourse)
+                        val cd = WidgetDataHelper.formatCompactCountdown(h1, data.nowMillis)
+                        val d = WidgetDataHelper.formatShortDate(h1)
+                        val dTail = if (d.isNotBlank()) " ($d)" else ""
+                        val hwTitle = h1.title.ifBlank { "待交作业" }
+                        WidgetDataHelper.bindTwoLineSlot(
+                            this, R.id.widget_combo_h1_card, R.id.widget_combo_h1_head, R.id.widget_combo_h1_body, bg, fg,
+                            "📝 $cd $courseShort",
+                            "$hwTitle$dTail"
+                        )
+                    }
+                    h0 != null ->
+                        WidgetDataHelper.bindNeutralTwoLineSlot(this, R.id.widget_combo_h1_card, R.id.widget_combo_h1_head, R.id.widget_combo_h1_body, "📝 作业概览", "24h急${data.urgent24hCount}项\n仅此1项待交 ✨")
+                    else ->
+                        WidgetDataHelper.bindNeutralTwoLineSlot(this, R.id.widget_combo_h1_card, R.id.widget_combo_h1_head, R.id.widget_combo_h1_body, "📝 手动刷新", "点右上角 ↻\n随时刷新作业")
+                }
+
+                setOnClickPendingIntent(R.id.widget_root, openPi)
+                setOnClickPendingIntent(R.id.widget_refresh, refreshPi)
+            }
+            appWidgetManager.updateAppWidget(id, views)
+        }
+    }
+
     companion object {
         private const val ACTION_REFRESH = "com.snut.assistant.widget.ACTION_REFRESH"
+        private const val REFRESH_THROTTLE_MS = 5_000L
+        private val lastRefreshElapsedMs = AtomicLong(0L)
+
+        private fun tryAcquireRefreshSlot(): Boolean {
+            val now = SystemClock.elapsedRealtime()
+            val prev = lastRefreshElapsedMs.get()
+            if (prev != 0L && now - prev < REFRESH_THROTTLE_MS) return false
+            return lastRefreshElapsedMs.compareAndSet(prev, now)
+        }
 
         fun updateAllWidgets(context: Context) {
             val appCtx = context.applicationContext
@@ -128,18 +215,8 @@ class TodayCourseWidgetProvider : AppWidgetProvider() {
                 appCtx.sendBroadcast(intent)
             }
             TodayCourseLargeWidgetProvider.updateAllWidgets(appCtx)
+            HomeworkReminderWidgetProvider.updateAllWidgets(appCtx)
+            CourseCompactWidgetProvider.updateAllWidgets(appCtx)
         }
-
-        private fun sectionStartText(sec: Int): String = mapOf(
-            1 to "08:00", 2 to "09:00", 3 to "10:10", 4 to "11:10",
-            5 to "14:00", 6 to "15:00", 7 to "16:10", 8 to "17:10",
-            9 to "19:00", 10 to "20:00", 11 to "21:10", 12 to "22:10"
-        )[sec] ?: "08:00"
-
-        private fun sectionEndMinutes(sec: Int): Int = mapOf(
-            1 to 8 * 60 + 50, 2 to 9 * 60 + 50, 3 to 11 * 60, 4 to 12 * 60,
-            5 to 14 * 60 + 50, 6 to 15 * 60 + 50, 7 to 17 * 60, 8 to 18 * 60,
-            9 to 19 * 60 + 50, 10 to 20 * 60 + 50, 11 to 22 * 60, 12 to 23 * 60
-        )[sec] ?: (23 * 60)
     }
 }

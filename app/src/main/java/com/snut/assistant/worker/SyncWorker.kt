@@ -30,8 +30,10 @@ class SyncWorker(
         val target = inputData.getString(KEY_TARGET) ?: TARGET_ALL
 
         if ((target == TARGET_SNUT || target == TARGET_ALL) &&
-            (store.hasSnutSession() || store.hasSnutCredentials())
+            (store.hasSnutSession() || store.hasSnutCredentials()) &&
+            store.checkSnutRateLimit() == null
         ) {
+            store.recordSnutSyncAttempt()
             when (val res = SnutSyncService(store).fetchSchedule()) {
                 is SnutSyncService.SyncResult.Success -> {
                     db.courseDao().replaceAll(res.courses)
@@ -54,8 +56,10 @@ class SyncWorker(
         }
 
         if ((target == TARGET_CHAOXING || target == TARGET_ALL) &&
-            (store.hasChaoxingSession() || store.hasChaoxingCredentials())
+            (store.hasChaoxingSession() || store.hasChaoxingCredentials()) &&
+            store.checkChaoxingRateLimit() == null
         ) {
+            store.recordChaoxingSyncAttempt()
             when (val res = ChaoxingSyncService(store).fetchAssignments()) {
                 is ChaoxingSyncService.SyncResult.Success -> {
                     val merged = res.assignments.map { incoming ->
@@ -70,6 +74,7 @@ class SyncWorker(
                         }
                     }
                     db.assignmentDao().upsertAll(merged)
+                    TodayCourseWidgetProvider.updateAllWidgets(ctx)
                 }
                 is ChaoxingSyncService.SyncResult.AuthExpired -> {
                     NotificationHelper.showNotification(

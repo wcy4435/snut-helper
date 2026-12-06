@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">jwgl.snut.edu.cn</domain>
+        <domain includeSubdomains="false">10.100.100.100</domain>
+        <!-- WeatherService.CHINA_WEATHER_URL uses HTTP (falls back to HTTPS Open-Meteo if unavailable) -->
+        <domain includeSubdomains="false">t.weather.itboy.net</domain>
+    </domain-config>
+</network-security-config>

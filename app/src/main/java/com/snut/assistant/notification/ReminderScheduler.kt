@@ -58,34 +58,38 @@ object ReminderScheduler {
         courses: List<CourseEntity>,
         minutesBefore: Int
     ) {
-        val now = Calendar.getInstance()
+        val nowMillis = System.currentTimeMillis()
         val store = SessionStore(context)
         val currentWeek = store.currentTeachingWeek
+        val endWeek = (currentWeek + 3).coerceAtMost(25)
         val isSummer = store.isSummerSchedule
-        for (course in courses) {
-            if (!WeekUtils.isCourseActiveInWeek(course.weeksText, currentWeek)) continue
-            val (hour, minute) = SnutScheduleClock.startHourMinute(course.startSection, isSummer)
-            val target = Calendar.getInstance().apply {
-                set(Calendar.DAY_OF_WEEK, mapIsoDayToCalendar(course.dayOfWeek))
-                set(Calendar.HOUR_OF_DAY, hour)
-                set(Calendar.MINUTE, minute)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-                add(Calendar.MINUTE, -minutesBefore)
-                if (timeInMillis <= now.timeInMillis) {
-                    add(Calendar.WEEK_OF_YEAR, 1)
-                }
-            }
 
-            val reqCode = ("course_${course.id}_${course.dayOfWeek}_${course.startSection}").hashCode()
-            scheduleAlarm(
-                context = context,
-                triggerAtMillis = target.timeInMillis,
-                requestCode = reqCode,
-                channelId = NotificationHelper.CHANNEL_COURSE,
-                title = "上课提醒：${course.name}",
-                content = "第${course.startSection}-${course.endSection}节 | 地点：${course.location.ifBlank { "待定" }} | ${minutesBefore}分钟后开始"
-            )
+        for (week in currentWeek..endWeek) {
+            val weekMondayMillis = store.weekMondayStartMillis(week)
+            for (course in courses) {
+                if (!WeekUtils.isCourseActiveInWeek(course.weeksText, week)) continue
+                val (hour, minute) = SnutScheduleClock.startHourMinute(course.startSection, isSummer)
+                val target = Calendar.getInstance().apply {
+                    timeInMillis = weekMondayMillis
+                    add(Calendar.DAY_OF_YEAR, (course.dayOfWeek - 1).coerceIn(0, 6))
+                    set(Calendar.HOUR_OF_DAY, hour)
+                    set(Calendar.MINUTE, minute)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                    add(Calendar.MINUTE, -minutesBefore)
+                }
+                if (target.timeInMillis <= nowMillis) continue
+
+                val reqCode = ("course_${course.id}_w${week}_${course.dayOfWeek}_${course.startSection}").hashCode()
+                scheduleAlarm(
+                    context = context,
+                    triggerAtMillis = target.timeInMillis,
+                    requestCode = reqCode,
+                    channelId = NotificationHelper.CHANNEL_COURSE,
+                    title = "上课提醒：${course.name}",
+                    content = "第${course.startSection}-${course.endSection}节 | 地点：${course.location.ifBlank { "待定" }} | ${minutesBefore}分钟后开始"
+                )
+            }
         }
     }
 

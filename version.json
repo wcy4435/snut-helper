@@ -1,18 +1,18 @@
 {
-  "version": "1.6",
+  "version": "1.7",
   "minSupportedVersion": "1.6",
-  "releaseNotes": "v1.6 重大版本更新（含 v1.5+v1.6 全面升级）：\n- 双主题体系 + 120fps 丝滑重构：支持极简纯净白 / 深色液态玻璃 / 跟随系统一键切换，移除离屏重绘，课表滑动与切换极致流畅\n- 课表颜值与导出升级：自定义壁纸与卡片透明度、1-25周直选、高清单周/全学期课表长图导出、.ics 系统日历导出、课表离线口令分享、未交作业红点角标\n- 桌面大小组件：新增 4×2 今日+明日双列大组件，支持一键添加到桌面，新增可选通知栏常驻显示下节课\n- 权限与提醒一站式引导：合并「上课与作业提醒」单通知通道、首次启动权限+免责必读引导、小米桌面快捷方式与电池优化实时检测\n- 教务与工具升级：双列成绩考试卡片、GPA 绩点模拟器、自适应任意年份法定节假日与考完放假倒计时圆环、冬/夏季作息切换\n- 全新 SNUT 液态玻璃图标，R8 极限瘦身，零隐私多余权限，纯公益开源免费",
-  "downloadUrl": "https://github.com/wcy4435/snut-helper/releases/download/v1.6/SnutHelper-v1.6.apk",
-  "mirrorDownloadUrl": "https://gitee.com/cyw06/snut-helper/releases/download/v1.6/SnutHelper-v1.6.apk",
-  "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v1.6",
+  "releaseNotes": "v1.7 核心亮点升级：\n- 4+1 磨砂液态玻璃浮岛导航：冷银磨砂模糊 + 边缘液态折射，支持指尖拖拽切页与全局 5 大页面、考试/成绩页左右丝滑滑动，设置页可自定义浮岛长宽与浮起高度\n- 课表体验全面升级：默认极简浅色主题、今日列高亮与实时时间进度线、自定义四六级/考研/放假倒计时、免登录口令秒导入及「共同空课对比」5×7 可视化矩阵\n- 学习通作业红点联动：课表右上角红点角标避让文字不遮挡，点击直看具体 DDL；新增作业本地「忽略 / 恢复」，同步消除红点与小部件提醒\n- 4 款桌面小部件优化：2×2 综合、4×2 双列、2×2 纯作业、2×2 纯课表分栏清晰，手动刷新仅拉取学习通不扰教务网；针对一加 / OPPO / vivo 提供 3 步防误解手动引导\n- 必读新手指引与隐私守护：5 步图文教程（含用户协议与信息收集说明、3 步小部件示意图）、权限跳转气泡操作提示、教务 2 次/h 与学习通 5 次/h 严格限流（支持设置页底部自定义）\n- 新增「中午吃什么」「3D 掷硬币」等趣味校园小工具",
+  "downloadUrl": "https://github.com/wcy4435/snut-helper/releases/download/v1.7/SnutHelper-v1.7.apk",
+  "mirrorDownloadUrl": "https://gitee.com/cyw06/snut-helper/releases/download/v1.7/SnutHelper-v1.7.apk",
+  "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v1.7",
   "notices": [
     {
-      "id": "2026-12-05-v1.6-release-poster",
+      "id": "2026-12-06-v1.7-highlights-poster",
       "enabled": true,
       "mode": "once",
       "blocking": false,
-      "title": "陕理工助手 v1.6 焕新升级（含 v1.5+v1.6 一图看懂）",
-      "content": "欢迎升级至 v1.6！双主题 120fps 丝滑重构、自定义课表壁纸与高清长图导出、4×2 大号桌面小部件、状态栏常驻下节课、GPA 模拟器、自适应放假倒计时圆环与一站式权限引导。",
+      "title": "陕理工助手 v1.7 核心亮点一览",
+      "content": "4+1 磨砂液态浮岛、课表实时时间线与共同空课对比、学习通红点联动与一键忽略、4 款桌面小部件、自定义倒计时、图文新手教程与严格限流守护，一图看懂全部核心亮点！",
       "imageUrl": "https://gitee.com/cyw06/snut-helper/raw/main/update-image.jpg",
       "actionText": "",
       "actionUrl": ""

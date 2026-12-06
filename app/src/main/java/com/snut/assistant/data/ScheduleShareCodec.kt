@@ -14,6 +14,8 @@ import java.util.zip.GZIPOutputStream
 object ScheduleShareCodec {
     private const val PREFIX = "\$SNUT1:"
     private const val SUFFIX = "\$"
+    private const val MAX_DECOMPRESSED_BYTES = 1024 * 1024 // 1 MB
+    private const val MAX_COURSES = 500
 
     fun encodeToShareMessage(courses: List<CourseEntity>): String {
         val token = encodeToken(courses)
@@ -45,8 +47,25 @@ object ScheduleShareCodec {
             ?: throw IllegalArgumentException("未识别到有效的课表口令（需包含 \$SNUT1:...\$）")
         val b64 = match.groupValues[1]
         val gzBytes = Base64.decode(b64, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
-        val jsonStr = GZIPInputStream(ByteArrayInputStream(gzBytes)).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val jsonStr = GZIPInputStream(ByteArrayInputStream(gzBytes)).use { gzis ->
+            val outBuf = ByteArrayOutputStream()
+            val chunk = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val read = gzis.read(chunk)
+                if (read < 0) break
+                total += read
+                if (total > MAX_DECOMPRESSED_BYTES) {
+                    throw IllegalArgumentException("课表口令解压体积超过 1MB 上限，已拒绝解析")
+                }
+                outBuf.write(chunk, 0, read)
+            }
+            outBuf.toString(Charsets.UTF_8.name())
+        }
         val arr = JSONArray(jsonStr)
+        if (arr.length() > MAX_COURSES) {
+            throw IllegalArgumentException("课表口令包含课程条数超过上限（$MAX_COURSES），已拒绝导入")
+        }
         val out = mutableListOf<CourseEntity>()
         for (i in 0 until arr.length()) {
             val row = arr.optJSONArray(i) ?: continue

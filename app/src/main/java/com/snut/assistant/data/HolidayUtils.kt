@@ -129,12 +129,43 @@ object HolidayUtils {
         return (startIdx until endIdx).map { buildInfo(all, it, today) }
     }
 
+    const val CUSTOM_PREFIX = "CUSTOM|"
+
+    fun buildCustomCountdownKey(name: String, date: LocalDate): String {
+        val cleanName = name.trim().replace("|", "").take(8).ifBlank { "目标日" }
+        return "$CUSTOM_PREFIX$cleanName|$date"
+    }
+
+    fun parseCustomCountdown(
+        pinnedKey: String,
+        today: LocalDate = LocalDate.now()
+    ): NextHolidayInfo? {
+        if (!pinnedKey.startsWith(CUSTOM_PREFIX)) return null
+        val rest = pinnedKey.removePrefix(CUSTOM_PREFIX)
+        val sep = rest.lastIndexOf('|')
+        if (sep <= 0 || sep >= rest.lastIndex) return null
+        val name = rest.substring(0, sep).trim().ifBlank { "目标日" }
+        val date = parseLocalDate(rest.substring(sep + 1)) ?: return null
+        val left = ChronoUnit.DAYS.between(today, date).coerceAtLeast(0L)
+        val progress = (1f - left.toFloat() / 90f).coerceIn(0.08f, 1f)
+        return NextHolidayInfo(
+            key = pinnedKey,
+            name = name,
+            date = date,
+            daysRemaining = left,
+            progress = progress
+        )
+    }
+
     fun getHolidayForKey(
         pinnedKey: String,
         exams: List<ExamEntity> = emptyList(),
         customVacationDate: String = "",
         today: LocalDate = LocalDate.now()
     ): NextHolidayInfo {
+        if (pinnedKey.startsWith(CUSTOM_PREFIX)) {
+            parseCustomCountdown(pinnedKey, today)?.let { return it }
+        }
         if (pinnedKey == KEY_LAST_EXAM) {
             computeLastExamHolidayInfo(exams, customVacationDate, today)?.let { return it }
         }

@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">陕理工助手</string>
-    <string name="widget_today_desc">在桌面展示陕西理工大学今日剩余课程与上课时间</string>
-    <string name="widget_large_desc">4×2 大号课表小部件：左列展示今日待上课程，右列预览明日课程</string>
+    <string name="widget_today_desc">2×2 四宫格综合：上排 2 节待上课程 + 下排 2 项紧急作业</string>
+    <string name="widget_large_desc">4×2 双列大部件：左列今日课程，右列待交作业倒计时</string>
+    <string name="widget_homework_desc">2×2 专显待交作业：多条作业紧凑倒计时</string>
+    <string name="widget_course_only_desc">2×2 专显今日课表：当天剩余课程时间与教室</string>
 </resources>
