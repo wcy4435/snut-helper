@@ -7,11 +7,11 @@
   "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v1.7.5",
   "floatingNotice": {
     "id": "2026-12-06-cas-outage",
-    "enabled": false,
+    "enabled": true,
     "level": "warn",
-    "brief": "通知：学校统一身份认证维护中，请暂用教务直连登录",
-    "title": "临时服务通知",
-    "content": "当前学校统一身份认证系统可能出现异常，建议优先使用「教务直连（学号+密码）」登录；已有缓存课表仍可正常离线查看。",
+    "brief": "目前已知学习通作业提醒不适配无截止时间",
+    "title": "已知无截止作业适配问题",
+    "content": "后续修复，并且计划作业页面仅匹配当前学期已有课程，移除非本学期课程。",
     "actionText": "",
     "actionUrl": ""
   },
