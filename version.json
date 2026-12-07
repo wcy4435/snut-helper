@@ -17,12 +17,12 @@
   },
   "notices": [
     {
-      "id": "2026-12-06-v1.7-highlights-poster",
+      "id": "2026-12-07-v2.0-milestone-poster",
       "enabled": true,
       "mode": "once",
       "blocking": false,
-      "title": "陕理工助手 v1.7 核心亮点一览",
-      "content": "4+1 磨砂液态浮岛、课表实时时间线与共同空课对比、学习通红点联动与一键忽略、4 款桌面小部件、自定义倒计时、图文新手教程与严格限流守护，一图看懂全部核心亮点！",
+      "title": "陕理工助手 v2.0 里程碑升级一览",
+      "content": "全新 6 页动态激活引导、6 套精选主题皮肤 × 深浅双模式、强化光学折射液态玻璃浮岛、自动同步教务教学周与学分、学习通课程筛选全端联动、考前预警与应用内直连升级，一图看懂 v2.0 全部亮点！",
       "imageUrl": "https://gitee.com/cyw06/snut-helper/raw/main/update-image.jpg",
       "actionText": "",
       "actionUrl": ""
