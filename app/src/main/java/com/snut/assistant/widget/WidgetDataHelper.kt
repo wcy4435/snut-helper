@@ -115,7 +115,11 @@ internal object WidgetDataHelper {
         }
 
         val ignoredIds = store.ignoredAssignmentIds
-        val pending = allAssignments.filter { !it.isSubmitted && it.id !in ignoredIds }
+        val customFilterOn = store.customCourseFilterActive
+        val hiddenCourses = if (customFilterOn) store.hiddenAssignmentCourses else emptySet()
+        val pending = allAssignments.filter {
+            !it.isSubmitted && it.id !in ignoredIds && (!customFilterOn || it.courseName !in hiddenCourses)
+        }
         val notStarted = pending.count { it.statusText.contains("未开始") }
         val active = pending
             .filter { !it.statusText.contains("未开始") }

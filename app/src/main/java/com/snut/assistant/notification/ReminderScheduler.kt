@@ -49,8 +49,84 @@ object ReminderScheduler {
         val exams = db.examDao().getAll()
 
         scheduleCourseReminders(context, courses, store.classRemindMinutesBefore)
+        scheduleClassEndWidgetRefreshes(context, courses, store)
         scheduleHomeworkReminders(context, allAssignments, store)
         scheduleExamReminders(context, exams)
+    }
+
+    /**
+     * Schedules silent desktop widget refreshes right when each class ends (e.g. 09:50, 12:00, 15:50, 17:50, 20:50)
+     * plus next midnight 00:01 so all 4 home-screen widgets always show up-to-date remaining classes.
+     */
+    private fun scheduleClassEndWidgetRefreshes(
+        context: Context,
+        courses: List<CourseEntity>,
+        store: SessionStore
+    ) {
+        val nowMillis = System.currentTimeMillis()
+        val currentWeek = store.currentTeachingWeek
+        val isSummer = store.isSummerSchedule
+        val scheduledTimes = mutableSetOf<Long>()
+
+        for (weekOffset in 0..1) {
+            val week = (currentWeek + weekOffset).coerceIn(1, 25)
+            val weekMondayMillis = store.weekMondayStartMillis(week)
+            for (course in courses) {
+                if (!WeekUtils.isCourseActiveInWeek(course.weeksText, week)) continue
+                val endSlot = SnutScheduleClock.slot(course.endSection, isSummer)
+                val target = Calendar.getInstance().apply {
+                    timeInMillis = weekMondayMillis
+                    add(Calendar.DAY_OF_YEAR, (course.dayOfWeek - 1).coerceIn(0, 6))
+                    set(Calendar.HOUR_OF_DAY, endSlot.endHour)
+                    set(Calendar.MINUTE, endSlot.endMinute)
+                    set(Calendar.SECOND, 10)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                val triggerAt = target.timeInMillis
+                if (triggerAt > nowMillis && triggerAt - nowMillis <= 8L * 24L * 3600_000L) {
+                    scheduledTimes.add(triggerAt)
+                }
+            }
+        }
+
+        // Also schedule tomorrow 00:01 so widgets roll over cleanly at midnight
+        val tomorrow = Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 1)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        scheduledTimes.add(tomorrow.timeInMillis)
+
+        for (triggerAt in scheduledTimes) {
+            val reqCode = ("widget_end_$triggerAt").hashCode()
+            scheduleWidgetRefreshAlarm(context, triggerAt, reqCode)
+        }
+    }
+
+    private fun scheduleWidgetRefreshAlarm(
+        context: Context,
+        triggerAtMillis: Long,
+        requestCode: Int
+    ) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(context, ReminderReceiver::class.java).apply {
+            putExtra(ReminderReceiver.EXTRA_WIDGET_REFRESH, true)
+            putExtra(ReminderReceiver.EXTRA_ID, requestCode)
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
+        if (canExact) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+        } else {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+        }
     }
 
     fun cancelHomeworkAlarms(context: Context, assignmentId: String) {

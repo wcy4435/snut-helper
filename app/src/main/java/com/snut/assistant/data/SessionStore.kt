@@ -221,6 +221,11 @@ class SessionStore(context: Context) {
         get() = prefs.getInt(KEY_THEME_MODE, 1).coerceIn(0, 2)
         set(value) = prefs.edit().putInt(KEY_THEME_MODE, value.coerceIn(0, 2)).apply()
 
+    // 0 = Glacier Blue, 1 = Porcelain Macaron, 2 = Sakura Peach, 3 = Matcha Forest, 4 = Warm Morandi, 5 = Violet Nebula
+    var appSkin: Int
+        get() = prefs.getInt(KEY_APP_SKIN, 0).coerceIn(0, 5)
+        set(value) = prefs.edit().putInt(KEY_APP_SKIN, value.coerceIn(0, 5)).apply()
+
     var navBarWidthDp: Int
         get() = prefs.getInt(KEY_NAV_BAR_WIDTH_DP, 228).coerceIn(180, 280)
         set(value) = prefs.edit().putInt(KEY_NAV_BAR_WIDTH_DP, value.coerceIn(180, 280)).apply()
@@ -236,6 +241,52 @@ class SessionStore(context: Context) {
     var ignoredAssignmentIds: Set<String>
         get() = prefs.getStringSet(KEY_IGNORED_ASSIGNMENT_IDS, emptySet())?.toSet() ?: emptySet()
         set(value) = prefs.edit().putStringSet(KEY_IGNORED_ASSIGNMENT_IDS, value.toSet()).apply()
+
+    // User's custom hidden Chaoxing course names (empty = no custom exclusion; takes highest priority over auto-matching)
+    var hiddenAssignmentCourses: Set<String>
+        get() = prefs.getStringSet(KEY_HIDDEN_ASSIGNMENT_COURSES, emptySet())?.toSet() ?: emptySet()
+        set(value) = prefs.edit().putStringSet(KEY_HIDDEN_ASSIGNMENT_COURSES, value.toSet()).apply()
+
+    // Whether the user has explicitly configured custom course selection
+    var customCourseFilterActive: Boolean
+        get() = prefs.getBoolean(KEY_CUSTOM_COURSE_FILTER_ACTIVE, false)
+        set(value) = prefs.edit().putBoolean(KEY_CUSTOM_COURSE_FILTER_ACTIVE, value).apply()
+
+    // Pinned exam IDs, custom exam order, exam sort mode (0=default/custom, 1=credit desc, 2=credit asc), and course credit map
+    var pinnedExamIds: Set<String>
+        get() = prefs.getStringSet(KEY_PINNED_EXAM_IDS, emptySet())?.toSet() ?: emptySet()
+        set(value) = prefs.edit().putStringSet(KEY_PINNED_EXAM_IDS, value.toSet()).apply()
+
+    var examOrderIds: List<String>
+        get() = prefs.getString(KEY_EXAM_ORDER_IDS, "").orEmpty()
+            .split(',').map { it.trim() }.filter { it.isNotBlank() }
+        set(value) = prefs.edit().putString(KEY_EXAM_ORDER_IDS, value.joinToString(",")).apply()
+
+    var examSortMode: Int
+        get() = prefs.getInt(KEY_EXAM_SORT_MODE, 0).coerceIn(0, 2)
+        set(value) = prefs.edit().putInt(KEY_EXAM_SORT_MODE, value.coerceIn(0, 2)).apply()
+
+    var courseCreditsMap: Map<String, Float>
+        get() {
+            val raw = prefs.getString(KEY_COURSE_CREDITS_JSON, "").orEmpty()
+            if (raw.isBlank()) return emptyMap()
+            return runCatching {
+                val obj = org.json.JSONObject(raw)
+                val out = mutableMapOf<String, Float>()
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = obj.optDouble(k, -1.0).toFloat()
+                    if (k.isNotBlank() && v > 0f) out[k] = v
+                }
+                out
+            }.getOrDefault(emptyMap())
+        }
+        set(value) {
+            val obj = org.json.JSONObject()
+            value.forEach { (k, v) -> if (k.isNotBlank() && v > 0f) obj.put(k, v.toDouble()) }
+            prefs.edit().putString(KEY_COURSE_CREDITS_JSON, obj.toString()).apply()
+        }
 
     var snutMaxPerHour: Int
         get() = prefs.getInt(KEY_SNUT_MAX_PER_HOUR, DEFAULT_SNUT_MAX_PER_HOUR).coerceIn(1, 10)
@@ -364,12 +415,19 @@ class SessionStore(context: Context) {
         private const val KEY_PERSISTENT_NEXT_CLASS = "persistent_next_class_notice"
         private const val KEY_CUSTOM_VACATION_DATE = "custom_vacation_date"
         private const val KEY_PERMISSION_ONBOARDING_DONE = "permission_onboarding_done"
-        private const val KEY_FEATURE_ONBOARDING_DONE = "feature_onboarding_done"
+        private const val KEY_FEATURE_ONBOARDING_DONE = "feature_onboarding_done_v2"
         private const val KEY_THEME_MODE = "app_theme_mode"
+        private const val KEY_APP_SKIN = "app_skin_id"
         private const val KEY_NAV_BAR_WIDTH_DP = "nav_bar_width_dp"
         private const val KEY_NAV_BAR_HEIGHT_DP = "nav_bar_height_dp"
         private const val KEY_NAV_BAR_BOTTOM_OFFSET_DP = "nav_bar_bottom_offset_dp"
         private const val KEY_IGNORED_ASSIGNMENT_IDS = "ignored_assignment_ids"
+        private const val KEY_HIDDEN_ASSIGNMENT_COURSES = "hidden_assignment_courses"
+        private const val KEY_CUSTOM_COURSE_FILTER_ACTIVE = "custom_course_filter_active"
+        private const val KEY_PINNED_EXAM_IDS = "pinned_exam_ids"
+        private const val KEY_EXAM_ORDER_IDS = "exam_order_ids"
+        private const val KEY_EXAM_SORT_MODE = "exam_sort_mode"
+        private const val KEY_COURSE_CREDITS_JSON = "course_credits_json"
         private const val KEY_SNUT_SYNC_TIMESTAMPS = "snut_sync_rate_timestamps"
         private const val KEY_CX_SYNC_TIMESTAMPS = "chaoxing_sync_rate_timestamps"
         private const val KEY_SNUT_MAX_PER_HOUR = "snut_max_per_hour"

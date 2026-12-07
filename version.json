@@ -1,10 +1,10 @@
 {
-  "version": "1.7.5",
+  "version": "2.0",
   "minSupportedVersion": "1.6",
-  "releaseNotes": "v1.7.5 体验优化与关键修复：\n- 新增应用内直接下载更新：内置高速下载进度条与系统安装器直连，不再依赖外部浏览器，避免浏览器拦截 APK 下载\n- 教务登录体验升级：新增教务直连与统一身份认证说明，修复统一认证网页（authserver.snut.edu.cn）明文拦截问题；统一认证掉登录态后，课表与考试/成绩页顶部同步提醒重新登录\n- 修复学习通已完成/已忽略作业刷新消失后仍弹出旧提醒的 Bug（重排自动清理旧闹钟 + 触发前二次校验）\n- 新增全局顶部悬浮通知条：每小时自动检测临时通知，学校系统维护或异常时第一时间触达，点击可看详情\n- 权限引导按品牌精准适配：ColorOS / 鸿蒙标注「横幅通知」，OriginOS / HyperOS / One UI 同步对应系统真实路径\n- 反馈弹窗新增联系方式类型选择（QQ/微信/邮箱/手机号），未填联系方式时弹出本地无后端提示确认",
-  "downloadUrl": "https://github.com/wcy4435/snut-helper/releases/download/v1.7.5/SnutHelper-v1.7.5.apk",
-  "mirrorDownloadUrl": "https://gitee.com/cyw06/snut-helper/releases/download/v1.7.5/SnutHelper-v1.7.5.apk",
-  "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v1.7.5",
+  "releaseNotes": "v2.0 里程碑大版本重磅升级：\n- 全新 6 页「手机激活式」动态 OOBE 引导：流光极光背景、3D 景深滑页视差与双环脉冲动效，全面阐释「隐私优先 · 数据留在本地」\n- 6 套精选主题皮肤 × 深浅双模式：新增「冰川蓝 / 瓷白马卡龙 / 樱花蜜桃 / 森系抹茶 / 奶油莫兰迪 / 紫罗兰星云」，与浅色/暗黑/跟随系统自由叠加\n- 底部液态玻璃浮岛全面强化：通透光学折射 + 边缘色散高光，支持长宽与浮起高度自由调节\n- 教务课表深度升级：自动从教务首页同步真实教学周与课程学分、三段式清晰时间轴（开始/节次/结束时间）、每节课下课自动静默刷新 4 款桌面小部件\n- 学习通作业体验革新：修复无截止时间作业误判为开始时间并标「已截止」的问题；新增最高优先级「⚙️ 课程筛选」弹窗，同步联动课表红点与全部桌面小部件\n- 考试页智能升级：支持置顶、按学分升降序排布、≤3 天开考红/橙倒计时预警与已考完自动灰显沉底\n- 内置应用内高速下载升级（不再怕浏览器拦截）、全局顶部悬浮通知与代码 7 大模块架构重构",
+  "downloadUrl": "https://github.com/wcy4435/snut-helper/releases/download/v2.0/SnutHelper-v2.0.apk",
+  "mirrorDownloadUrl": "https://gitee.com/cyw06/snut-helper/releases/download/v2.0/SnutHelper-v2.0.apk",
+  "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v2.0",
   "floatingNotice": {
     "id": "2026-12-06-cas-outage",
     "enabled": false,

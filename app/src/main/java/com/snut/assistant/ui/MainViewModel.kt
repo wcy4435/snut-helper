@@ -71,6 +71,7 @@ data class AccountUiState(
     val scheduleCardAlpha: Float = 0.90f,
     val persistentNextClassNotice: Boolean = false,
     val themeMode: Int = 1,
+    val appSkin: Int = 0,
     val navBarWidthDp: Int = 228,
     val navBarHeightDp: Int = 52,
     val navBarBottomOffsetDp: Int = 28,
@@ -78,6 +79,8 @@ data class AccountUiState(
     val cxMaxPerHour: Int = 5,
     val snutSessionExpired: Boolean = false,
     val ignoredAssignmentIds: Set<String> = emptySet(),
+    val hiddenAssignmentCourses: Set<String> = emptySet(),
+    val customCourseFilterActive: Boolean = false,
     val usageStats: AppUsageStats? = null
 )
 
@@ -124,13 +127,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             scheduleCardAlpha = store.scheduleCardAlpha,
             persistentNextClassNotice = store.persistentNextClassNotice,
             themeMode = store.themeMode,
+            appSkin = store.appSkin,
             navBarWidthDp = store.navBarWidthDp,
             navBarHeightDp = store.navBarHeightDp,
             navBarBottomOffsetDp = store.navBarBottomOffsetDp,
             snutMaxPerHour = store.snutMaxPerHour,
             cxMaxPerHour = store.cxMaxPerHour,
             snutSessionExpired = store.snutSessionExpired,
-            ignoredAssignmentIds = store.ignoredAssignmentIds
+            ignoredAssignmentIds = store.ignoredAssignmentIds,
+            hiddenAssignmentCourses = store.hiddenAssignmentCourses,
+            customCourseFilterActive = store.customCourseFilterActive
         )
     )
     val uiState: StateFlow<AccountUiState> = _uiState.asStateFlow()
@@ -202,6 +208,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             if (forceShow) {
                 _uiState.value = _uiState.value.copy(isCheckingNotice = true)
+                store.dismissedFloatingNoticeId = ""
+                checkFloatingNotice()
             }
             val notices = UpdateChecker.fetchRemoteNotices()
             val primary = notices.firstOrNull()
@@ -252,6 +260,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             store.dismissedFloatingNoticeId = id
         }
         _uiState.value = _uiState.value.copy(activeFloatingNotice = null)
+    }
+
+    fun updateCustomCourseFilter(active: Boolean, hiddenCourses: Set<String>) {
+        store.customCourseFilterActive = active
+        store.hiddenAssignmentCourses = hiddenCourses
+        _uiState.value = _uiState.value.copy(
+            customCourseFilterActive = active,
+            hiddenAssignmentCourses = hiddenCourses
+        )
+        TodayCourseWidgetProvider.updateAllWidgets(getApplication())
     }
 
     fun checkForUpdate(silent: Boolean = false) {
@@ -350,6 +368,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _uiState.value = _uiState.value.copy(
                         isSyncing = _uiState.value.isSyncingChaoxing,
                         isSyncingSnut = false,
+                        currentTeachingWeek = store.currentTeachingWeek,
                         snutSyncStatus = if (msgs.isNotEmpty()) msgs.joinToString(" · ") else "已连接教务"
                     )
                 }
@@ -489,6 +508,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.value = _uiState.value.copy(
                 isSyncing = false,
                 snutSessionExpired = false,
+                currentTeachingWeek = store.currentTeachingWeek,
                 statusMessage = if (msgs.isNotEmpty()) "同步完成：${msgs.joinToString("、")}" else "会话已保存"
             )
         }
@@ -570,6 +590,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             isSyncingSnut = false,
                             snutLoggedIn = store.hasSnutSession(),
                             snutSessionExpired = snutExpired,
+                            currentTeachingWeek = store.currentTeachingWeek,
                             snutSyncStatus = msgs.joinToString(" · ")
                         )
                     } else {
@@ -676,6 +697,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 isSyncingSnut = false,
                 snutLoggedIn = store.hasSnutSession(),
                 snutSessionExpired = snutExpired,
+                currentTeachingWeek = store.currentTeachingWeek,
                 studentName = store.studentName,
                 studentMajor = store.studentMajor,
                 studentEnrollDate = store.studentEnrollDate,
@@ -992,6 +1014,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val safe = mode.coerceIn(0, 2)
         store.themeMode = safe
         _uiState.value = _uiState.value.copy(themeMode = safe)
+    }
+
+    fun updateAppSkin(skin: Int) {
+        val safe = skin.coerceIn(0, 5)
+        store.appSkin = safe
+        _uiState.value = _uiState.value.copy(appSkin = safe)
     }
 
     fun updateNavBarWidthDp(dp: Int) {

@@ -359,11 +359,11 @@ class ChaoxingSyncService(private val sessionStore: SessionStore) {
                 ?.text()?.trim().orEmpty()
 
             val (deadlineMillis, deadlineLabel) = if (timeHint.isNotBlank()) {
-                parseDeadlineText(timeHint)
+                parseDeadlineText(timeHint, allowBareTimestamp = true)
             } else if (!isSubmitted && detailUrl.startsWith("http")) {
                 fetchDeadlineFromDetail(cookies, detailUrl)
             } else {
-                null to "未提供截止时间"
+                null to "无截止时间"
             }
 
             items.add(
@@ -459,29 +459,60 @@ class ChaoxingSyncService(private val sessionStore: SessionStore) {
                 .build()
             val html = HttpClients.shared.newCall(req).execute().use { it.body?.string().orEmpty() }
             val text = Jsoup.parse(html).text()
-            parseDeadlineText(text)
+            // Detail pages always contain "开始时间" / "发布时间"; never fall back to bare timestamps!
+            parseDeadlineText(text, allowBareTimestamp = false)
         } catch (_: Exception) {
-            null to "未解析到截止时间"
+            null to "无截止时间"
         }
     }
 
-    internal fun parseDeadlineText(text: String): Pair<Long?, String> {
-        val fullMatch = Regex("""(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})""").findAll(text).lastOrNull()
-        if (fullMatch != null) {
-            val raw = fullMatch.groupValues[1]
-            val millis = tryParseDate(raw, "yyyy-MM-dd HH:mm")
-            return millis to raw
+    internal fun parseDeadlineText(
+        text: String,
+        allowBareTimestamp: Boolean = true
+    ): Pair<Long?, String> {
+        val clean = text.replace('\u00A0', ' ').trim()
+        if (clean.isBlank()) return null to "无截止时间"
+
+        // 1. Explicit "no deadline" markers (e.g. 截止时间：无 / 不限 / 暂无)
+        val noDeadlineRegex = Regex("""(?:截止时间|结束时间|提交截止|作答截止|截止日期)\s*[:：]?\s*(?:无|不限|无限制|暂无|永久|长期|—|-{2,})""")
+        if (noDeadlineRegex.containsMatchIn(clean)) {
+            return null to "无截止时间"
         }
 
-        val shortMatch = Regex("""(\d{2}-\d{2}\s+\d{2}:\d{2})""").findAll(text).lastOrNull()
-        if (shortMatch != null) {
-            val raw = shortMatch.groupValues[1]
+        // 2. Explicit deadline timestamp labeled with 截止/结束/至
+        val labeledFull = Regex("""(?:截止时间|结束时间|提交截止|作答截止|截止日期|截止|结束|至)\s*[:：]?\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})""")
+            .findAll(clean).lastOrNull()
+        if (labeledFull != null) {
+            val raw = labeledFull.groupValues[1]
+            return tryParseDate(raw, "yyyy-MM-dd HH:mm") to raw
+        }
+
+        val labeledShort = Regex("""(?:截止时间|结束时间|提交截止|作答截止|截止日期|截止|结束|至)\s*[:：]?\s*(\d{2}-\d{2}\s+\d{2}:\d{2})""")
+            .findAll(clean).lastOrNull()
+        if (labeledShort != null) {
+            val raw = labeledShort.groupValues[1]
             val year = Calendar.getInstance().get(Calendar.YEAR)
-            val millis = tryParseDate("$year-$raw", "yyyy-MM-dd HH:mm")
-            return millis to "$year-$raw"
+            return tryParseDate("$year-$raw", "yyyy-MM-dd HH:mm") to "$year-$raw"
         }
 
-        val remainDaysHours = Regex("""剩余\s*(\d+)\s*天(?:\s*(\d+)\s*小时)?""").find(text)
+        // 3. Explicit start~end time range -> take the END timestamp
+        val rangeFull = Regex("""\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}\s*[~～至—-]+\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})""")
+            .find(clean)
+        if (rangeFull != null) {
+            val raw = rangeFull.groupValues[1]
+            return tryParseDate(raw, "yyyy-MM-dd HH:mm") to raw
+        }
+
+        val rangeShort = Regex("""\d{2}-\d{2}\s+\d{2}:\d{2}\s*[~～至—-]+\s*(\d{2}-\d{2}\s+\d{2}:\d{2})""")
+            .find(clean)
+        if (rangeShort != null) {
+            val raw = rangeShort.groupValues[1]
+            val year = Calendar.getInstance().get(Calendar.YEAR)
+            return tryParseDate("$year-$raw", "yyyy-MM-dd HH:mm") to "$year-$raw"
+        }
+
+        // 4. Relative remaining countdown ("剩余 X 天 Y 小时")
+        val remainDaysHours = Regex("""剩余\s*(\d+)\s*天(?:\s*(\d+)\s*小时)?""").find(clean)
         if (remainDaysHours != null) {
             val days = remainDaysHours.groupValues[1].toLongOrNull() ?: 0L
             val hours = remainDaysHours.groupValues[2].toLongOrNull() ?: 0L
@@ -490,19 +521,44 @@ class ChaoxingSyncService(private val sessionStore: SessionStore) {
             return target to label
         }
 
-        val remainHours = Regex("""剩余\s*(\d+)\s*小时""").find(text)?.groupValues?.getOrNull(1)?.toLongOrNull()
+        val remainHours = Regex("""剩余\s*(\d+)\s*小时""").find(clean)?.groupValues?.getOrNull(1)?.toLongOrNull()
         if (remainHours != null) {
             val target = System.currentTimeMillis() + remainHours * 3600_000L
             return target to "约 ${remainHours} 小时后截止"
         }
 
-        val remainMins = Regex("""剩余\s*(\d+)\s*分钟""").find(text)?.groupValues?.getOrNull(1)?.toLongOrNull()
+        val remainMins = Regex("""剩余\s*(\d+)\s*分钟""").find(clean)?.groupValues?.getOrNull(1)?.toLongOrNull()
         if (remainMins != null) {
             val target = System.currentTimeMillis() + remainMins * 60_000L
             return target to "约 ${remainMins} 分钟后截止"
         }
 
-        return null to "未提供截止时间"
+        // 5. Bare timestamp fallback ONLY on compact list card hints and NEVER if labeled as start/publish time
+        if (allowBareTimestamp) {
+            val isStartOnly = Regex("""(?:开始时间|开始于|开放时间|发布时间|创建时间|提交时间|开始\s*[:：]|发布\s*[:：])""").containsMatchIn(clean) &&
+                !Regex("""(?:截止|结束|到期)""").containsMatchIn(clean)
+            if (!isStartOnly) {
+                val fullMatch = Regex("""(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})""").findAll(clean).lastOrNull()
+                if (fullMatch != null) {
+                    val raw = fullMatch.groupValues[1]
+                    val before = clean.substring(0, fullMatch.range.first).takeLast(12)
+                    if (!Regex("""(?:开始|开放|发布|创建|提交)""").containsMatchIn(before)) {
+                        return tryParseDate(raw, "yyyy-MM-dd HH:mm") to raw
+                    }
+                }
+                val shortMatch = Regex("""(\d{2}-\d{2}\s+\d{2}:\d{2})""").findAll(clean).lastOrNull()
+                if (shortMatch != null) {
+                    val raw = shortMatch.groupValues[1]
+                    val before = clean.substring(0, shortMatch.range.first).takeLast(12)
+                    if (!Regex("""(?:开始|开放|发布|创建|提交)""").containsMatchIn(before)) {
+                        val year = Calendar.getInstance().get(Calendar.YEAR)
+                        return tryParseDate("$year-$raw", "yyyy-MM-dd HH:mm") to "$year-$raw"
+                    }
+                }
+            }
+        }
+
+        return null to "无截止时间"
     }
 
     private fun tryParseDate(input: String, pattern: String): Long? {

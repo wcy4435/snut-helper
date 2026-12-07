@@ -28,8 +28,8 @@ android {
         applicationId = "com.snut.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.7.5"
+        versionCode = 11
+        versionName = "2.0"
         manifestPlaceholders["appLabel"] = "陕理工助手"
         buildConfigField("String", "CAMPUS_NET_KEY_B64", "\"${signingProp("CAMPUS_NET_KEY_B64")}\"")
     }

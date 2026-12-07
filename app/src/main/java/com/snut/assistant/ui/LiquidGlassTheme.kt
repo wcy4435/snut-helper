@@ -84,8 +84,70 @@ import com.kyant.backdrop.effects.vibrancy
 import com.snut.assistant.data.NextHolidayInfo
 
 @Immutable
+data class AppSkinMeta(
+    val id: Int,
+    val name: String,
+    val subtitle: String,
+    val accent: Color,
+    val previewBg: Color,
+    val swatchDots: List<Color>
+)
+
+val AppSkins = listOf(
+    AppSkinMeta(
+        id = 0,
+        name = "冰川蓝",
+        subtitle = "经典通透",
+        accent = Color(0xFF1677FF),
+        previewBg = Color(0xFFECEFF4),
+        swatchDots = listOf(Color(0xFF1677FF), Color(0xFF0F766E), Color(0xFF6D28D9))
+    ),
+    AppSkinMeta(
+        id = 1,
+        name = "瓷白马卡龙",
+        subtitle = "柔雾粉彩",
+        accent = Color(0xFF2555E8),
+        previewBg = Color(0xFFF5F7FA),
+        swatchDots = listOf(Color(0xFFF6F0D2), Color(0xFFDCEBF9), Color(0xFFF8DFE4))
+    ),
+    AppSkinMeta(
+        id = 2,
+        name = "樱花蜜桃",
+        subtitle = "温柔甜粉",
+        accent = Color(0xFFE11D48),
+        previewBg = Color(0xFFFDF5F7),
+        swatchDots = listOf(Color(0xFFFCE7F3), Color(0xFFFFEDD5), Color(0xFFF3E8FF))
+    ),
+    AppSkinMeta(
+        id = 3,
+        name = "森系抹茶",
+        subtitle = "清新护眼",
+        accent = Color(0xFF059669),
+        previewBg = Color(0xFFF2F8F5),
+        swatchDots = listOf(Color(0xFFD1FAE5), Color(0xFFECFCCB), Color(0xFFE0F2FE))
+    ),
+    AppSkinMeta(
+        id = 4,
+        name = "奶油莫兰迪",
+        subtitle = "暖纸质感",
+        accent = Color(0xFFD97706),
+        previewBg = Color(0xFFF8F5F0),
+        swatchDots = listOf(Color(0xFFF5EBD8), Color(0xFFE8DFD5), Color(0xFFDFEAE6))
+    ),
+    AppSkinMeta(
+        id = 5,
+        name = "紫罗兰星云",
+        subtitle = "梦幻靛紫",
+        accent = Color(0xFF7C3AED),
+        previewBg = Color(0xFFF6F4FC),
+        swatchDots = listOf(Color(0xFFEDE9FE), Color(0xFFE0E7FF), Color(0xFFFCE7F3))
+    )
+)
+
+@Immutable
 data class SnutDesignTokens(
     val isDark: Boolean,
+    val skinId: Int = 0,
     val canvasBg: Color,
     val cardBg: Color,
     val cardBorder: Color,
@@ -97,11 +159,32 @@ data class SnutDesignTokens(
     val accent: Color,
     val accentSoft: Color,
     val gridHeaderBg: Color,
-    val gridLine: Color
+    val gridLine: Color,
+    val softBorderlessCards: Boolean = false,
+    val courseAccentPalette: List<Color> = DefaultLightCourseAccents,
+    val courseBgPalette: List<Color> = DefaultLightCourseBgs
+)
+
+private val DefaultLightCourseAccents = listOf(
+    Color(0xFF1D4ED8), Color(0xFF0F766E), Color(0xFF6D28D9), Color(0xFFB45309),
+    Color(0xFFBE185D), Color(0xFF0369A1), Color(0xFF15803D)
+)
+private val DefaultLightCourseBgs = listOf(
+    Color(0xFFEAF2FF), Color(0xFFE6F7F5), Color(0xFFF3EEFF), Color(0xFFFEF3E2),
+    Color(0xFFFCEBF3), Color(0xFFE6F4FE), Color(0xFFE9F8EE)
+)
+private val DefaultDarkCourseAccents = listOf(
+    Color(0xFF7DD3FC), Color(0xFF5EEAD4), Color(0xFFC4B5FD), Color(0xFFFCD34D),
+    Color(0xFFF9A8D4), Color(0xFF93C5FD), Color(0xFF86EFAC)
+)
+private val DefaultDarkCourseBgs = listOf(
+    Color(0x2E38BDF8), Color(0x2E2DD4BF), Color(0x2EA78BFA), Color(0x2EFBBF24),
+    Color(0x2EF472B6), Color(0x2E60A5FA), Color(0x2E4ADE80)
 )
 
 val LightSnutTokens = SnutDesignTokens(
     isDark = false,
+    skinId = 0,
     canvasBg = Color(0xFFECEFF4),
     cardBg = Color(0xFFFFFFFF),
     cardBorder = Color(0xFFDCE2EC),
@@ -118,6 +201,7 @@ val LightSnutTokens = SnutDesignTokens(
 
 val DarkSnutTokens = SnutDesignTokens(
     isDark = true,
+    skinId = 0,
     canvasBg = Color(0xFF0A0F1E),
     cardBg = Color(0xFF141D31),
     cardBorder = Color(0x33FFFFFF),
@@ -129,22 +213,200 @@ val DarkSnutTokens = SnutDesignTokens(
     accent = Color(0xFF38BDF8),
     accentSoft = Color(0x2E38BDF8),
     gridHeaderBg = Color(0xFF11192C),
-    gridLine = Color(0x18FFFFFF)
+    gridLine = Color(0x18FFFFFF),
+    courseAccentPalette = DefaultDarkCourseAccents,
+    courseBgPalette = DefaultDarkCourseBgs
 )
+
+fun snutDesignTokens(isDark: Boolean, skinId: Int): SnutDesignTokens {
+    val safe = skinId.coerceIn(0, 5)
+    if (isDark) {
+        return when (safe) {
+            1 -> DarkSnutTokens.copy(
+                skinId = 1,
+                canvasBg = Color(0xFF0C111D),
+                accent = Color(0xFF60A5FA),
+                accentSoft = Color(0x2E60A5FA),
+                softBorderlessCards = true
+            )
+            2 -> DarkSnutTokens.copy(
+                skinId = 2,
+                canvasBg = Color(0xFF160D14),
+                cardBg = Color(0xFF21141E),
+                surfaceMuted = Color(0xFF2B1A27),
+                accent = Color(0xFFFB7185),
+                accentSoft = Color(0x2EFB7185),
+                gridHeaderBg = Color(0xFF1B1019),
+                softBorderlessCards = true
+            )
+            3 -> DarkSnutTokens.copy(
+                skinId = 3,
+                canvasBg = Color(0xFF0B1612),
+                cardBg = Color(0xFF13241D),
+                surfaceMuted = Color(0xFF1A3027),
+                accent = Color(0xFF34D399),
+                accentSoft = Color(0x2E34D399),
+                gridHeaderBg = Color(0xFF0F1D17),
+                softBorderlessCards = true
+            )
+            4 -> DarkSnutTokens.copy(
+                skinId = 4,
+                canvasBg = Color(0xFF15120E),
+                cardBg = Color(0xFF211C16),
+                surfaceMuted = Color(0xFF2C251D),
+                accent = Color(0xFFFBBF24),
+                accentSoft = Color(0x2EFBBF24),
+                gridHeaderBg = Color(0xFF1A1611),
+                softBorderlessCards = true
+            )
+            5 -> DarkSnutTokens.copy(
+                skinId = 5,
+                canvasBg = Color(0xFF110D1D),
+                cardBg = Color(0xFF1B152E),
+                surfaceMuted = Color(0xFF241D3D),
+                accent = Color(0xFFA78BFA),
+                accentSoft = Color(0x2EA78BFA),
+                gridHeaderBg = Color(0xFF161126),
+                softBorderlessCards = true
+            )
+            else -> DarkSnutTokens
+        }
+    }
+
+    return when (safe) {
+        // 1: Porcelain Macaron (inspired by ultra-clean borderless pastel schedule aesthetics)
+        1 -> LightSnutTokens.copy(
+            skinId = 1,
+            canvasBg = Color(0xFFF5F7FA),
+            cardBg = Color(0xFFFFFFFF),
+            cardBorder = Color(0xFFEAECEF),
+            surfaceMuted = Color(0xFFEDF1F7),
+            surfaceSubtle = Color(0xFFF8FAFC),
+            divider = Color(0xFFEDEFF3),
+            accent = Color(0xFF2555E8),
+            accentSoft = Color(0xFFE8EEFF),
+            gridHeaderBg = Color(0xFFFFFFFF),
+            gridLine = Color(0xFFF0F2F5),
+            softBorderlessCards = true,
+            courseBgPalette = listOf(
+                Color(0xFFF6F0D2), Color(0xFFDCEBF9), Color(0xFFF8E7D8), Color(0xFFF8DFE4),
+                Color(0xFFDDF5E2), Color(0xFFECE4FA), Color(0xFFE1F3F5)
+            ),
+            courseAccentPalette = listOf(
+                Color(0xFF6B5314), Color(0xFF1B4D7E), Color(0xFF7A3E1D), Color(0xFF7F293B),
+                Color(0xFF1B5E38), Color(0xFF4A2E7E), Color(0xFF145B63)
+            )
+        )
+        // 2: Sakura Peach
+        2 -> LightSnutTokens.copy(
+            skinId = 2,
+            canvasBg = Color(0xFFFDF5F7),
+            cardBg = Color(0xFFFFFFFF),
+            cardBorder = Color(0xFFF5DFE6),
+            surfaceMuted = Color(0xFFFCEAF0),
+            surfaceSubtle = Color(0xFFFFF8FA),
+            divider = Color(0xFFF7E5EB),
+            accent = Color(0xFFE11D48),
+            accentSoft = Color(0xFFFFE4EC),
+            gridHeaderBg = Color(0xFFFFFAFB),
+            gridLine = Color(0xFFF8EAF0),
+            softBorderlessCards = true,
+            courseBgPalette = listOf(
+                Color(0xFFFCE7F3), Color(0xFFFFEDD5), Color(0xFFF3E8FF), Color(0xFFFFE4E6),
+                Color(0xFFFEF3C7), Color(0xFFE0F2FE), Color(0xFFDCFCE7)
+            ),
+            courseAccentPalette = listOf(
+                Color(0xFF9D174D), Color(0xFF9A3412), Color(0xFF6B21A8), Color(0xFF9F1239),
+                Color(0xFF92400E), Color(0xFF075985), Color(0xFF166534)
+            )
+        )
+        // 3: Matcha Forest
+        3 -> LightSnutTokens.copy(
+            skinId = 3,
+            canvasBg = Color(0xFFF2F8F5),
+            cardBg = Color(0xFFFFFFFF),
+            cardBorder = Color(0xFFDAEBE2),
+            surfaceMuted = Color(0xFFE5F3EC),
+            surfaceSubtle = Color(0xFFF6FBF8),
+            divider = Color(0xFFE2F0E9),
+            accent = Color(0xFF059669),
+            accentSoft = Color(0xFFD1FAE5),
+            gridHeaderBg = Color(0xFFF7FCF9),
+            gridLine = Color(0xFFE6F2EC),
+            softBorderlessCards = true,
+            courseBgPalette = listOf(
+                Color(0xFFD1FAE5), Color(0xFFECFCCB), Color(0xFFE0F2FE), Color(0xFFFEF3C7),
+                Color(0xFFCCFBF1), Color(0xFFE0E7FF), Color(0xFFFCE7F3)
+            ),
+            courseAccentPalette = listOf(
+                Color(0xFF065F46), Color(0xFF3F6212), Color(0xFF075985), Color(0xFF92400E),
+                Color(0xFF115E59), Color(0xFF3730A3), Color(0xFF9D174D)
+            )
+        )
+        // 4: Warm Morandi Cream
+        4 -> LightSnutTokens.copy(
+            skinId = 4,
+            canvasBg = Color(0xFFF8F5F0),
+            cardBg = Color(0xFFFFFDF9),
+            cardBorder = Color(0xFFEAE2D6),
+            surfaceMuted = Color(0xFFF1EAE0),
+            surfaceSubtle = Color(0xFFFAF7F2),
+            divider = Color(0xFFEDE6DC),
+            accent = Color(0xFFD97706),
+            accentSoft = Color(0xFFFEF3C7),
+            gridHeaderBg = Color(0xFFFFFDFA),
+            gridLine = Color(0xFFF0EAE0),
+            softBorderlessCards = true,
+            courseBgPalette = listOf(
+                Color(0xFFF5EBD8), Color(0xFFE4ECE8), Color(0xFFF2E2DC), Color(0xFFE5EAF2),
+                Color(0xFFEDE6F2), Color(0xFFF5E8CE), Color(0xFFE2ECEF)
+            ),
+            courseAccentPalette = listOf(
+                Color(0xFF6B4E1B), Color(0xFF2F5446), Color(0xFF733C2B), Color(0xFF2D4363),
+                Color(0xFF4F3866), Color(0xFF704C15), Color(0xFF254E5A)
+            )
+        )
+        // 5: Violet Nebula
+        5 -> LightSnutTokens.copy(
+            skinId = 5,
+            canvasBg = Color(0xFFF6F4FC),
+            cardBg = Color(0xFFFFFFFF),
+            cardBorder = Color(0xFFE5DFF6),
+            surfaceMuted = Color(0xFFEDE9FA),
+            surfaceSubtle = Color(0xFFFAF8FF),
+            divider = Color(0xFFEBE6F8),
+            accent = Color(0xFF7C3AED),
+            accentSoft = Color(0xFFEDE9FE),
+            gridHeaderBg = Color(0xFFFBFAFF),
+            gridLine = Color(0xFFEEEAF9),
+            softBorderlessCards = true,
+            courseBgPalette = listOf(
+                Color(0xFFEDE9FE), Color(0xFFE0E7FF), Color(0xFFFCE7F3), Color(0xFFE0F2FE),
+                Color(0xFFFAE8FF), Color(0xFFD1FAE5), Color(0xFFFEF3C7)
+            ),
+            courseAccentPalette = listOf(
+                Color(0xFF5B21B6), Color(0xFF3730A3), Color(0xFF9D174D), Color(0xFF075985),
+                Color(0xFF86198F), Color(0xFF065F46), Color(0xFF92400E)
+            )
+        )
+        else -> LightSnutTokens
+    }
+}
 
 val LocalSnutColors = compositionLocalOf { LightSnutTokens }
 val LocalGlassBackdrop = compositionLocalOf<Backdrop?> { null }
 
 /**
- * Unified Theme A (Clean System White) + Theme B (Dark Liquid Glass) canvas background.
+ * Unified multi-skin + Light/Dark canvas background.
  * Zero offscreen backdrop copies so scrolling & HorizontalPager stay locked at 120fps.
  */
 @Composable
 fun LiquidGlassCanvasBackground(
     isDark: Boolean = false,
+    skinId: Int = 0,
     content: @Composable () -> Unit
 ) {
-    val tokens = if (isDark) DarkSnutTokens else LightSnutTokens
+    val tokens = remember(isDark, skinId) { snutDesignTokens(isDark, skinId) }
     Box(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
@@ -155,7 +417,7 @@ fun LiquidGlassCanvasBackground(
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(Color(0x3638BDF8), Color.Transparent),
+                            colors = listOf(tokens.accent.copy(alpha = 0.22f), Color.Transparent),
                             center = Offset(size.width * 0.16f, size.height * 0.12f),
                             radius = size.width * 0.68f
                         ),
@@ -277,17 +539,17 @@ fun RefractiveLiquidBottomBar(
         if (tokens.isDark) {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xFF1E293B).copy(alpha = 0.56f),
-                    Color(0xFF0F172A).copy(alpha = 0.44f),
-                    Color(0xFF1E293B).copy(alpha = 0.50f)
+                    Color(0xFF334155).copy(alpha = 0.34f),
+                    Color(0xFF0F172A).copy(alpha = 0.16f),
+                    Color(0xFF1E293B).copy(alpha = 0.26f)
                 )
             )
         } else {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xFFEAF0F9).copy(alpha = 0.72f),
-                    Color(0xFFDCE5F2).copy(alpha = 0.58f),
-                    Color(0xFFE4ECF7).copy(alpha = 0.66f)
+                    Color.White.copy(alpha = 0.36f),
+                    Color(0xFFE2E8F0).copy(alpha = 0.12f),
+                    Color.White.copy(alpha = 0.24f)
                 )
             )
         }
@@ -296,15 +558,17 @@ fun RefractiveLiquidBottomBar(
         if (tokens.isDark) {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.38f),
-                    Color.White.copy(alpha = 0.14f)
+                    Color.White.copy(alpha = 0.62f),
+                    Color(0xFF93C5FD).copy(alpha = 0.18f),
+                    Color.White.copy(alpha = 0.32f)
                 )
             )
         } else {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.96f),
-                    Color(0xFF94A3B8).copy(alpha = 0.45f)
+                    Color.White.copy(alpha = 1.0f),
+                    Color(0xFFCBD5E1).copy(alpha = 0.28f),
+                    Color.White.copy(alpha = 0.82f)
                 )
             )
         }
@@ -314,20 +578,20 @@ fun RefractiveLiquidBottomBar(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backdrop != null) {
             base
                 .shadow(
-                    elevation = if (tokens.isDark) 18.dp else 14.dp,
+                    elevation = if (tokens.isDark) 22.dp else 18.dp,
                     shape = shape,
-                    ambientColor = if (tokens.isDark) Color(0x66000000) else Color(0x660F172A),
-                    spotColor = if (tokens.isDark) Color(0x55000000) else Color(0x520F172A)
+                    ambientColor = if (tokens.isDark) Color(0x77000000) else Color(0x550F172A),
+                    spotColor = if (tokens.isDark) Color(0x66000000) else Color(0x480F172A)
                 )
                 .drawBackdrop(
                     backdrop = backdrop,
                     shape = { shape },
                     effects = {
                         vibrancy()
-                        blur(18.dp.toPx())
+                        blur(5.dp.toPx())
                         lens(
-                            refractionHeight = 10.dp.toPx(),
-                            refractionAmount = 20.dp.toPx(),
+                            refractionHeight = 18.dp.toPx(),
+                            refractionAmount = 38.dp.toPx(),
                             chromaticAberration = true
                         )
                     },
@@ -335,7 +599,7 @@ fun RefractiveLiquidBottomBar(
                         drawRect(brush = frostSurfaceBrush)
                     }
                 )
-                .border(1.2.dp, borderBrush, shape)
+                .border(1.35.dp, borderBrush, shape)
         } else {
             base
                 .shadow(
@@ -346,17 +610,17 @@ fun RefractiveLiquidBottomBar(
                 )
                 .clip(shape)
                 .background(glassBg)
-                .border(1.1.dp, borderBrush, shape)
+                .border(1.2.dp, borderBrush, shape)
         }
 
     val activePillBg = remember(tokens.isDark) {
         if (tokens.isDark) {
             Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.12f))
+                colors = listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.12f))
             )
         } else {
             Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.96f), Color(0xFFF8FAFC).copy(alpha = 0.88f))
+                colors = listOf(Color.White.copy(alpha = 0.72f), Color(0xFFF1F5F9).copy(alpha = 0.44f))
             )
         }
     }

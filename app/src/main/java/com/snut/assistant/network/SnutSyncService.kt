@@ -177,6 +177,15 @@ class SnutSyncService(private val sessionStore: SessionStore) {
         if (exams.isEmpty()) {
             val directExamHtml = safeGet("http://jwgl.snut.edu.cn/eams/stdExamTable!examTable.action", cookies).orEmpty()
             exams = parseExamTableHtml(directExamHtml)
+            val examCredits = extractCourseCreditsFromHtml(directExamHtml)
+            if (examCredits.isNotEmpty()) {
+                sessionStore.courseCreditsMap = sessionStore.courseCreditsMap + examCredits
+            }
+        } else {
+            val examCredits = extractCourseCreditsFromHtml(examEntryHtml)
+            if (examCredits.isNotEmpty()) {
+                sessionStore.courseCreditsMap = sessionStore.courseCreditsMap + examCredits
+            }
         }
 
         // 2. Shuwei EAMS Final Grades ("所有学期成绩" toolbar action -> historyCourseGrade.action)
@@ -278,6 +287,42 @@ class SnutSyncService(private val sessionStore: SessionStore) {
             if (out.isNotEmpty()) break
         }
         return out.distinctBy { it.id }
+    }
+
+    /**
+     * Extracts course-name -> credit pairs from any EAMS table containing both 课程名称 and 学分 columns
+     * (e.g. the task list table below courseTableForStd or exam tables).
+     */
+    internal fun extractCourseCreditsFromHtml(html: String): Map<String, Float> {
+        if (html.isBlank()) return emptyMap()
+        val doc = runCatching { Jsoup.parse(html) }.getOrNull() ?: return emptyMap()
+        val out = mutableMapOf<String, Float>()
+        for (table in doc.select("table.gridtable, table")) {
+            val rows = table.select("tr")
+            if (rows.size < 2) continue
+            val headers = rows.firstOrNull()?.select("th, td")?.map { it.text().trim() } ?: continue
+            val nameIdx = headers.indexOfFirst { it.contains("课程名") }
+                .takeIf { it >= 0 }
+                ?: headers.indexOfFirst { it == "课程" }
+                    .takeIf { it >= 0 }
+                ?: headers.indexOfFirst {
+                    it.contains("课程") && !it.contains("号") && !it.contains("代码") && !it.contains("编号")
+                }
+            val creditIdx = headers.indexOfFirst { it.contains("学分") }
+            if (nameIdx < 0 || creditIdx < 0) continue
+            for (tr in rows.drop(1)) {
+                val cols = tr.select("td").map { it.text().trim() }
+                val rawName = cols.getOrNull(nameIdx).orEmpty().trim()
+                val creditVal = cols.getOrNull(creditIdx)?.toFloatOrNull()
+                if (rawName.isNotBlank() && creditVal != null && creditVal > 0f) {
+                    val cleanName = rawName.replace(Regex("""\s*[（(][A-Za-z0-9._-]{4,}[）)]\s*$"""), "").trim()
+                    if (cleanName.isNotBlank()) {
+                        out[cleanName] = creditVal
+                    }
+                }
+            }
+        }
+        return out
     }
 
     fun parseGradeTableHtml(html: String): List<GradeEntity> {
@@ -390,6 +435,11 @@ class SnutSyncService(private val sessionStore: SessionStore) {
             // If the page already contains TaskActivity, parse directly
             val directParsed = parseShuweiScheduleHtml(entryHtml)
             if (directParsed.isNotEmpty()) {
+                val detectedWeek = syncCurrentTeachingWeekFromHome(cookies)
+                    ?: extractTeachingWeekFromHtml(entryHtml)
+                if (detectedWeek != null) {
+                    sessionStore.currentTeachingWeek = detectedWeek
+                }
                 sessionStore.lastSnutSyncAt = System.currentTimeMillis()
                 return@withContext SyncResult.Success(directParsed)
             }
@@ -442,6 +492,16 @@ class SnutSyncService(private val sessionStore: SessionStore) {
             if (courses.isEmpty()) {
                 return@withContext SyncResult.Error("已连接教务系统，但当前学期未解析到课程数据")
             }
+            val parsedCredits = extractCourseCreditsFromHtml(tableHtml)
+            if (parsedCredits.isNotEmpty()) {
+                sessionStore.courseCreditsMap = sessionStore.courseCreditsMap + parsedCredits
+            }
+            val detectedWeek = syncCurrentTeachingWeekFromHome(cookies)
+                ?: extractTeachingWeekFromHtml(entryHtml)
+                ?: extractTeachingWeekFromHtml(tableHtml)
+            if (detectedWeek != null) {
+                sessionStore.currentTeachingWeek = detectedWeek
+            }
             sessionStore.lastSnutSyncAt = System.currentTimeMillis()
             SyncResult.Success(courses)
         } catch (e: Exception) {
@@ -467,6 +527,56 @@ class SnutSyncService(private val sessionStore: SessionStore) {
         if (!selected.isNullOrBlank()) return selected
         return Regex("""semester\.id["']?\s*[:=]\s*["']?(\d+)["']?""")
             .find(html)?.groupValues?.getOrNull(1)
+    }
+
+    /**
+     * Reads current teaching week from Shuwei EAMS homepage (`homeExt!main.action` -> `homeExt.action` -> `home.action`).
+     * Exact SNUT EAMS markup:
+     *   <div class="calendar-box"><div class="title">2026-2027 第 1 学期 第 <strong>15</strong> 教学周</div></div>
+     */
+    private suspend fun syncCurrentTeachingWeekFromHome(cookies: String): Int? {
+        val homeUrls = listOf(
+            "http://jwgl.snut.edu.cn/eams/homeExt!main.action",
+            "http://jwgl.snut.edu.cn/eams/homeExt.action",
+            "http://jwgl.snut.edu.cn/eams/home.action"
+        )
+        for (url in homeUrls) {
+            val html = safeGet(url, cookies).orEmpty()
+            val week = extractTeachingWeekFromHtml(html)
+            Log.d("SnutWeek", "url=$url len=${html.length} week=$week")
+            if (week != null) return week
+        }
+        return null
+    }
+
+    internal fun extractTeachingWeekFromHtml(html: String): Int? {
+        if (html.isBlank()) return null
+        val doc = runCatching { Jsoup.parse(html) }.getOrNull()
+        // 1. Exact SNUT EAMS .calendar-box .title strong selector
+        val calBoxStrong = doc?.selectFirst(".calendar-box .title strong")?.text()?.trim()?.toIntOrNull()
+        if (calBoxStrong != null && calBoxStrong in 1..25) return calBoxStrong
+
+        val calBoxTitle = doc?.selectFirst(".calendar-box .title")?.text().orEmpty()
+        if (calBoxTitle.isNotBlank()) {
+            val w = Regex("""第\s*(\d{1,2})\s*(?:教学)?周""").find(calBoxTitle)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            if (w != null && w in 1..25) return w
+        }
+
+        // 2. Fallback regexes on full text/html
+        val text = doc?.text() ?: html
+        val patterns = listOf(
+            Regex("""第\s*(\d{1,2})\s*教学周"""),
+            Regex("""教学周\s*[:：]?\s*第?\s*(\d{1,2})\s*周?"""),
+            Regex("""当前周(?:次)?\s*[:：]?\s*第?\s*(\d{1,2})\s*周?"""),
+            Regex("""\d{4}-\d{4}[^\n]{0,20}?第\s*(\d{1,2})\s*(?:教学)?周"""),
+            Regex("""第\s*(\d{1,2})\s*周\s*[(（]?(?:星期|周[一二三四五六日天])""")
+        )
+        for (re in patterns) {
+            val w = re.find(text)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                ?: re.find(html)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            if (w != null && w in 1..25) return w
+        }
+        return null
     }
 
     /**
@@ -572,7 +682,9 @@ class SnutSyncService(private val sessionStore: SessionStore) {
             return raw
                 .replace(Regex("""["']?\s*\+\s*periodInfo\s*\+\s*["']?""", RegexOption.IGNORE_CASE), "")
                 .replace(Regex("""["']?\s*\+\s*[a-zA-Z_][a-zA-Z0-9_]*\s*\+\s*["']?"""), "")
-                .substringBefore("(")
+                // Strip only trailing EAMS course-code parentheses like (2025-2026-2-012345.01) or (12345.01),
+                // while preserving semester part numbers like (一)/(二)/(上)/(下)/(I)/(II)
+                .replace(Regex("""\s*[（(][A-Za-z0-9._-]{4,}[）)]\s*$"""), "")
                 .replace("\"", "")
                 .replace("'", "")
                 .trim()
