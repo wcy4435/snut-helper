@@ -6,12 +6,12 @@
   "mirrorDownloadUrl": "https://gitee.com/cyw06/snut-helper/releases/download/v1.7.5/SnutHelper-v1.7.5.apk",
   "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v1.7.5",
   "floatingNotice": {
-    "id": "2026-12-06-cas-outage",
+    "id": "2026-12-07",
     "enabled": true,
     "level": "warn",
-    "brief": "目前已知学习通作业列表不适配无截止时间的作业",
-    "title": "已知无截止作业适配问题",
-    "content": "后续修复，并且计划作业页面仅匹配当前学期课表课程，移除非本学期课程。",
+    "brief": "目前已知无截止日期作业与目前教学周问题",
+    "title": "已知无截止作业适配问题与教学周问题",
+    "content": "后续修复，并且计划作业页面仅匹配当前学期课表课程，移除非本学期课程。教学周将从教务直接读取",
     "actionText": "",
     "actionUrl": ""
   },
