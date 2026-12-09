@@ -7,7 +7,7 @@
   "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v2.1",
   "floatingNotice": {
     "id": "2026-12-08",
-    "enabled": true,
+    "enabled": false,
     "level": "warn",
     "brief": "12-08早晨教务系统炸了，本地缓存不受影响",
     "title": "临时服务通知",
