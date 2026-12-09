@@ -1,10 +1,10 @@
 {
-  "version": "2.0",
+  "version": "2.1",
   "minSupportedVersion": "2.0",
-  "releaseNotes": "v2.0 里程碑大版本重磅升级：\n- 全新 6 页「手机激活式」动态 OOBE 引导：流光极光背景、3D 景深滑页视差与双环脉冲动效，全面阐释「隐私优先 · 数据留在本地」\n- 6 套精选主题皮肤 × 深浅双模式：新增「冰川蓝 / 瓷白马卡龙 / 樱花蜜桃 / 森系抹茶 / 奶油莫兰迪 / 紫罗兰星云」，与浅色/暗黑/跟随系统自由叠加\n- 底部液态玻璃浮岛全面强化：通透光学折射 + 边缘色散高光，支持长宽与浮起高度自由调节\n- 教务课表深度升级：自动从教务首页同步真实教学周与课程学分、三段式清晰时间轴（开始/节次/结束时间）、每节课下课自动静默刷新 4 款桌面小部件\n- 学习通作业体验革新：修复无截止时间作业误判为开始时间并标「已截止」的问题；新增最高优先级「⚙️ 课程筛选」弹窗，同步联动课表红点与全部桌面小部件\n- 考试页智能升级：支持置顶、按学分升降序排布、≤3 天开考红/橙倒计时预警与已考完自动灰显沉底\n- 内置应用内高速下载升级（不再怕浏览器拦截）、全局顶部悬浮通知与代码 7 大模块架构重构",
-  "downloadUrl": "https://github.com/wcy4435/snut-helper/releases/download/v2.0/SnutHelper-v2.0.apk",
-  "mirrorDownloadUrl": "https://gitee.com/cyw06/snut-helper/releases/download/v2.0/SnutHelper-v2.0.apk",
-  "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v2.0",
+  "releaseNotes": "v2.1 功能与体验重磅优化：\n- 全新「个人待办」与「待办清单」桌面小部件：桌面直接点右侧圆圈打 ✓ 自动完成隐藏；支持一站式截止时间选择、自定义提前提醒、自定义排序、点击编辑、多选批量删除与一键加入系统日历\n- 通知系统全面重构：彻底修复上课通知重复弹 4-5 遍的问题（确定性闹钟 + 接收端 30 分钟防重）；统一合并「上课、作业与待办提醒」横幅通道（只需授权一次）；提醒设置归位至课表/作业/待办各自页面\n- 常驻通知栏升级：状态栏常驻下一节课标题自动附带待办数，课程后紧跟展示首条待办\n- 桌面小部件全面焕新：5 款小部件全部适配深色模式；课表类小部件在当天最后一节课下课后立即切换明日课程预览；修复旧命名括号残留\n- 工具页升级：新增「一网通办」，与改密码、图书馆统一改为 App 内直接打开，支持标题栏「浏览器打开」与右下角手机/电脑版 UA 悬浮切换；取消校园网密码自动复用教务直连密码\n- 全站深色模式按钮与待办页面流畅度深度优化",
+  "downloadUrl": "https://github.com/wcy4435/snut-helper/releases/download/v2.1/SnutHelper-v2.1.apk",
+  "mirrorDownloadUrl": "https://dl.cyw.skin/v2.1/SnutHelper-v2.1.apk",
+  "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v2.1",
   "floatingNotice": {
     "id": "2026-12-06-cas-outage",
     "enabled": false,

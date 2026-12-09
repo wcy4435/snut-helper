@@ -22,10 +22,15 @@ import java.util.concurrent.atomic.AtomicLong
 internal data class WidgetDataSnapshot(
     val todayName: String,
     val week: Int,
+    val tomorrowName: String,
+    val tomorrowWeek: Int,
     val isSummer: Boolean,
     val allCoursesEmpty: Boolean,
     val todayCourses: List<CourseEntity>,
     val remainingCourses: List<CourseEntity>,
+    val tomorrowCourses: List<CourseEntity>,
+    val showingTomorrow: Boolean,
+    val displayCourses: List<CourseEntity>,
     val hasChaoxingSession: Boolean,
     val allAssignmentsEmpty: Boolean,
     val activeAssignments: List<AssignmentEntity>,
@@ -38,6 +43,13 @@ internal object WidgetDataHelper {
     private val dayNames = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
     private const val CHAOXING_MANUAL_COOLDOWN_MS = 15_000L
     private val lastChaoxingRefreshMs = AtomicLong(0L)
+    @Volatile
+    private var lastNightMode: Boolean = false
+
+    fun isNightMode(context: Context): Boolean {
+        val uiMode = context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
+        return uiMode == android.content.res.Configuration.UI_MODE_NIGHT_YES
+    }
 
     /**
      * Triggered ONLY on manual widget refresh tap (never on 30-min periodic update and NEVER touches SNUT EAMS).
@@ -87,6 +99,7 @@ internal object WidgetDataHelper {
 
     suspend fun load(context: Context): WidgetDataSnapshot {
         val appCtx = context.applicationContext
+        lastNightMode = isNightMode(appCtx)
         val store = SessionStore(appCtx)
         val db = AppDatabase.getInstance(appCtx)
         val allCourses = db.courseDao().getAll()
@@ -114,6 +127,22 @@ internal object WidgetDataHelper {
             SnutScheduleClock.slot(c.endSection, isSummer).endMinutesOfDay > nowMin
         }
 
+        val tomorrowIso = if (todayIso == 7) 1 else todayIso + 1
+        val tomorrowWeek = if (todayIso == 7) (week + 1).coerceAtMost(25) else week
+        val tomorrowCourses = allCourses
+            .filter { it.dayOfWeek == tomorrowIso && WeekUtils.isCourseActiveInWeek(it.weeksText, tomorrowWeek) }
+            .sortedBy { it.startSection }
+
+        // Immediately switch to tomorrow's schedule once today's last class finishes!
+        // Also preview tomorrow's courses in the evening (>= 18:00) on a free day.
+        val showingTomorrow = when {
+            remaining.isNotEmpty() -> false
+            todayCourses.isNotEmpty() -> true
+            nowMin >= 18 * 60 && tomorrowCourses.isNotEmpty() -> true
+            else -> false
+        }
+        val displayCourses = if (showingTomorrow) tomorrowCourses else remaining
+
         val ignoredIds = store.ignoredAssignmentIds
         val customFilterOn = store.customCourseFilterActive
         val hiddenCourses = if (customFilterOn) store.hiddenAssignmentCourses else emptySet()
@@ -133,10 +162,15 @@ internal object WidgetDataHelper {
         return WidgetDataSnapshot(
             todayName = dayNames[todayIso - 1],
             week = week,
+            tomorrowName = dayNames[tomorrowIso - 1],
+            tomorrowWeek = tomorrowWeek,
             isSummer = isSummer,
             allCoursesEmpty = allCourses.isEmpty(),
             todayCourses = todayCourses,
             remainingCourses = remaining,
+            tomorrowCourses = tomorrowCourses,
+            showingTomorrow = showingTomorrow,
+            displayCourses = displayCourses,
             hasChaoxingSession = store.hasChaoxingSession(),
             allAssignmentsEmpty = allAssignments.isEmpty(),
             activeAssignments = active,
@@ -206,11 +240,22 @@ internal object WidgetDataHelper {
         0xFF15803D.toInt()
     )
 
+    private val tileAccentColorsDark = intArrayOf(
+        0xFF93C5FD.toInt(),
+        0xFF5EEAD4.toInt(),
+        0xFFC4B5FD.toInt(),
+        0xFFFCD34D.toInt(),
+        0xFFF9A8D4.toInt(),
+        0xFF7DD3FC.toInt(),
+        0xFF86EFAC.toInt()
+    )
+
     /** Matches MainActivity timetable card palette (abs(courseName.hashCode()) % 7). */
     fun tileStyleFor(courseName: String): Pair<Int, Int> {
         val raw = courseName.trim().hashCode()
         val idx = (if (raw < 0) -raw else raw) % tileDrawables.size
-        return tileDrawables[idx] to tileAccentColors[idx]
+        val palette = if (lastNightMode) tileAccentColorsDark else tileAccentColors
+        return tileDrawables[idx] to palette[idx]
     }
 
     fun bindSlot(
@@ -221,14 +266,16 @@ internal object WidgetDataHelper {
         fgColor: Int,
         text: String
     ) {
+        val adaptiveFg = if (lastNightMode && fgColor == 0xFF15803D.toInt()) 0xFF86EFAC.toInt() else fgColor
         views.setViewVisibility(cardId, View.VISIBLE)
         views.setInt(cardId, "setBackgroundResource", bgRes)
-        views.setTextColor(textId, fgColor)
+        views.setTextColor(textId, adaptiveFg)
         views.setTextViewText(textId, text)
     }
 
     fun bindNeutralSlot(views: RemoteViews, cardId: Int, textId: Int, text: String) {
-        bindSlot(views, cardId, textId, R.drawable.widget_tile_neutral, 0xFF334155.toInt(), text)
+        val fg = if (lastNightMode) 0xFFE2E8F0.toInt() else 0xFF334155.toInt()
+        bindSlot(views, cardId, textId, R.drawable.widget_tile_neutral, fg, text)
     }
 
     fun bindTwoLineSlot(
@@ -241,13 +288,14 @@ internal object WidgetDataHelper {
         headText: String,
         bodyText: String
     ) {
+        val adaptiveFg = if (lastNightMode && fgColor == 0xFF15803D.toInt()) 0xFF86EFAC.toInt() else fgColor
         views.setViewVisibility(cardId, View.VISIBLE)
         views.setInt(cardId, "setBackgroundResource", bgRes)
-        views.setTextColor(headId, fgColor)
+        views.setTextColor(headId, adaptiveFg)
         views.setTextViewText(headId, headText)
         if (bodyText.isNotBlank()) {
             views.setViewVisibility(bodyId, View.VISIBLE)
-            views.setTextColor(bodyId, fgColor)
+            views.setTextColor(bodyId, adaptiveFg)
             views.setTextViewText(bodyId, bodyText)
         } else {
             views.setViewVisibility(bodyId, View.GONE)
@@ -262,9 +310,10 @@ internal object WidgetDataHelper {
         headText: String,
         bodyText: String
     ) {
+        val fg = if (lastNightMode) 0xFFE2E8F0.toInt() else 0xFF334155.toInt()
         bindTwoLineSlot(
             views, cardId, headId, bodyId,
-            R.drawable.widget_tile_neutral, 0xFF334155.toInt(),
+            R.drawable.widget_tile_neutral, fg,
             headText, bodyText
         )
     }

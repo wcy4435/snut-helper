@@ -68,13 +68,26 @@ class TodayCourseLargeWidgetProvider : AppWidgetProvider() {
     ) {
         val data = WidgetDataHelper.load(appCtx)
         val seasonText = if (data.isSummer) "夏季" else "冬季"
-        val title = "${data.todayName} · 第${data.week}周 · $seasonText"
-        val badge = if (data.urgent24hCount > 0) {
-            "剩${data.remainingCourses.size}课 · 24h急${data.urgent24hCount}"
+        val title = if (data.showingTomorrow) {
+            "明日${data.tomorrowName} · 第${data.tomorrowWeek}周 · $seasonText"
         } else {
-            "剩${data.remainingCourses.size}课 · 待交${data.activeAssignments.size}"
+            "${data.todayName} · 第${data.week}周 · $seasonText"
         }
-        val leftHeader = "📚 今日课程（剩${data.remainingCourses.size}节）"
+        val courseCountBadge = if (data.showingTomorrow) {
+            "明${data.tomorrowCourses.size}课"
+        } else {
+            "剩${data.remainingCourses.size}课"
+        }
+        val badge = if (data.urgent24hCount > 0) {
+            "$courseCountBadge · 24h急${data.urgent24hCount}"
+        } else {
+            "$courseCountBadge · 待交${data.activeAssignments.size}"
+        }
+        val leftHeader = if (data.showingTomorrow) {
+            "🌅 明日课程（${data.tomorrowCourses.size}节）"
+        } else {
+            "📚 今日课程（剩${data.remainingCourses.size}节）"
+        }
         val rightHeader = if (data.urgent24hCount > 0) {
             "📝 待交作业（24h急${data.urgent24hCount}）"
         } else {
@@ -118,23 +131,23 @@ class TodayCourseLargeWidgetProvider : AppWidgetProvider() {
                         WidgetDataHelper.hideSlot(this, leftSlots[1].first)
                         WidgetDataHelper.hideSlot(this, leftSlots[2].first)
                     }
-                    data.todayCourses.isEmpty() -> {
-                        WidgetDataHelper.bindNeutralSlot(this, leftSlots[0].first, leftSlots[0].second, "今天没有课 ✨\n自由安排时间")
-                        WidgetDataHelper.hideSlot(this, leftSlots[1].first)
-                        WidgetDataHelper.hideSlot(this, leftSlots[2].first)
-                    }
-                    data.remainingCourses.isEmpty() -> {
+                    data.displayCourses.isEmpty() && data.showingTomorrow -> {
                         WidgetDataHelper.bindSlot(
                             this, leftSlots[0].first, leftSlots[0].second,
                             R.drawable.widget_tile_6, 0xFF15803D.toInt(),
-                            "今日 ${data.todayCourses.size} 节课已上完 🎉"
+                            "今日课程已上完 🎉\n明日无课 ✨"
                         )
+                        WidgetDataHelper.hideSlot(this, leftSlots[1].first)
+                        WidgetDataHelper.hideSlot(this, leftSlots[2].first)
+                    }
+                    data.displayCourses.isEmpty() -> {
+                        WidgetDataHelper.bindNeutralSlot(this, leftSlots[0].first, leftSlots[0].second, "今天没有课 ✨\n自由安排时间")
                         WidgetDataHelper.hideSlot(this, leftSlots[1].first)
                         WidgetDataHelper.hideSlot(this, leftSlots[2].first)
                     }
                     else -> {
                         for (i in leftSlots.indices) {
-                            val c = data.remainingCourses.getOrNull(i)
+                            val c = data.displayCourses.getOrNull(i)
                             if (c == null) {
                                 WidgetDataHelper.hideSlot(this, leftSlots[i].first)
                             } else {

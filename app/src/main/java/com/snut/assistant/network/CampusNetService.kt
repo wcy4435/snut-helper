@@ -219,21 +219,16 @@ object CampusNetService {
             var token = sessionStore.campusNetToken.trim()
             var planResult = if (token.isNotBlank()) fetchPlansWithToken(token, keyBytes) else null
 
-            // Auto-obtain token if missing or expired
+            // Auto-obtain token if missing or expired — ONLY using dedicated campusNetPassword
+            // (never auto-reuse SNUT direct EAMS password).
             if (planResult == null && username.isNotBlank()) {
-                val candidatePasswords = buildList {
-                    if (sessionStore.campusNetPassword.isNotBlank()) add(sessionStore.campusNetPassword)
-                    if (sessionStore.snutPassword.isNotBlank() && sessionStore.snutPassword != sessionStore.campusNetPassword) {
-                        add(sessionStore.snutPassword)
-                    }
-                }
-                for (pwd in candidatePasswords) {
-                    val obtained = loginForToken(username, pwd, currentIp, currentMac, currentNasIp, keyBytes).getOrNull()
+                val savedPwd = sessionStore.campusNetPassword
+                if (savedPwd.isNotBlank()) {
+                    val obtained = loginForToken(username, savedPwd, currentIp, currentMac, currentNasIp, keyBytes).getOrNull()
                     if (!obtained.isNullOrBlank()) {
                         token = obtained
                         sessionStore.campusNetToken = obtained
                         planResult = fetchPlansWithToken(token, keyBytes)
-                        if (planResult != null) break
                     }
                 }
             }

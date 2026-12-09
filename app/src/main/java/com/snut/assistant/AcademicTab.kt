@@ -653,8 +653,13 @@ internal fun AcademicTab(
                                                             .weight(1f)
                                                             .padding(end = 4.dp)
                                                     )
+                                                    val exTokens = LocalSnutColors.current
                                                     Surface(
-                                                        color = if (isPinned) Color(0xFFFEF3C7) else Color(0xFFF1F5F9),
+                                                        color = if (isPinned) {
+                                                            if (exTokens.isDark) Color(0x2CF59E0B) else Color(0xFFFEF3C7)
+                                                        } else {
+                                                            exTokens.surfaceMuted
+                                                        },
                                                         shape = RoundedCornerShape(999.dp),
                                                         modifier = Modifier.clickable {
                                                             val next = if (isPinned) pinnedIds - exam.id else pinnedIds + exam.id
@@ -666,18 +671,23 @@ internal fun AcademicTab(
                                                             text = if (isPinned) "📌 已顶" else "📌",
                                                             fontSize = 9.5.sp,
                                                             fontWeight = if (isPinned) FontWeight.Bold else FontWeight.Normal,
-                                                            color = if (isPinned) Color(0xFFB45309) else Color(0xFF64748B),
+                                                            color = if (isPinned) {
+                                                                if (exTokens.isDark) Color(0xFFFCD34D) else Color(0xFFB45309)
+                                                            } else {
+                                                                exTokens.textSecondary
+                                                            },
                                                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                                                         )
                                                     }
                                                 }
                                                 Spacer(modifier = Modifier.height(5.dp))
                                                 if (!timing?.badgeText.isNullOrBlank()) {
+                                                    val exTokens2 = LocalSnutColors.current
                                                     val (badgeBg, badgeFg) = when {
-                                                        isFinished -> Color(0xFFF1F5F9) to Color(0xFF64748B)
-                                                        isTodayExam -> Color(0xFFFEE2E2) to Color(0xFFDC2626)
-                                                        isUrgent -> Color(0xFFFEF3C7) to Color(0xFFD97706)
-                                                        else -> Color(0xFFEFF6FF) to Color(0xFF2563EB)
+                                                        isFinished -> exTokens2.surfaceMuted to exTokens2.textSecondary
+                                                        isTodayExam -> (if (exTokens2.isDark) Color(0x2CEF4444) else Color(0xFFFEE2E2)) to (if (exTokens2.isDark) Color(0xFFFCA5A5) else Color(0xFFDC2626))
+                                                        isUrgent -> (if (exTokens2.isDark) Color(0x2CF59E0B) else Color(0xFFFEF3C7)) to (if (exTokens2.isDark) Color(0xFFFCD34D) else Color(0xFFD97706))
+                                                        else -> (if (exTokens2.isDark) Color(0x2B38BDF8) else Color(0xFFEFF6FF)) to exTokens2.accent
                                                     }
                                                     Surface(
                                                         color = badgeBg,
@@ -721,8 +731,9 @@ internal fun AcademicTab(
                                                     modifier = Modifier.fillMaxWidth(),
                                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                                 ) {
+                                                    val mvTokens = LocalSnutColors.current
                                                     Surface(
-                                                        color = if (globalIdx > 0) Color(0xFFEFF6FF) else Color(0xFFF1F5F9),
+                                                        color = if (globalIdx > 0) (if (mvTokens.isDark) Color(0x2B38BDF8) else Color(0xFFEFF6FF)) else mvTokens.surfaceMuted,
                                                         shape = RoundedCornerShape(8.dp),
                                                         modifier = Modifier
                                                             .weight(1f)
@@ -732,13 +743,13 @@ internal fun AcademicTab(
                                                             text = "◀ 前移",
                                                             fontSize = 10.sp,
                                                             fontWeight = FontWeight.SemiBold,
-                                                            color = if (globalIdx > 0) Color(0xFF1D4ED8) else Color(0xFF94A3B8),
+                                                            color = if (globalIdx > 0) mvTokens.accent else mvTokens.textSecondary,
                                                             textAlign = TextAlign.Center,
                                                             modifier = Modifier.padding(vertical = 4.dp)
                                                         )
                                                     }
                                                     Surface(
-                                                        color = if (globalIdx in 0 until orderedExams.lastIndex) Color(0xFFEFF6FF) else Color(0xFFF1F5F9),
+                                                        color = if (globalIdx in 0 until orderedExams.lastIndex) (if (mvTokens.isDark) Color(0x2B38BDF8) else Color(0xFFEFF6FF)) else mvTokens.surfaceMuted,
                                                         shape = RoundedCornerShape(8.dp),
                                                         modifier = Modifier
                                                             .weight(1f)
@@ -748,7 +759,7 @@ internal fun AcademicTab(
                                                             text = "后移 ▶",
                                                             fontSize = 10.sp,
                                                             fontWeight = FontWeight.SemiBold,
-                                                            color = if (globalIdx in 0 until orderedExams.lastIndex) Color(0xFF1D4ED8) else Color(0xFF94A3B8),
+                                                            color = if (globalIdx in 0 until orderedExams.lastIndex) mvTokens.accent else mvTokens.textSecondary,
                                                             textAlign = TextAlign.Center,
                                                             modifier = Modifier.padding(vertical = 4.dp)
                                                         )

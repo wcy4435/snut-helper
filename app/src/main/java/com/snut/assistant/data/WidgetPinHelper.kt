@@ -17,6 +17,7 @@ import android.widget.Toast
 import com.snut.assistant.R
 import com.snut.assistant.widget.CourseCompactWidgetProvider
 import com.snut.assistant.widget.HomeworkReminderWidgetProvider
+import com.snut.assistant.widget.TodoWidgetProvider
 import com.snut.assistant.widget.TodayCourseLargeWidgetProvider
 import com.snut.assistant.widget.TodayCourseWidgetProvider
 
@@ -26,7 +27,8 @@ enum class WidgetSizeOption {
     COMPACT_2X2,
     LARGE_4X2,
     HOMEWORK_2X2,
-    COURSE_ONLY_2X2
+    COURSE_ONLY_2X2,
+    TODO_2X2
 }
 
 data class PinWidgetResult(
@@ -237,7 +239,8 @@ object WidgetPinHelper {
         return mgr.getAppWidgetIds(ComponentName(context, TodayCourseWidgetProvider::class.java)).size +
             mgr.getAppWidgetIds(ComponentName(context, TodayCourseLargeWidgetProvider::class.java)).size +
             mgr.getAppWidgetIds(ComponentName(context, HomeworkReminderWidgetProvider::class.java)).size +
-            mgr.getAppWidgetIds(ComponentName(context, CourseCompactWidgetProvider::class.java)).size
+            mgr.getAppWidgetIds(ComponentName(context, CourseCompactWidgetProvider::class.java)).size +
+            mgr.getAppWidgetIds(ComponentName(context, TodoWidgetProvider::class.java)).size
     }
 
     fun manualAddGuide(): String = when (detectFamily()) {
@@ -276,6 +279,7 @@ object WidgetPinHelper {
             WidgetSizeOption.LARGE_4X2 -> TodayCourseLargeWidgetProvider::class.java
             WidgetSizeOption.HOMEWORK_2X2 -> HomeworkReminderWidgetProvider::class.java
             WidgetSizeOption.COURSE_ONLY_2X2 -> CourseCompactWidgetProvider::class.java
+            WidgetSizeOption.TODO_2X2 -> TodoWidgetProvider::class.java
         }
         val appWidgetManager = AppWidgetManager.getInstance(context)
         val provider = ComponentName(context, providerClass)
@@ -284,6 +288,7 @@ object WidgetPinHelper {
             WidgetSizeOption.LARGE_4X2 -> R.layout.widget_today_courses_large
             WidgetSizeOption.HOMEWORK_2X2 -> R.layout.widget_homework_reminder
             WidgetSizeOption.COURSE_ONLY_2X2 -> R.layout.widget_course_compact
+            WidgetSizeOption.TODO_2X2 -> R.layout.widget_todo_list
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && appWidgetManager.isRequestPinAppWidgetSupported) {
@@ -292,10 +297,11 @@ object WidgetPinHelper {
                 putExtra(
                     "widget_label",
                     when (size) {
-                        WidgetSizeOption.COMPACT_2X2 -> "2×2 课表+作业紧凑小部件"
-                        WidgetSizeOption.LARGE_4X2 -> "4×2 课程+作业双列小部件"
-                        WidgetSizeOption.HOMEWORK_2X2 -> "2×2 单作业提醒小部件"
-                        WidgetSizeOption.COURSE_ONLY_2X2 -> "2×2 单今日课表小部件"
+                        WidgetSizeOption.COMPACT_2X2 -> "课表与作业"
+                        WidgetSizeOption.LARGE_4X2 -> "课表与作业双列"
+                        WidgetSizeOption.HOMEWORK_2X2 -> "待交作业"
+                        WidgetSizeOption.COURSE_ONLY_2X2 -> "每日课表"
+                        WidgetSizeOption.TODO_2X2 -> "待办清单"
                     }
                 )
             }

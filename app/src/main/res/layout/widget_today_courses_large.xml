@@ -21,7 +21,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="周四 · 第14周"
-            android:textColor="#0F172A"
+            android:textColor="@color/widget_text_primary"
             android:textSize="12.5sp"
             android:textStyle="bold" />
 
@@ -35,7 +35,7 @@
             android:paddingRight="7dp"
             android:paddingBottom="2dp"
             android:text="课0 · 待0"
-            android:textColor="#2563EB"
+            android:textColor="@color/widget_badge_text"
             android:textSize="10sp"
             android:textStyle="bold" />
 
@@ -47,7 +47,7 @@
             android:paddingLeft="3dp"
             android:paddingRight="3dp"
             android:text="↻"
-            android:textColor="#64748B"
+            android:textColor="@color/widget_text_secondary"
             android:textSize="15sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -73,7 +73,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="4dp"
                 android:text="今日课程"
-                android:textColor="#2563EB"
+                android:textColor="@color/widget_badge_text"
                 android:textSize="10.5sp"
                 android:textStyle="bold" />
 
@@ -140,7 +140,7 @@
         <TextView
             android:layout_width="1dp"
             android:layout_height="match_parent"
-            android:background="#E2E8F0" />
+            android:background="@color/widget_divider" />
 
         <!-- Right column: up to 3 assignment cards -->
         <LinearLayout

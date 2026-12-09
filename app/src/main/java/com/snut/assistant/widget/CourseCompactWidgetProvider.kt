@@ -48,8 +48,12 @@ class CourseCompactWidgetProvider : AppWidgetProvider() {
                 val appCtx = context.applicationContext
                 val data = WidgetDataHelper.load(appCtx)
 
-                val title = "📅 ${data.todayName}·${data.week}周"
-                val badge = "剩${data.remainingCourses.size}节"
+                val title = if (data.showingTomorrow) {
+                    "🌅 明日${data.tomorrowName}·${data.tomorrowWeek}周"
+                } else {
+                    "📅 ${data.todayName}·${data.week}周"
+                }
+                val badge = if (data.showingTomorrow) "明${data.tomorrowCourses.size}节" else "剩${data.remainingCourses.size}节"
                 val slots = listOf(
                     R.id.widget_cc_c0_card to R.id.widget_cc_c0_text,
                     R.id.widget_cc_c1_card to R.id.widget_cc_c1_text,
@@ -80,23 +84,23 @@ class CourseCompactWidgetProvider : AppWidgetProvider() {
                                 WidgetDataHelper.hideSlot(this, slots[1].first)
                                 WidgetDataHelper.hideSlot(this, slots[2].first)
                             }
-                            data.todayCourses.isEmpty() -> {
-                                WidgetDataHelper.bindNeutralSlot(this, slots[0].first, slots[0].second, "今天没有课 ✨\n好好放松或自习吧")
-                                WidgetDataHelper.hideSlot(this, slots[1].first)
-                                WidgetDataHelper.hideSlot(this, slots[2].first)
-                            }
-                            data.remainingCourses.isEmpty() -> {
+                            data.displayCourses.isEmpty() && data.showingTomorrow -> {
                                 WidgetDataHelper.bindSlot(
                                     this, slots[0].first, slots[0].second,
                                     R.drawable.widget_tile_6, 0xFF15803D.toInt(),
-                                    "今日 ${data.todayCourses.size} 节课已全部上完 🎉"
+                                    "今日课程已上完 🎉\n明日无课 ✨"
                                 )
+                                WidgetDataHelper.hideSlot(this, slots[1].first)
+                                WidgetDataHelper.hideSlot(this, slots[2].first)
+                            }
+                            data.displayCourses.isEmpty() -> {
+                                WidgetDataHelper.bindNeutralSlot(this, slots[0].first, slots[0].second, "今天没有课 ✨\n好好放松或自习吧")
                                 WidgetDataHelper.hideSlot(this, slots[1].first)
                                 WidgetDataHelper.hideSlot(this, slots[2].first)
                             }
                             else -> {
                                 for (i in slots.indices) {
-                                    val c = data.remainingCourses.getOrNull(i)
+                                    val c = data.displayCourses.getOrNull(i)
                                     if (c == null) {
                                         WidgetDataHelper.hideSlot(this, slots[i].first)
                                     } else {

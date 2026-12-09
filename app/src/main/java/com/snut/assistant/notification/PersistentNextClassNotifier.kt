@@ -10,18 +10,38 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.snut.assistant.MainActivity
 import com.snut.assistant.R
+import com.snut.assistant.data.AppDatabase
 import com.snut.assistant.data.CourseEntity
 import com.snut.assistant.data.SessionStore
 import com.snut.assistant.data.SnutScheduleClock
+import com.snut.assistant.data.TodoStore
 import com.snut.assistant.data.WeekUtils
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.util.Calendar
 
 /**
- * Optional low-priority silent ongoing notification showing the next class in the status bar.
+ * Optional low-priority silent ongoing notification showing the next class + pending todo summary in the status bar.
  */
 object PersistentNextClassNotifier {
     private const val CHANNEL_ID = "snut_ongoing_next_class"
     private const val NOTIF_ID = 9527
+
+    fun syncFromDb(context: Context) {
+        val appCtx = context.applicationContext
+        val store = SessionStore(appCtx)
+        if (!store.persistentNextClassNotice) {
+            cancel(appCtx)
+            return
+        }
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching {
+                val courses = AppDatabase.getInstance(appCtx).courseDao().getAll()
+                sync(appCtx, courses)
+            }
+        }
+    }
 
     fun sync(context: Context, courses: List<CourseEntity>) {
         val store = SessionStore(context)
@@ -51,7 +71,7 @@ object PersistentNextClassNotifier {
             .sortedBy { it.startSection }
             .filter { SnutScheduleClock.slot(it.endSection, isSummer).endMinutesOfDay > nowMin }
 
-        val (title, text) = if (todayRemaining.isNotEmpty()) {
+        val (baseTitle, baseText) = if (todayRemaining.isNotEmpty()) {
             val next = todayRemaining.first()
             val startSlot = SnutScheduleClock.slot(next.startSection, isSummer)
             val endSlot = SnutScheduleClock.slot(next.endSection, isSummer)
@@ -72,6 +92,21 @@ object PersistentNextClassNotifier {
             }
         }
 
+        // Append pending Todo count to title and first Todo item right after course info
+        val pendingTodos = TodoStore.getPending(context)
+        val title = if (pendingTodos.isNotEmpty()) {
+            "$baseTitle · 待办${pendingTodos.size}"
+        } else {
+            baseTitle
+        }
+        val text = if (pendingTodos.isNotEmpty()) {
+            val firstTodo = pendingTodos.first()
+            val notePart = if (firstTodo.note.isNotBlank()) "（${firstTodo.note}）" else ""
+            "$baseText ｜ 待办：${firstTodo.title}$notePart"
+        } else {
+            baseText
+        }
+
         val pi = PendingIntent.getActivity(
             context, 9527, Intent(context, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -81,6 +116,7 @@ object PersistentNextClassNotifier {
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)
             .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setOngoing(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)

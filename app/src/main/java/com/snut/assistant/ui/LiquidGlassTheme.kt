@@ -515,7 +515,7 @@ fun RefractiveLiquidBottomBar(
     val primaryItems = remember {
         listOf(
             "课表" to Icons.Default.CalendarMonth,
-            "作业" to Icons.AutoMirrored.Filled.Assignment,
+            "作业与待办" to Icons.AutoMirrored.Filled.Assignment,
             "考试" to Icons.Default.School,
             "工具" to Icons.Default.Build
         )
@@ -757,13 +757,15 @@ fun RefractiveLiquidBottomBar(
                                     .scale(iconScale)
                             )
                             Spacer(modifier = Modifier.height(1.dp))
+                            val effectiveLabelSize = if (label.length >= 4) (labelSize.value - 1f).coerceAtLeast(8f).sp else labelSize
                             Text(
                                 text = label,
-                                fontSize = labelSize,
-                                lineHeight = (labelSize.value + 1f).sp,
+                                fontSize = effectiveLabelSize,
+                                lineHeight = (effectiveLabelSize.value + 1f).sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 color = if (isSelected) activeTint else inactiveTint,
-                                maxLines = 1
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }

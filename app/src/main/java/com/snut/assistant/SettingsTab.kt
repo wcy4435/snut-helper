@@ -449,40 +449,21 @@ internal fun SettingsTab(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "⚙️ 提醒时间与后台同步设置",
+                                text = "⚙️ 后台自动同步设置",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "课前 ${classRemindMinutes} 分 · 作业 ${homeworkHours1}h/${homeworkHours2}h · 点此展开自定义",
+                                text = "💡 课表、作业与待办的提醒开关已移至各自页面顶部 🔔",
                                 fontSize = 11.sp,
-                                color = Color(0xFF64748B)
+                                color = settingsTokens.textSecondary
                             )
                         }
                         Text(
                             text = if (showAdvancedRemindSync) "收起 ▲" else "展开 ▾",
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF2563EB)
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("通知栏常驻「下一节课」（静音）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "下拉通知栏随时看下节教室，顺便提升后台存活率",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = persistentNextClassNotice,
-                            onCheckedChange = onTogglePersistentNextClass
+                            color = settingsTokens.accent
                         )
                     }
 
@@ -512,95 +493,7 @@ internal fun SettingsTab(
 
                     AnimatedVisibility(visible = showAdvancedRemindSync) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(Color(0xFFF1F5F9)))
-                    Text("上课前提醒：提前 $classRemindMinutes 分钟", style = MaterialTheme.typography.bodyMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(10, 15, 20, 30).forEach { mins ->
-                            FilterChip(
-                                selected = classRemindMinutes == mins,
-                                onClick = { onSetClassRemindMinutes(mins) },
-                                label = { Text("${mins}分") }
-                            )
-                        }
-                        FilterChip(
-                            selected = classRemindMinutes !in listOf(10, 15, 20, 30),
-                            onClick = {
-                                customInputTitle = "自定义上课提醒时间"
-                                customInputUnit = "分钟"
-                                customInputInitial = classRemindMinutes.toString()
-                                customInputCallback = onSetClassRemindMinutes
-                            },
-                            label = { Text("自定义") }
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("作业第一次提醒（提前 ${homeworkHours1} 小时）", style = MaterialTheme.typography.bodyMedium)
-                            Text("支持自定义提前小时数", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(checked = notify24h, onCheckedChange = onToggle24h)
-                    }
-                    AnimatedVisibility(visible = notify24h) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(12, 24, 48).forEach { h ->
-                                FilterChip(
-                                    selected = homeworkHours1 == h,
-                                    onClick = { onSetHomeworkHours1(h) },
-                                    label = { Text("${h}h") }
-                                )
-                            }
-                            FilterChip(
-                                selected = homeworkHours1 !in listOf(12, 24, 48),
-                                onClick = {
-                                    customInputTitle = "自定义作业第一次提醒"
-                                    customInputUnit = "小时"
-                                    customInputInitial = homeworkHours1.toString()
-                                    customInputCallback = onSetHomeworkHours1
-                                },
-                                label = { Text("自定义") }
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("作业紧急提醒（提前 ${homeworkHours2} 小时）", style = MaterialTheme.typography.bodyMedium)
-                            Text("临近截止强提醒避免漏交", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(checked = notify2h, onCheckedChange = onToggle2h)
-                    }
-                    AnimatedVisibility(visible = notify2h) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(1, 2, 4, 6).forEach { h ->
-                                FilterChip(
-                                    selected = homeworkHours2 == h,
-                                    onClick = { onSetHomeworkHours2(h) },
-                                    label = { Text("${h}h") }
-                                )
-                            }
-                            FilterChip(
-                                selected = homeworkHours2 !in listOf(1, 2, 4, 6),
-                                onClick = {
-                                    customInputTitle = "自定义作业紧急提醒"
-                                    customInputUnit = "小时"
-                                    customInputInitial = homeworkHours2.toString()
-                                    customInputCallback = onSetHomeworkHours2
-                                },
-                                label = { Text("自定义") }
-                            )
-                        }
-                    }
-
-                    Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(Color(0xFFF1F5F9)))
+                    Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(settingsTokens.cardBorder))
 
                     val snutFreqText = when {
                         snutSyncIntervalHours <= 0 -> "仅手动"
@@ -798,14 +691,14 @@ internal fun SettingsTab(
                                         val selected = feedbackContactType == type
                                         Surface(
                                             shape = RoundedCornerShape(999.dp),
-                                            color = if (selected) Color(0xFF2563EB) else Color(0xFFF1F5F9),
+                                            color = if (selected) settingsTokens.accent else settingsTokens.surfaceMuted,
                                             modifier = Modifier.clickable { feedbackContactType = type }
                                         ) {
                                             Text(
                                                 text = type,
                                                 fontSize = 11.5.sp,
                                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                                color = if (selected) Color.White else Color(0xFF475569),
+                                                color = if (selected) Color.White else settingsTokens.textSecondary,
                                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                             )
                                         }
@@ -1082,7 +975,7 @@ internal fun SettingsTab(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Surface(
-                            color = Color(0xFFF1F5F9),
+                            color = settingsTokens.surfaceMuted,
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -1104,13 +997,13 @@ internal fun SettingsTab(
                                     text = "💬 QQ交流群",
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = Color(0xFF334155),
+                                    color = settingsTokens.textPrimary,
                                     maxLines = 1
                                 )
                             }
                         }
                         Surface(
-                            color = Color(0xFFF1F5F9),
+                            color = settingsTokens.surfaceMuted,
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -1143,13 +1036,13 @@ internal fun SettingsTab(
                                     text = "🎵 作者抖音",
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = Color(0xFF334155),
+                                    color = settingsTokens.textPrimary,
                                     maxLines = 1
                                 )
                             }
                         }
                         Surface(
-                            color = Color(0xFFF1F5F9),
+                            color = settingsTokens.surfaceMuted,
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -1171,7 +1064,7 @@ internal fun SettingsTab(
                                     text = "⌘ GitHub",
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = Color(0xFF334155),
+                                    color = settingsTokens.textPrimary,
                                     maxLines = 1
                                 )
                             }
@@ -1184,9 +1077,9 @@ internal fun SettingsTab(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Surface(
-                            color = Color(0xFFF8FAFC),
+                            color = settingsTokens.surfaceMuted,
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(0.6.dp, Color(0xFFE2E8F0)),
+                            border = BorderStroke(0.6.dp, settingsTokens.cardBorder),
                             modifier = Modifier
                                 .weight(1f)
                                 .clickable {
@@ -1207,15 +1100,15 @@ internal fun SettingsTab(
                                     text = "🏛️ 陕理工官网",
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = Color(0xFF334155),
+                                    color = settingsTokens.textPrimary,
                                     maxLines = 1
                                 )
                             }
                         }
                         Surface(
-                            color = Color(0xFFF8FAFC),
+                            color = settingsTokens.surfaceMuted,
                             shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(0.6.dp, Color(0xFFE2E8F0)),
+                            border = BorderStroke(0.6.dp, settingsTokens.cardBorder),
                             modifier = Modifier
                                 .weight(1f)
                                 .clickable {
@@ -1699,9 +1592,14 @@ private fun CompactAccountRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val rowTokens = LocalSnutColors.current
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
             Surface(
-                color = if (connected) Color(0xFFDCFCE7) else Color(0xFFEFF6FF),
+                color = if (connected) {
+                    if (rowTokens.isDark) Color(0x2810B981) else Color(0xFFDCFCE7)
+                } else {
+                    if (rowTokens.isDark) Color(0x2B38BDF8) else Color(0xFFEFF6FF)
+                },
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.size(36.dp)
             ) {
@@ -1709,7 +1607,11 @@ private fun CompactAccountRow(
                     Icon(
                         icon,
                         contentDescription = null,
-                        tint = if (connected) Color(0xFF15803D) else Color(0xFF1E5EFF),
+                        tint = if (connected) {
+                            if (rowTokens.isDark) Color(0xFF6EE7B7) else Color(0xFF15803D)
+                        } else {
+                            rowTokens.accent
+                        },
                         modifier = Modifier.size(19.dp)
                     )
                 }
@@ -1720,7 +1622,7 @@ private fun CompactAccountRow(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF64748B),
+                    color = rowTokens.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1728,14 +1630,14 @@ private fun CompactAccountRow(
         }
         Spacer(modifier = Modifier.width(8.dp))
         Surface(
-            color = if (connected) Color(0xFFF1F5F9) else Color(0xFF1E5EFF),
+            color = if (connected) rowTokens.surfaceMuted else rowTokens.accent,
             shape = RoundedCornerShape(10.dp)
         ) {
             Text(
                 text = if (connected) "已连 · 切换" else "去登录",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = if (connected) Color(0xFF334155) else Color.White,
+                color = if (connected) rowTokens.textPrimary else Color.White,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
             )
         }

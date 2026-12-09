@@ -15,23 +15,25 @@ import com.snut.assistant.MainActivity
 
 object NotificationHelper {
     const val CHANNEL_COURSE = "channel_course_reminder"
-    // Merged with CHANNEL_COURSE so enabling floating/banner notifications once covers BOTH class & homework reminders!
+    // Merged with CHANNEL_COURSE so enabling floating/banner notifications once covers class, homework, AND todo reminders!
     const val CHANNEL_HOMEWORK = CHANNEL_COURSE
+    const val CHANNEL_TODO = CHANNEL_COURSE
     const val CHANNEL_AUTH = "channel_auth_status"
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-        // Remove legacy separate homework channel so users only see one unified high-priority channel
+        // Remove legacy separate channels so users only configure floating/banner permissions once
         runCatching { nm.deleteNotificationChannel("channel_homework_deadline") }
+        runCatching { nm.deleteNotificationChannel("channel_todo_reminder") }
 
         val courseAndHwChannel = NotificationChannel(
             CHANNEL_COURSE,
-            "上课与作业提醒",
+            "上课、作业与待办提醒",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "在上课前与学习通作业截止前发送横幅提醒"
+            description = "在上课前、学习通作业及个人待办截止前发送横幅提醒（一次开启全部生效）"
         }
 
         val authChannel = NotificationChannel(

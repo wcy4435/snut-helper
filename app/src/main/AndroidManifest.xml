@@ -56,7 +56,7 @@
         <receiver
             android:name=".widget.TodayCourseWidgetProvider"
             android:exported="true"
-            android:label="课表与作业 (2×2 紧凑)">
+            android:label="课表与作业">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.snut.assistant.widget.ACTION_REFRESH" />
@@ -69,7 +69,7 @@
         <receiver
             android:name=".widget.TodayCourseLargeWidgetProvider"
             android:exported="true"
-            android:label="课程与作业 (4×2 双列)">
+            android:label="课表与作业双列">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.snut.assistant.widget.ACTION_REFRESH_LARGE" />
@@ -82,7 +82,7 @@
         <receiver
             android:name=".widget.HomeworkReminderWidgetProvider"
             android:exported="true"
-            android:label="待交作业提醒 (2×2)">
+            android:label="待交作业">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.snut.assistant.widget.ACTION_REFRESH_HOMEWORK" />
@@ -95,7 +95,7 @@
         <receiver
             android:name=".widget.CourseCompactWidgetProvider"
             android:exported="true"
-            android:label="今日纯课表 (2×2)">
+            android:label="每日课表">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.snut.assistant.widget.ACTION_REFRESH_COURSE_COMPACT" />
@@ -103,6 +103,20 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/course_compact_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.TodoWidgetProvider"
+            android:exported="true"
+            android:label="待办清单">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.snut.assistant.widget.ACTION_TODO_TOGGLE" />
+                <action android:name="com.snut.assistant.widget.ACTION_TODO_REFRESH" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/todo_widget_info" />
         </receiver>
 
         <receiver

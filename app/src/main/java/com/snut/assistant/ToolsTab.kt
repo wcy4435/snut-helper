@@ -245,6 +245,7 @@ internal fun ToolsTab(
     var showFreeRoomDialog by remember { mutableStateOf(false) }
     var showElectricDialog by remember { mutableStateOf(false) }
     var showLunchDialog by remember { mutableStateOf(false) }
+    var inAppWebTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showToolsWidgetDialog by remember { mutableStateOf(false) }
     var showToolsPermDialog by remember { mutableStateOf(false) }
     var showCampusPwdDialog by remember { mutableStateOf(false) }
@@ -276,6 +277,13 @@ internal fun ToolsTab(
     }
     if (showLunchDialog) {
         LunchPickerDialog(onDismiss = { showLunchDialog = false })
+    }
+    inAppWebTarget?.let { (webTitle, webUrl) ->
+        InAppWebBrowserDialog(
+            title = webTitle,
+            url = webUrl,
+            onDismiss = { inAppWebTarget = null }
+        )
     }
     if (showToolsWidgetDialog) {
         WidgetPinDialog(onDismiss = { showToolsWidgetDialog = false })
@@ -547,8 +555,9 @@ internal fun ToolsTab(
                         .padding(horizontal = 10.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    val toolsTokens = LocalSnutColors.current
                     Surface(
-                        color = Color(0xFFEFF6FF),
+                        color = if (toolsTokens.isDark) Color(0x2B38BDF8) else Color(0xFFEFF6FF),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -558,12 +567,12 @@ internal fun ToolsTab(
                             modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text("📌 一键加桌面小部件", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8), maxLines = 1)
-                            Text("支持 2×2 轻量 / 4×2 双列", fontSize = 9.5.sp, color = Color(0xFF64748B), maxLines = 1)
+                            Text("📌 一键加桌面小部件", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (toolsTokens.isDark) Color(0xFF7DD3FC) else Color(0xFF1D4ED8), maxLines = 1)
+                            Text("支持 2×2 轻量 / 4×2 双列", fontSize = 9.5.sp, color = toolsTokens.textSecondary, maxLines = 1)
                         }
                     }
                     Surface(
-                        color = Color(0xFFF0FDF4),
+                        color = if (toolsTokens.isDark) Color(0x2810B981) else Color(0xFFF0FDF4),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -573,75 +582,80 @@ internal fun ToolsTab(
                             modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text("🛡️ 权限防杀后台引导", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D), maxLines = 1)
-                            Text("通知 / 闹钟 / 电池优化", fontSize = 9.5.sp, color = Color(0xFF64748B), maxLines = 1)
+                            Text("🛡️ 权限防杀后台引导", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (toolsTokens.isDark) Color(0xFF6EE7B7) else Color(0xFF15803D), maxLines = 1)
+                            Text("通知 / 闹钟 / 电池优化", fontSize = 9.5.sp, color = toolsTokens.textSecondary, maxLines = 1)
                         }
                     }
                 }
             }
         }
-        // 1. 顶部：超紧凑 5 宫格快捷工具栏（单行直达）
+        // 1. 顶部：紧凑 6 宫格快捷工具栏（2×3 均衡排布）
         item {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ToolGridTile(
-                        emoji = "🏫",
-                        title = "空教室",
-                        accentBg = Color(0xFFEFF6FF),
-                        modifier = Modifier.weight(1f),
-                        onClick = { showFreeRoomDialog = true }
-                    )
-                    ToolGridTile(
-                        emoji = "⚡",
-                        title = "查电费",
-                        accentBg = Color(0xFFECFDF5),
-                        modifier = Modifier.weight(1f),
-                        onClick = { showElectricDialog = true }
-                    )
-                    ToolGridTile(
-                        emoji = "🍜",
-                        title = "吃什么",
-                        accentBg = Color(0xFFFEF3C7),
-                        modifier = Modifier.weight(1f),
-                        onClick = { showLunchDialog = true }
-                    )
-                    ToolGridTile(
-                        emoji = "🔐",
-                        title = "改密码",
-                        accentBg = Color(0xFFF3E8FF),
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(
-                                        Intent.ACTION_VIEW,
-                                        Uri.parse("https://authserver.snut.edu.cn/retrieve-password/retrievePassword/index.html?#/")
-                                    )
-                                )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        ToolGridTile(
+                            emoji = "🏫",
+                            title = "空教室",
+                            accentBg = Color(0xFFEFF6FF),
+                            modifier = Modifier.weight(1f),
+                            onClick = { showFreeRoomDialog = true }
+                        )
+                        ToolGridTile(
+                            emoji = "⚡",
+                            title = "查电费",
+                            accentBg = Color(0xFFECFDF5),
+                            modifier = Modifier.weight(1f),
+                            onClick = { showElectricDialog = true }
+                        )
+                        ToolGridTile(
+                            emoji = "🏛️",
+                            title = "一网通办",
+                            accentBg = Color(0xFFEEF2FF),
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                inAppWebTarget = "🏛️ 陕理工一网通办" to "https://newehall.snut.edu.cn/index.html#/"
                             }
-                        }
-                    )
-                    ToolGridTile(
-                        emoji = "📚",
-                        title = "图书馆",
-                        accentBg = Color(0xFFE0F2FE),
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(
-                                        Intent.ACTION_VIEW,
-                                        Uri.parse("https://findsnut.libsp.com/#/login")
-                                    )
-                                )
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        ToolGridTile(
+                            emoji = "🍜",
+                            title = "吃什么",
+                            accentBg = Color(0xFFFEF3C7),
+                            modifier = Modifier.weight(1f),
+                            onClick = { showLunchDialog = true }
+                        )
+                        ToolGridTile(
+                            emoji = "🔐",
+                            title = "改密码",
+                            accentBg = Color(0xFFF3E8FF),
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                inAppWebTarget = "🔐 统一身份认证改密" to "https://authserver.snut.edu.cn/retrieve-password/retrievePassword/index.html?#/"
                             }
-                        }
-                    )
+                        )
+                        ToolGridTile(
+                            emoji = "📚",
+                            title = "图书馆",
+                            accentBg = Color(0xFFE0F2FE),
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                inAppWebTarget = "📚 陕理工图书馆" to "https://findsnut.libsp.com/#/login"
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -686,8 +700,9 @@ internal fun ToolsTab(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             val isCampusBusy = campusState is CampusNetState.Loading
+                            val cnTokens = LocalSnutColors.current
                             Surface(
-                                color = Color(0xFFF1F5F9),
+                                color = cnTokens.surfaceMuted,
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.clickable(enabled = !isCampusBusy) {
                                     campusActionMsg = null
@@ -698,7 +713,7 @@ internal fun ToolsTab(
                                     text = if (isCampusBusy) "..." else "↻ 刷新",
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = Color(0xFF334155),
+                                    color = cnTokens.textPrimary,
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                                 )
                             }
@@ -744,21 +759,23 @@ internal fun ToolsTab(
                             }
                         }
                         is CampusNetState.NotOnCampusWifi -> {
+                            val cnOffTokens = LocalSnutColors.current
                             Surface(
-                                color = Color(0xFFF8FAFC),
+                                color = cnOffTokens.surfaceMuted,
                                 shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(0.7.dp, Color(0xFFE2E8F0)),
+                                border = BorderStroke(0.7.dp, cnOffTokens.cardBorder),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
                                     text = st.message,
                                     fontSize = 12.5.sp,
-                                    color = Color(0xFF64748B),
+                                    color = cnOffTokens.textSecondary,
                                     modifier = Modifier.padding(14.dp)
                                 )
                             }
                         }
                         is CampusNetState.Connected -> {
+                            val cnOnTokens = LocalSnutColors.current
                             val info = st.info
                             val isExpiringSoon = (info.remainingDays ?: 99.0) < 5.0
                             Row(
@@ -767,9 +784,9 @@ internal fun ToolsTab(
                             ) {
                                 Surface(
                                     color = when {
-                                        info.needsPasswordForPlans -> Color(0xFFFFFBEB)
-                                        isExpiringSoon -> Color(0xFFFEF2F2)
-                                        else -> Color(0xFFEFF6FF)
+                                        info.needsPasswordForPlans -> if (cnOnTokens.isDark) Color(0x2CF59E0B) else Color(0xFFFFFBEB)
+                                        isExpiringSoon -> if (cnOnTokens.isDark) Color(0x2CEF4444) else Color(0xFFFEF2F2)
+                                        else -> if (cnOnTokens.isDark) Color(0x2B38BDF8) else Color(0xFFEFF6FF)
                                     },
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
@@ -777,7 +794,7 @@ internal fun ToolsTab(
                                         .clickable { showCampusPwdDialog = true }
                                 ) {
                                     Column(modifier = Modifier.padding(10.dp)) {
-                                        Text("剩余有效期", fontSize = 11.sp, color = Color(0xFF475569))
+                                        Text("剩余有效期", fontSize = 11.sp, color = cnOnTokens.textSecondary)
                                         Text(
                                             text = if (info.needsPasswordForPlans) "点此验证" else info.remainingTimeText,
                                             fontSize = 18.sp,
@@ -977,6 +994,7 @@ private fun ToolGridTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val tokens = LocalSnutColors.current
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
@@ -986,7 +1004,7 @@ private fun ToolGridTile(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Surface(
-            color = accentBg,
+            color = if (tokens.isDark) tokens.surfaceMuted else accentBg,
             shape = RoundedCornerShape(10.dp),
             modifier = Modifier.size(32.dp)
         ) {
@@ -998,7 +1016,7 @@ private fun ToolGridTile(
             text = title,
             fontSize = 10.5.sp,
             fontWeight = FontWeight.Medium,
-            color = Color(0xFF334155),
+            color = tokens.textPrimary,
             maxLines = 1
         )
     }
@@ -1360,6 +1378,197 @@ private fun CampusToolItemCard(
                 tint = Color(0xFF94A3B8),
                 modifier = Modifier.size(18.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun InAppWebBrowserDialog(
+    title: String,
+    url: String,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var isLoading by remember { mutableStateOf(true) }
+    var currentUrl by remember { mutableStateOf(url) }
+    var isDesktopUa by remember { mutableStateOf(false) }
+    var defaultMobileUa by remember { mutableStateOf("") }
+
+    Dialog(
+        onDismissRequest = {
+            val wv = webViewRef
+            if (wv != null && wv.canGoBack()) {
+                wv.goBack()
+            } else {
+                onDismiss()
+            }
+        },
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = 2.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Default.Close, contentDescription = "关闭")
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = title,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = runCatching { Uri.parse(currentUrl).host ?: currentUrl }.getOrDefault(currentUrl),
+                                fontSize = 10.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(onClick = { webViewRef?.reload() }) {
+                            Icon(Icons.Default.Refresh, contentDescription = "刷新")
+                        }
+                        TextButton(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl)))
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text("浏览器打开", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+                if (isLoading) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { ctx ->
+                            WebView(ctx).apply {
+                                layoutParams = android.view.ViewGroup.LayoutParams(
+                                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                    android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                                )
+                                defaultMobileUa = settings.userAgentString
+                                settings.javaScriptEnabled = true
+                                settings.domStorageEnabled = true
+                                settings.javaScriptCanOpenWindowsAutomatically = true
+                                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                                settings.useWideViewPort = true
+                                settings.loadWithOverviewMode = true
+                                settings.setSupportZoom(true)
+                                settings.builtInZoomControls = true
+                                settings.displayZoomControls = false
+                                settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
+                                android.webkit.CookieManager.getInstance().setAcceptCookie(true)
+                                android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                                webChromeClient = android.webkit.WebChromeClient()
+                                webViewClient = object : WebViewClient() {
+                                    override fun shouldOverrideUrlLoading(
+                                        view: WebView?,
+                                        request: android.webkit.WebResourceRequest?
+                                    ): Boolean {
+                                        val u = request?.url?.toString().orEmpty()
+                                        return if (u.startsWith("http://") || u.startsWith("https://")) {
+                                            false
+                                        } else {
+                                            runCatching {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
+                                            }
+                                            true
+                                        }
+                                    }
+
+                                    override fun onReceivedSslError(
+                                        view: WebView?,
+                                        handler: android.webkit.SslErrorHandler?,
+                                        error: android.net.http.SslError?
+                                    ) {
+                                        val host = runCatching { Uri.parse(error?.url.orEmpty()).host.orEmpty() }.getOrDefault("")
+                                        if (host.endsWith("snut.edu.cn") || host.endsWith("libsp.com")) {
+                                            handler?.proceed()
+                                        } else {
+                                            handler?.cancel()
+                                        }
+                                    }
+
+                                    override fun onPageStarted(view: WebView?, u: String?, favicon: android.graphics.Bitmap?) {
+                                        isLoading = true
+                                        if (!u.isNullOrBlank()) currentUrl = u
+                                    }
+
+                                    override fun onPageFinished(view: WebView?, u: String?) {
+                                        isLoading = false
+                                        if (!u.isNullOrBlank()) currentUrl = u
+                                    }
+                                }
+                                webViewRef = this
+                                loadUrl(url)
+                            }
+                        }
+                    )
+
+                    // Floating UA toggle pill (手机版 ↔ 电脑版)
+                    Surface(
+                        color = if (isDesktopUa) Color(0xE62563EB) else Color(0xE60F172A),
+                        shape = RoundedCornerShape(999.dp),
+                        shadowElevation = 6.dp,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 16.dp, bottom = 22.dp)
+                            .clickable {
+                                val nextDesktop = !isDesktopUa
+                                isDesktopUa = nextDesktop
+                                webViewRef?.let { wv ->
+                                    wv.settings.userAgentString = if (nextDesktop) {
+                                        com.snut.assistant.network.HttpClients.DESKTOP_USER_AGENT
+                                    } else {
+                                        defaultMobileUa
+                                    }
+                                    wv.loadUrl(currentUrl)
+                                }
+                                android.widget.Toast.makeText(
+                                    context,
+                                    if (nextDesktop) "已切换为电脑版 UA" else "已切换为手机版 UA",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                    ) {
+                        Text(
+                            text = if (isDesktopUa) "💻 电脑版 UA" else "📱 手机版 UA",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
         }
     }
 }

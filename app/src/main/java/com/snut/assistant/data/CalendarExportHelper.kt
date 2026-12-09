@@ -94,6 +94,22 @@ object CalendarExportHelper {
         )
     }
 
+    fun addTodoToSystemCalendar(context: Context, todo: TodoItem) {
+        val endMs = todo.remindAtMillis?.takeIf { it > 0L } ?: (System.currentTimeMillis() + 60 * 60_000L)
+        val startMs = (endMs - 30 * 60_000L).coerceAtLeast(System.currentTimeMillis())
+        val desc = buildString {
+            if (todo.note.isNotBlank()) append("备注：${todo.note}\n")
+            append("由「陕理工助手」个人待办一键添加")
+        }
+        addSingleEventToSystemCalendar(
+            context = context,
+            title = "待办：${todo.title}",
+            startMillis = startMs,
+            endMillis = endMs,
+            description = desc
+        )
+    }
+
     fun addExamToSystemCalendar(context: Context, exam: ExamEntity) {
         val zone = ZoneId.systemDefault()
         val parsed = parseExamStartEndMillis(exam.examTime, zone)

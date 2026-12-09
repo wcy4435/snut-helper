@@ -576,6 +576,92 @@ internal fun ScheduleTab(
         todayCourses.filter { SnutScheduleClock.slot(it.endSection, isSummerSchedule).endMinutesOfDay > nowMinutes }
     }
 
+    var showScheduleRemindDialog by remember { mutableStateOf(false) }
+
+    if (showScheduleRemindDialog) {
+        val remStore = remember { SessionStore(scheduleContext) }
+        val remScope = rememberCoroutineScope()
+        var classMin by remember { mutableIntStateOf(remStore.classRemindMinutesBefore) }
+        var persistentOn by remember { mutableStateOf(remStore.persistentNextClassNotice) }
+        var showCustomMin by remember { mutableStateOf(false) }
+        var customMinText by remember { mutableStateOf(classMin.toString()) }
+
+        AlertDialog(
+            onDismissRequest = { showScheduleRemindDialog = false },
+            title = { Text("🔔 课表提醒设置", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("上课前提醒：提前 $classMin 分钟", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf(10, 15, 20, 30).forEach { mins ->
+                            FilterChip(
+                                selected = classMin == mins,
+                                onClick = {
+                                    classMin = mins
+                                    remStore.classRemindMinutesBefore = mins
+                                    remScope.launch { com.snut.assistant.notification.ReminderScheduler.rescheduleAll(scheduleContext) }
+                                },
+                                label = { Text("${mins}分", fontSize = 11.5.sp) }
+                            )
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { showCustomMin = !showCustomMin }) {
+                            Text(if (showCustomMin) "收起自定义" else "自定义提前分钟数", fontSize = 12.sp)
+                        }
+                        if (showCustomMin) {
+                            OutlinedTextField(
+                                value = customMinText,
+                                onValueChange = { customMinText = it.filter { ch -> ch.isDigit() }.take(3) },
+                                singleLine = true,
+                                modifier = Modifier.width(80.dp)
+                            )
+                            Button(
+                                onClick = {
+                                    val v = (customMinText.toIntOrNull() ?: 20).coerceIn(1, 180)
+                                    classMin = v
+                                    remStore.classRemindMinutesBefore = v
+                                    showCustomMin = false
+                                    remScope.launch { com.snut.assistant.notification.ReminderScheduler.rescheduleAll(scheduleContext) }
+                                },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) { Text("应用", fontSize = 11.5.sp) }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("通知栏常驻「下一节课 + 待办」（静音）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "下拉通知栏随时看下节教室、标题待办数与首条待办",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = persistentOn,
+                            onCheckedChange = { enabled ->
+                                persistentOn = enabled
+                                remStore.persistentNextClassNotice = enabled
+                                if (enabled) {
+                                    com.snut.assistant.notification.PersistentNextClassNotifier.sync(scheduleContext, courses)
+                                } else {
+                                    com.snut.assistant.notification.PersistentNextClassNotifier.cancel(scheduleContext)
+                                }
+                            }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = { showScheduleRemindDialog = false }) { Text("完成") }
+            }
+        )
+    }
+
     val tokens = LocalSnutColors.current
     val shortDays = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
     val tileTextColors = tokens.courseAccentPalette
@@ -1492,6 +1578,32 @@ internal fun ScheduleTab(
                 verticalArrangement = Arrangement.spacedBy(9.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Surface(
+                    color = if (tokens.isDark) Color(0xE61A2640) else Color.White.copy(alpha = 0.94f),
+                    shape = CircleShape,
+                    shadowElevation = 6.dp,
+                    border = BorderStroke(1.dp, if (tokens.isDark) Color(0x55F59E0B) else Color(0xFFFDE68A)),
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clickable { showScheduleRemindDialog = true }
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text("🔔", fontSize = 14.sp, lineHeight = 15.sp)
+                        Text(
+                            text = "提醒设置",
+                            fontSize = 7.5.sp,
+                            lineHeight = 8.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (tokens.isDark) Color(0xFFFCD34D) else Color(0xFFD97706),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
                 Surface(
                     color = if (tokens.isDark) Color(0xE61A2640) else Color.White.copy(alpha = 0.94f),
                     shape = CircleShape,

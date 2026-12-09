@@ -273,8 +273,12 @@ private val DailyQuotes = listOf(
 )
 
 class MainActivity : ComponentActivity() {
+    private val openTodoTabEvent = mutableIntStateOf(0)
+    private val openTodoAddEvent = mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleIncomingIntent(intent)
         WindowCompat.getInsetsController(window, window.decorView).apply {
             isAppearanceLightStatusBars = true
             isAppearanceLightNavigationBars = true
@@ -288,8 +292,27 @@ class MainActivity : ComponentActivity() {
                     fontScale = currentDensity.fontScale.coerceIn(0.85f, 1.05f)
                 )
             ) {
-                SnutAssistantRoot()
+                SnutAssistantRoot(
+                    openTodoTabTrigger = openTodoTabEvent.intValue,
+                    openTodoAddTrigger = openTodoAddEvent.intValue
+                )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+        if (intent.getBooleanExtra(com.snut.assistant.widget.TodoWidgetProvider.EXTRA_OPEN_TODO_TAB, false)) {
+            openTodoTabEvent.intValue += 1
+        }
+        if (intent.getBooleanExtra(com.snut.assistant.widget.TodoWidgetProvider.EXTRA_OPEN_TODO_ADD, false)) {
+            openTodoAddEvent.intValue += 1
         }
     }
 }
@@ -369,7 +392,11 @@ internal fun rememberInnerPagerBoundaryConnection(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SnutAssistantRoot(vm: MainViewModel = viewModel()) {
+fun SnutAssistantRoot(
+    vm: MainViewModel = viewModel(),
+    openTodoTabTrigger: Int = 0,
+    openTodoAddTrigger: Int = 0
+) {
     val courses by vm.courses.collectAsState()
     val assignments by vm.assignments.collectAsState()
     val exams by vm.exams.collectAsState()
@@ -412,7 +439,9 @@ fun SnutAssistantRoot(vm: MainViewModel = viewModel()) {
         exams = exams,
         grades = grades,
         uiState = uiState,
-        isDark = isDark
+        isDark = isDark,
+        openTodoTabTrigger = openTodoTabTrigger,
+        openTodoAddTrigger = openTodoAddTrigger
     )
     }
 }
@@ -426,12 +455,19 @@ private fun SnutAssistantRootContent(
     exams: List<ExamEntity>,
     grades: List<GradeEntity>,
     uiState: com.snut.assistant.ui.AccountUiState,
-    isDark: Boolean
+    isDark: Boolean,
+    openTodoTabTrigger: Int = 0,
+    openTodoAddTrigger: Int = 0
 ) {
 
-    val mainPagerState = rememberPagerState(initialPage = 0, pageCount = { 5 })
+    val mainPagerState = rememberPagerState(initialPage = if (openTodoTabTrigger > 0) 1 else 0, pageCount = { 5 })
     val mainTabScope = rememberCoroutineScope()
     val selectedTab = mainPagerState.targetPage
+    LaunchedEffect(openTodoTabTrigger, openTodoAddTrigger) {
+        if (openTodoTabTrigger > 0 || openTodoAddTrigger > 0) {
+            mainPagerState.scrollToPage(1)
+        }
+    }
     val switchToTab: (Int) -> Unit = { idx ->
         val target = idx.coerceIn(0, 4)
         if (mainPagerState.currentPage != target) {
@@ -485,7 +521,7 @@ private fun SnutAssistantRootContent(
         return
     }
 
-    val tabTitles = listOf("课程表", "学习通作业", "考试与成绩", "校园工具", "账号与提醒")
+    val tabTitles = listOf("课程表", "作业与待办", "考试与成绩", "校园工具", "账号与提醒")
     val rootContext = LocalContext.current
 
     val activeNotices = if (uiState.activeNoticeList.isNotEmpty()) uiState.activeNoticeList
@@ -1154,6 +1190,8 @@ private fun SnutAssistantRootContent(
                             onDismissCourseFilterDialog = { showHwCourseFilterDialog = false },
                             onUpdateCustomCourseFilter = vm::updateCustomCourseFilter,
                             onToggleIgnore = vm::toggleIgnoreAssignment,
+                            initialSubTab = if (openTodoTabTrigger > 0 || openTodoAddTrigger > 0) 1 else 0,
+                            openTodoAddTrigger = openTodoAddTrigger,
                             onGoLogin = { switchToTab(4) }
                         )
                         2 -> AcademicTab(

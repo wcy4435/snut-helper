@@ -54,6 +54,14 @@ class SessionStore(context: Context) {
         get() = prefs.getBoolean(KEY_HW_NOTIFY_2H, true)
         set(value) = prefs.edit().putBoolean(KEY_HW_NOTIFY_2H, value).apply()
 
+    var notifyTodoReminders: Boolean
+        get() = prefs.getBoolean(KEY_NOTIFY_TODO_REMINDERS, true)
+        set(value) = prefs.edit().putBoolean(KEY_NOTIFY_TODO_REMINDERS, value).apply()
+
+    var todoRemindMinutesBefore: Int
+        get() = prefs.getInt(KEY_TODO_REMIND_MIN_BEFORE, 0).coerceIn(0, 1440)
+        set(value) = prefs.edit().putInt(KEY_TODO_REMIND_MIN_BEFORE, value.coerceIn(0, 1440)).apply()
+
     var homeworkRemindHours1: Int
         get() = prefs.getInt(KEY_HW_HOURS_1, 24)
         set(value) = prefs.edit().putInt(KEY_HW_HOURS_1, value).apply()
@@ -413,6 +421,8 @@ class SessionStore(context: Context) {
         private const val KEY_SCHEDULE_BG_IMAGE = "schedule_bg_image_path"
         private const val KEY_SCHEDULE_CARD_ALPHA = "schedule_card_alpha"
         private const val KEY_PERSISTENT_NEXT_CLASS = "persistent_next_class_notice"
+        private const val KEY_NOTIFY_TODO_REMINDERS = "notify_todo_reminders"
+        private const val KEY_TODO_REMIND_MIN_BEFORE = "todo_remind_minutes_before"
         private const val KEY_CUSTOM_VACATION_DATE = "custom_vacation_date"
         private const val KEY_PERMISSION_ONBOARDING_DONE = "permission_onboarding_done"
         private const val KEY_FEATURE_ONBOARDING_DONE = "feature_onboarding_done_v2"

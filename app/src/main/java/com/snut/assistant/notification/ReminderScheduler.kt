@@ -52,6 +52,47 @@ object ReminderScheduler {
         scheduleClassEndWidgetRefreshes(context, courses, store)
         scheduleHomeworkReminders(context, allAssignments, store)
         scheduleExamReminders(context, exams)
+        scheduleTodoReminders(context, store)
+    }
+
+    /**
+     * Schedules personal Todo alarms on the separate CHANNEL_TODO channel.
+     * Completely independent of course/homework alarms and tracks/cancels stale alarms cleanly.
+     */
+    fun scheduleTodoReminders(context: Context, store: SessionStore = SessionStore(context)) {
+        val now = System.currentTimeMillis()
+        val leadMin = store.todoRemindMinutesBefore.coerceIn(0, 1440)
+        val newCodes = mutableSetOf<String>()
+        if (store.notifyTodoReminders) {
+            val pending = com.snut.assistant.data.TodoStore.getPending(context)
+            for (item in pending) {
+                val targetAt = item.remindAtMillis ?: continue
+                val triggerAt = targetAt - leadMin * 60_000L
+                if (triggerAt <= now) continue
+                val reqCode = ("todo_remind_${item.id}").hashCode()
+                newCodes.add(reqCode.toString())
+                val timeStr = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(java.util.Date(targetAt))
+                val title = if (leadMin > 0) {
+                    "⏰ 待办还有${leadMin}分钟截止：${item.title}"
+                } else {
+                    "⏰ 待办已到截止时间：${item.title}"
+                }
+                val content = buildString {
+                    if (item.note.isNotBlank()) append(item.note).append(" | ")
+                    append("截止时间：").append(timeStr)
+                }
+                scheduleAlarm(
+                    context = context,
+                    triggerAtMillis = triggerAt,
+                    requestCode = reqCode,
+                    channelId = NotificationHelper.CHANNEL_TODO,
+                    title = title,
+                    content = content,
+                    todoId = item.id
+                )
+            }
+        }
+        reconcileTrackedAlarms(context, KEY_TODO_CODES, newCodes)
     }
 
     /**
@@ -99,10 +140,13 @@ object ReminderScheduler {
         }
         scheduledTimes.add(tomorrow.timeInMillis)
 
+        val newCodes = mutableSetOf<String>()
         for (triggerAt in scheduledTimes) {
             val reqCode = ("widget_end_$triggerAt").hashCode()
+            newCodes.add(reqCode.toString())
             scheduleWidgetRefreshAlarm(context, triggerAt, reqCode)
         }
+        reconcileTrackedAlarms(context, KEY_WIDGET_CODES, newCodes)
     }
 
     private fun scheduleWidgetRefreshAlarm(
@@ -145,6 +189,7 @@ object ReminderScheduler {
         val endWeek = (currentWeek + 3).coerceAtMost(25)
         val isSummer = store.isSummerSchedule
 
+        val newCodes = mutableSetOf<String>()
         for (week in currentWeek..endWeek) {
             val weekMondayMillis = store.weekMondayStartMillis(week)
             for (course in courses) {
@@ -161,7 +206,11 @@ object ReminderScheduler {
                 }
                 if (target.timeInMillis <= nowMillis) continue
 
-                val reqCode = ("course_${course.id}_w${week}_${course.dayOfWeek}_${course.startSection}").hashCode()
+                // Deterministic requestCode independent of Room auto-generated course.id,
+                // preventing duplicate alarms across repeated EAMS replaceAll() syncs.
+                val reqCode = ("course_w${week}_d${course.dayOfWeek}_s${course.startSection}_${course.name.trim()}").hashCode()
+                if (!newCodes.add(reqCode.toString())) continue
+
                 scheduleAlarm(
                     context = context,
                     triggerAtMillis = target.timeInMillis,
@@ -172,6 +221,7 @@ object ReminderScheduler {
                 )
             }
         }
+        reconcileTrackedAlarms(context, KEY_COURSE_CODES, newCodes)
     }
 
     private fun scheduleHomeworkReminders(
@@ -298,6 +348,22 @@ object ReminderScheduler {
         return null
     }
 
+    private const val PREF_ALARM_REGISTRY = "snut_alarm_registry"
+    private const val KEY_COURSE_CODES = "tracked_course_alarm_codes"
+    private const val KEY_WIDGET_CODES = "tracked_widget_alarm_codes"
+    private const val KEY_TODO_CODES = "tracked_todo_alarm_codes"
+
+    private fun reconcileTrackedAlarms(context: Context, key: String, activeCodes: Set<String>) {
+        val prefs = context.applicationContext.getSharedPreferences(PREF_ALARM_REGISTRY, Context.MODE_PRIVATE)
+        val previous = prefs.getStringSet(key, emptySet()) ?: emptySet()
+        for (oldStr in previous) {
+            if (oldStr !in activeCodes) {
+                oldStr.toIntOrNull()?.let { cancelAlarm(context, it) }
+            }
+        }
+        prefs.edit().putStringSet(key, activeCodes.toSet()).apply()
+    }
+
     private fun cancelAlarm(context: Context, requestCode: Int) {
         runCatching {
             val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -322,7 +388,8 @@ object ReminderScheduler {
         channelId: String,
         title: String,
         content: String,
-        assignmentId: String? = null
+        assignmentId: String? = null,
+        todoId: String? = null
     ) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, ReminderReceiver::class.java).apply {
@@ -332,6 +399,9 @@ object ReminderScheduler {
             putExtra(ReminderReceiver.EXTRA_ID, requestCode)
             if (!assignmentId.isNullOrBlank()) {
                 putExtra(ReminderReceiver.EXTRA_ASSIGNMENT_ID, assignmentId)
+            }
+            if (!todoId.isNullOrBlank()) {
+                putExtra(ReminderReceiver.EXTRA_TODO_ID, todoId)
             }
         }
         val pi = PendingIntent.getBroadcast(

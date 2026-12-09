@@ -316,13 +316,13 @@ fun WidgetPinDialog(
                             }
                         }
 
-                        // 1/4: 2x2 Compact Combo Widget Card
+                        // 1/5: 2x2 Compact Combo Widget Card
                         WidgetOptionShowcaseCard(
-                            indexLabel = "1/4",
+                            indexLabel = "1/5",
                             sizeBadge = "2×2",
-                            title = "四宫格综合（2课 + 2作业）",
-                            desc = "上排 2 节待上课，下排 2 项急交作业，带 📚 / 📝 标识区分，点 ↻ 刷新学习通。",
-                            buttonLabel = "一键添加 2×2 综合",
+                            title = "课表与作业（四宫格）",
+                            desc = "上排 2 节课程（今日课完自动切明日），下排 2 项急交作业，点 ↻ 刷新学习通。",
+                            buttonLabel = "一键添加课表与作业",
                             cardBg = Color(0xFFF1F5F9),
                             accentColor = Color(0xFF0F172A),
                             manualFirst = isManualFirstOem,
@@ -331,13 +331,13 @@ fun WidgetPinDialog(
                             previewContent = { WidgetPreview2x2Combo() }
                         )
 
-                        // 2/4: 4x2 Large Dual-Column Widget Card
+                        // 2/5: 4x2 Large Dual-Column Widget Card
                         WidgetOptionShowcaseCard(
-                            indexLabel = "2/4",
+                            indexLabel = "2/5",
                             sizeBadge = "4×2",
-                            title = "大号双列（左课表 · 右作业）",
-                            desc = "左列今日待上课，右列待交作业与红橙绿倒计时，大屏一眼看全。",
-                            buttonLabel = "一键添加 4×2 双列",
+                            title = "课表与作业双列",
+                            desc = "左列今日/明日课程（今日上完立马切明日），右列待交作业与红橙绿倒计时。",
+                            buttonLabel = "一键添加双列大部件",
                             cardBg = Color(0xFFEFF6FF),
                             accentColor = Color(0xFF1D4ED8),
                             widePreview = true,
@@ -347,13 +347,13 @@ fun WidgetPinDialog(
                             previewContent = { WidgetPreview4x2Large() }
                         )
 
-                        // 3/4: 2x2 Homework-Only Widget Card
+                        // 3/5: 2x2 Homework-Only Widget Card
                         WidgetOptionShowcaseCard(
-                            indexLabel = "3/4",
+                            indexLabel = "3/5",
                             sizeBadge = "2×2",
-                            title = "单作业多条提醒",
+                            title = "待交作业",
                             desc = "一次展示 4 项最急待交作业，自动精简课程名并突出作业标题与截止日期。",
-                            buttonLabel = "一键添加 2×2 作业",
+                            buttonLabel = "一键添加待交作业",
                             cardBg = Color(0xFFFFF7ED),
                             accentColor = Color(0xFFC2410C),
                             manualFirst = isManualFirstOem,
@@ -362,19 +362,34 @@ fun WidgetPinDialog(
                             previewContent = { WidgetPreview2x2Homework() }
                         )
 
-                        // 4/4: 2x2 Course-Only Widget Card
+                        // 4/5: 2x2 Course-Only Widget Card
                         WidgetOptionShowcaseCard(
-                            indexLabel = "4/4",
+                            indexLabel = "4/5",
                             sizeBadge = "2×2",
-                            title = "单今日纯课表",
-                            desc = "专注展示今日剩余课程的上课时间、教室与节次，不混杂其他信息。",
-                            buttonLabel = "一键添加 2×2 课表",
+                            title = "每日课表",
+                            desc = "专注展示今日剩余课程的时间与教室，当天课完自动切换明日课程预览。",
+                            buttonLabel = "一键添加每日课表",
                             cardBg = Color(0xFFF0FDF4),
                             accentColor = Color(0xFF15803D),
                             manualFirst = isManualFirstOem,
                             onManualClick = goHomeForManualAdd,
                             onPinClick = { startPin(WidgetSizeOption.COURSE_ONLY_2X2) },
                             previewContent = { WidgetPreview2x2CourseOnly() }
+                        )
+
+                        // 5/5: 2x2 Personal Todo Widget Card
+                        WidgetOptionShowcaseCard(
+                            indexLabel = "5/5",
+                            sizeBadge = "2×2 可调大",
+                            title = "待办清单（点圆圈 ✓ 完成）",
+                            desc = "随手记个人待办，每项右侧带圆圈，桌面直接点一下打 ✓ 后自动隐藏。",
+                            buttonLabel = "一键添加待办清单",
+                            cardBg = Color(0xFFECFDF5),
+                            accentColor = Color(0xFF059669),
+                            manualFirst = isManualFirstOem,
+                            onManualClick = goHomeForManualAdd,
+                            onPinClick = { startPin(WidgetSizeOption.TODO_2X2) },
+                            previewContent = { WidgetPreview2x2Todo() }
                         )
 
                         // OEM "桌面快捷方式" permission quick jump (Xiaomi / ColorOS / vivo / Meizu)
@@ -764,6 +779,44 @@ private fun WidgetPreview2x2CourseOnly() {
             MiniPreviewTile(Color(0xFFE6F4FE), Color(0xFF1D4ED8), "08:00 高等数学", "📍5-201 (1-2节)", Modifier.fillMaxWidth().weight(1f))
             MiniPreviewTile(Color(0xFFE5F6F3), Color(0xFF0F766E), "10:10 大学英语", "📍3-105 (3-4节)", Modifier.fillMaxWidth().weight(1f))
             MiniPreviewTile(Color(0xFFF3EEFD), Color(0xFF6D28D9), "14:00 概率论", "📍2-304 (5-6节)", Modifier.fillMaxWidth().weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun WidgetPreview2x2Todo() {
+    WidgetPreviewFrame(
+        modifier = Modifier.size(width = 104.dp, height = 98.dp),
+        headerLeft = "✅ 待办清单",
+        headerBadge = "剩3项"
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(2.5.dp)) {
+            listOf("取菜鸟驿站快递", "交物理实验报告", "给校园卡充值").forEach { label ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .background(Color(0xFFF1F5F9), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 6.5.sp,
+                        color = Color(0xFF0F172A),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        color = Color.White,
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(0.8.dp, Color(0xFF94A3B8)),
+                        modifier = Modifier.size(9.dp)
+                    ) {}
+                }
+            }
         }
     }
 }

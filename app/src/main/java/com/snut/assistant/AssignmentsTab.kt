@@ -220,10 +220,16 @@ import com.snut.assistant.data.AssignmentEntity
 import com.snut.assistant.data.CourseEntity
 import com.snut.assistant.data.ExamEntity
 import com.snut.assistant.data.GradeEntity
+import com.snut.assistant.data.TodoItem
+import com.snut.assistant.data.TodoStore
 import com.snut.assistant.data.WeekUtils
+import com.snut.assistant.data.WidgetPinHelper
+import com.snut.assistant.data.WidgetSizeOption
 import com.snut.assistant.ui.LoginTarget
 import com.snut.assistant.ui.MainViewModel
 import com.snut.assistant.ui.WebLoginScreen
+import com.snut.assistant.widget.TodoWidgetProvider
+import androidx.compose.ui.text.style.TextDecoration
 import java.util.Calendar
 
 
@@ -318,8 +324,24 @@ internal fun AssignmentsTab(
     onDismissCourseFilterDialog: () -> Unit = {},
     onUpdateCustomCourseFilter: (active: Boolean, hiddenCourses: Set<String>) -> Unit = { _, _ -> },
     onToggleIgnore: (String) -> Unit = {},
+    initialSubTab: Int = 0,
+    openTodoAddTrigger: Int = 0,
     onGoLogin: () -> Unit
 ) {
+    val context = LocalContext.current
+    var subTab by remember { mutableIntStateOf(initialSubTab) } // 0 = 学习通作业, 1 = 个人待办
+    LaunchedEffect(initialSubTab, openTodoAddTrigger) {
+        if (initialSubTab == 1 || openTodoAddTrigger > 0) {
+            subTab = 1
+        }
+    }
+    val todoVersion by TodoStore.version.collectAsState()
+    var todoItems by remember { mutableStateOf(TodoStore.getAll(context)) }
+    LaunchedEffect(todoVersion) {
+        todoItems = TodoStore.getAll(context)
+    }
+    val pendingTodoCount = todoItems.count { !it.isDone }
+
     var filterMode by remember { mutableIntStateOf(0) }
     var autoFilterExpiredBySchedule by remember { mutableStateOf(true) }
 
@@ -468,17 +490,6 @@ internal fun AssignmentsTab(
         )
     }
 
-    if (assignments.isEmpty()) {
-        EmptyStateCard(
-            icon = Icons.AutoMirrored.Filled.Assignment,
-            title = "暂无学习通作业",
-            subtitle = "登录超星学习通后将自动拉取各课程待交作业、考试及截止时间，并提前推送通知",
-            actionLabel = "去登录学习通",
-            onAction = onGoLogin
-        )
-        return
-    }
-
     val now = System.currentTimeMillis()
     fun isNotStarted(hw: AssignmentEntity): Boolean =
         hw.statusText.contains("未开始")
@@ -526,7 +537,161 @@ internal fun AssignmentsTab(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Compact single-row stats + filter chips
+        // Top segmented switcher: 学习通作业 | 个人待办
+        val snutColors = LocalSnutColors.current
+        Surface(
+            color = snutColors.surfaceMuted,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 6.dp)
+        ) {
+            Row(
+                modifier = Modifier.padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf(
+                    0 to "📚 学习通作业 ($animatedPending)",
+                    1 to "✅ 个人待办 ($pendingTodoCount)"
+                ).forEach { (idx, label) ->
+                    val selected = subTab == idx
+                    Surface(
+                        color = if (selected) snutColors.cardBg else Color.Transparent,
+                        shape = RoundedCornerShape(9.dp),
+                        shadowElevation = if (selected) 2.dp else 0.dp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { subTab = idx }
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 12.5.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) snutColors.accent else snutColors.textSecondary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(vertical = 7.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (subTab == 1) {
+            val todoSyncScope = rememberCoroutineScope()
+            PersonalTodoPane(
+                todoItems = todoItems,
+                openAddTrigger = openTodoAddTrigger,
+                onRefresh = {
+                    todoItems = TodoStore.getAll(context)
+                    todoSyncScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                        TodoWidgetProvider.updateAllWidgets(context)
+                        com.snut.assistant.notification.ReminderScheduler.scheduleTodoReminders(context)
+                        com.snut.assistant.notification.PersistentNextClassNotifier.syncFromDb(context)
+                    }
+                }
+            )
+            return@Column
+        }
+
+        if (assignments.isEmpty()) {
+            EmptyStateCard(
+                icon = Icons.AutoMirrored.Filled.Assignment,
+                title = "暂无学习通作业",
+                subtitle = "登录超星学习通后将自动拉取各课程待交作业、考试及截止时间，并提前推送通知",
+                actionLabel = "去登录学习通",
+                onAction = onGoLogin
+            )
+            return@Column
+        }
+
+        // Compact single-row stats + homework reminder settings button
+        var showHwRemindDialog by remember { mutableStateOf(false) }
+        if (showHwRemindDialog) {
+            val hwStore = remember { SessionStore(context) }
+            val hwScope = rememberCoroutineScope()
+            var n1 by remember { mutableStateOf(hwStore.notifyHomework24h) }
+            var h1 by remember { mutableIntStateOf(hwStore.homeworkRemindHours1) }
+            var n2 by remember { mutableStateOf(hwStore.notifyHomework2h) }
+            var h2 by remember { mutableIntStateOf(hwStore.homeworkRemindHours2) }
+            AlertDialog(
+                onDismissRequest = { showHwRemindDialog = false },
+                title = { Text("🔔 学习通作业提醒设置", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("第一次提醒（提前 ${h1} 小时）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text("截止前提前准备", fontSize = 11.sp, color = snutColors.textSecondary)
+                            }
+                            Switch(
+                                checked = n1,
+                                onCheckedChange = {
+                                    n1 = it
+                                    hwStore.notifyHomework24h = it
+                                    hwScope.launch { com.snut.assistant.notification.ReminderScheduler.rescheduleAll(context) }
+                                }
+                            )
+                        }
+                        if (n1) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(12, 24, 48, 72).forEach { hrs ->
+                                    FilterChip(
+                                        selected = h1 == hrs,
+                                        onClick = {
+                                            h1 = hrs
+                                            hwStore.homeworkRemindHours1 = hrs
+                                            hwScope.launch { com.snut.assistant.notification.ReminderScheduler.rescheduleAll(context) }
+                                        },
+                                        label = { Text("${hrs}h", fontSize = 11.5.sp) }
+                                    )
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("紧急提醒（提前 ${h2} 小时）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text("临近截止强提醒避免漏交", fontSize = 11.sp, color = snutColors.textSecondary)
+                            }
+                            Switch(
+                                checked = n2,
+                                onCheckedChange = {
+                                    n2 = it
+                                    hwStore.notifyHomework2h = it
+                                    hwScope.launch { com.snut.assistant.notification.ReminderScheduler.rescheduleAll(context) }
+                                }
+                            )
+                        }
+                        if (n2) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(1, 2, 4, 6).forEach { hrs ->
+                                    FilterChip(
+                                        selected = h2 == hrs,
+                                        onClick = {
+                                            h2 = hrs
+                                            hwStore.homeworkRemindHours2 = hrs
+                                            hwScope.launch { com.snut.assistant.notification.ReminderScheduler.rescheduleAll(context) }
+                                        },
+                                        label = { Text("${hrs}h", fontSize = 11.5.sp) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = { showHwRemindDialog = false }) { Text("完成") }
+                }
+            )
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -535,7 +700,7 @@ internal fun AssignmentsTab(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                color = Color(0xFFEFF6FF),
+                color = if (snutColors.isDark) Color(0x2B38BDF8) else Color(0xFFEFF6FF),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.weight(1f)
             ) {
@@ -544,12 +709,16 @@ internal fun AssignmentsTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("待完成", fontSize = 11.5.sp, color = Color(0xFF475569))
-                    Text("$animatedPending 项", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2563EB))
+                    Text("待完成", fontSize = 11.5.sp, color = snutColors.textSecondary)
+                    Text("$animatedPending 项", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = snutColors.accent)
                 }
             }
             Surface(
-                color = if (urgentCount > 0) Color(0xFFFEF2F2) else Color(0xFFECFDF5),
+                color = if (urgentCount > 0) {
+                    if (snutColors.isDark) Color(0x2CEF4444) else Color(0xFFFEF2F2)
+                } else {
+                    if (snutColors.isDark) Color(0x2810B981) else Color(0xFFECFDF5)
+                },
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.weight(1f)
             ) {
@@ -558,14 +727,32 @@ internal fun AssignmentsTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("24h 内截止", fontSize = 11.5.sp, color = Color(0xFF475569))
+                    Text("24h 内截止", fontSize = 11.5.sp, color = snutColors.textSecondary)
                     Text(
                         "$animatedUrgent 项",
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (urgentCount > 0) Color(0xFFDC2626) else Color(0xFF10B981)
+                        color = if (urgentCount > 0) {
+                            if (snutColors.isDark) Color(0xFFFCA5A5) else Color(0xFFDC2626)
+                        } else {
+                            if (snutColors.isDark) Color(0xFF6EE7B7) else Color(0xFF10B981)
+                        }
                     )
                 }
+            }
+            Surface(
+                color = if (snutColors.isDark) Color(0x2CF59E0B) else Color(0xFFFFFBEB),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(0.7.dp, if (snutColors.isDark) Color(0x55F59E0B) else Color(0xFFFDE68A)),
+                modifier = Modifier.clickable { showHwRemindDialog = true }
+            ) {
+                Text(
+                    text = "🔔 提醒设置",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (snutColors.isDark) Color(0xFFFCD34D) else Color(0xFFD97706),
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp)
+                )
             }
         }
 
@@ -695,7 +882,11 @@ internal fun AssignmentsTab(
                                 val isIgnored = hw.id in ignoredIds
                                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     Surface(
-                                        color = if (isIgnored) Color(0xFFECFDF5) else Color(0xFFF1F5F9),
+                                        color = if (isIgnored) {
+                                            if (snutColors.isDark) Color(0x2810B981) else Color(0xFFECFDF5)
+                                        } else {
+                                            snutColors.surfaceMuted
+                                        },
                                         shape = RoundedCornerShape(7.dp),
                                         modifier = Modifier.clickable { onToggleIgnore(hw.id) }
                                     ) {
@@ -703,13 +894,17 @@ internal fun AssignmentsTab(
                                             text = if (isIgnored) "↺ 恢复" else "忽略",
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Medium,
-                                            color = if (isIgnored) Color(0xFF047857) else Color(0xFF64748B),
+                                            color = if (isIgnored) {
+                                                if (snutColors.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+                                            } else {
+                                                snutColors.textSecondary
+                                            },
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                         )
                                     }
                                     if (!isIgnored) {
                                         Surface(
-                                            color = Color(0xFFEFF6FF),
+                                            color = if (snutColors.isDark) Color(0x2B38BDF8) else Color(0xFFEFF6FF),
                                             shape = RoundedCornerShape(7.dp),
                                             modifier = Modifier.clickable {
                                                 CalendarExportHelper.addHomeworkToSystemCalendar(hwCtx, hw)
@@ -719,7 +914,7 @@ internal fun AssignmentsTab(
                                                 text = "📅 加日历",
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.Medium,
-                                                color = Color(0xFF1D4ED8),
+                                                color = if (snutColors.isDark) Color(0xFF7DD3FC) else Color(0xFF1D4ED8),
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
@@ -768,5 +963,1165 @@ internal fun formatAbsoluteDeadline(hw: AssignmentEntity, notStarted: Boolean): 
         return if (notStarted) "尚未开始" else "无截止时间"
     }
     return "$prefix $raw"
+}
+
+@Composable
+private fun PersonalTodoPane(
+    todoItems: List<TodoItem>,
+    openAddTrigger: Int,
+    onRefresh: () -> Unit
+) {
+    val context = LocalContext.current
+    val snutColors = LocalSnutColors.current
+    var draftTitle by remember { mutableStateOf("") }
+    var draftNote by remember { mutableStateOf("") }
+    var draftRemindAt by remember { mutableStateOf<Long?>(null) }
+    var showNoteField by remember { mutableStateOf(false) }
+    var reorderMode by remember { mutableStateOf(false) }
+    var multiSelectMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showBatchDeleteConfirm by remember { mutableStateOf(false) }
+    var showCompleted by remember { mutableStateOf(false) }
+    var showAddDialog by remember { mutableStateOf(false) }
+    var dialogTitle by remember { mutableStateOf("") }
+    var dialogNote by remember { mutableStateOf("") }
+    var dialogRemindAt by remember { mutableStateOf<Long?>(null) }
+    var editingTodoItem by remember { mutableStateOf<TodoItem?>(null) }
+    var showTodoRemindSettings by remember { mutableStateOf(false) }
+    var showTodoWidgetPinDialog by remember { mutableStateOf(false) }
+    var duePickerInitialMs by remember { mutableStateOf<Long?>(null) }
+    var duePickerCallback by remember { mutableStateOf<((Long?) -> Unit)?>(null) }
+
+    if (showTodoWidgetPinDialog) {
+        WidgetPinDialog(onDismiss = { showTodoWidgetPinDialog = false })
+    }
+
+    duePickerCallback?.let { onPicked ->
+        TodoDueTimePickerDialog(
+            initialMillis = duePickerInitialMs,
+            onDismiss = { duePickerCallback = null },
+            onConfirm = { picked ->
+                onPicked(picked)
+                duePickerCallback = null
+            }
+        )
+    }
+
+    val ioScope = rememberCoroutineScope()
+    var notifyTodoEnabled by remember { mutableStateOf(true) }
+    var todoLeadMinutes by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val s = SessionStore(context)
+            notifyTodoEnabled = s.notifyTodoReminders
+            todoLeadMinutes = s.todoRemindMinutesBefore
+        }
+    }
+
+    fun formatRemindShort(ts: Long?): String {
+        if (ts == null || ts <= 0L) return ""
+        return SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(Date(ts))
+    }
+
+    fun formatDueBadge(ts: Long): Triple<String, Boolean, Boolean> {
+        val now = System.currentTimeMillis()
+        val diff = ts - now
+        val shortTime = formatRemindShort(ts)
+        return when {
+            diff <= 0L -> Triple("⚠️ 已过期 · $shortTime", true, false)
+            diff <= 60L * 60_000L -> Triple("🔴 剩${(diff / 60_000L).coerceAtLeast(1)}分 · $shortTime", false, true)
+            diff <= 24L * 3600_000L -> Triple("🟠 剩${diff / 3600_000L}小时 · $shortTime", false, true)
+            else -> Triple("📅 截止 $shortTime", false, false)
+        }
+    }
+
+    fun presetDueMillis(dayOffset: Int, hour: Int, minute: Int = 0): Long {
+        val cal = Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, dayOffset)
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        if (dayOffset == 0 && cal.timeInMillis <= System.currentTimeMillis()) {
+            cal.add(Calendar.DAY_OF_YEAR, 1)
+        }
+        return cal.timeInMillis
+    }
+
+    fun openDateTimePicker(initialMillis: Long?, onPicked: (Long) -> Unit) {
+        duePickerInitialMs = initialMillis
+        duePickerCallback = { ts -> if (ts != null) onPicked(ts) }
+    }
+
+    LaunchedEffect(openAddTrigger) {
+        if (openAddTrigger > 0) {
+            dialogTitle = ""
+            dialogNote = ""
+            dialogRemindAt = null
+            showAddDialog = true
+        }
+    }
+
+    val pending = remember(todoItems) {
+        todoItems
+            .filter { !it.isDone }
+            .sortedWith(compareBy<TodoItem> { it.sortOrder }.thenByDescending { it.createdAt })
+    }
+    val completed = remember(todoItems) {
+        todoItems.filter { it.isDone }.sortedByDescending { it.completedAt ?: it.createdAt }
+    }
+
+    if (showBatchDeleteConfirm && selectedIds.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { showBatchDeleteConfirm = false },
+            title = { Text("确认批量删除？", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = { Text("确定要删除已选中的 ${selectedIds.size} 条待办吗？删除后不可恢复。", fontSize = 13.sp) },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                    onClick = {
+                        TodoStore.deleteBatch(context, selectedIds)
+                        selectedIds = emptySet()
+                        multiSelectMode = false
+                        showBatchDeleteConfirm = false
+                        onRefresh()
+                    }
+                ) { Text("确认删除") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBatchDeleteConfirm = false }) { Text("取消") }
+            }
+        )
+    }
+
+    // Todo global reminder settings dialog (independent switch + unified lead time)
+    if (showTodoRemindSettings) {
+        AlertDialog(
+            onDismissRequest = { showTodoRemindSettings = false },
+            title = { Text("🔔 个人待办提醒设置", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("开启个人待办提醒", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text("复用「上课、作业与待办提醒」横幅通道，无需重复授权", fontSize = 11.sp, color = snutColors.textSecondary)
+                        }
+                        Switch(
+                            checked = notifyTodoEnabled,
+                            onCheckedChange = { enabled ->
+                                notifyTodoEnabled = enabled
+                                ioScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                    val s = SessionStore(context)
+                                    s.notifyTodoReminders = enabled
+                                    com.snut.assistant.notification.ReminderScheduler.scheduleTodoReminders(context, s)
+                                }
+                            }
+                        )
+                    }
+                    if (notifyTodoEnabled) {
+                        Text(
+                            text = if (todoLeadMinutes == 0) "按待办截止时间：准点提醒" else "按待办截止时间：提前 $todoLeadMinutes 分钟提醒",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = snutColors.textPrimary
+                        )
+                        Text(
+                            text = "新建待办时设定截止时间，系统会自动按此提前量发送提醒。",
+                            fontSize = 11.sp,
+                            color = snutColors.textSecondary
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            val opts = listOf(0 to "准点", 5 to "提前5分", 10 to "10分", 15 to "15分", 30 to "30分", 60 to "1小时")
+                            items(opts) { (mins, lbl) ->
+                                FilterChip(
+                                    selected = todoLeadMinutes == mins,
+                                    onClick = {
+                                        todoLeadMinutes = mins
+                                        ioScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                            val s = SessionStore(context)
+                                            s.todoRemindMinutesBefore = mins
+                                            com.snut.assistant.notification.ReminderScheduler.scheduleTodoReminders(context, s)
+                                        }
+                                    },
+                                    label = { Text(lbl, fontSize = 11.5.sp) }
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = { showTodoRemindSettings = false }) { Text("完成") }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = {
+                        com.snut.assistant.notification.NotificationHelper.showNotification(
+                            context = context,
+                            channelId = com.snut.assistant.notification.NotificationHelper.CHANNEL_TODO,
+                            notificationId = 88991,
+                            title = "⏰ 待办提醒测试：去菜鸟驿站拿快递",
+                            content = "这是「个人待办提醒」独立通知通道测试（与上课/作业通知分开）"
+                        )
+                        android.widget.Toast.makeText(
+                            context,
+                            "已发送测试待办通知，请查看顶部横幅",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                ) {
+                    Text("🔔 测试通知", fontSize = 12.sp)
+                }
+            }
+        )
+    }
+
+    // Full Edit Todo dialog (edit title, note, reminder time, or delete)
+    editingTodoItem?.let { target ->
+        var editTitle by remember(target.id) { mutableStateOf(target.title) }
+        var editNote by remember(target.id) { mutableStateOf(target.note) }
+        var pickedTs by remember(target.id) { mutableStateOf(target.remindAtMillis) }
+        AlertDialog(
+            onDismissRequest = { editingTodoItem = null },
+            title = { Text("✏️ 编辑待办", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = editTitle,
+                        onValueChange = { editTitle = it },
+                        label = { Text("待办内容", fontSize = 12.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editNote,
+                        onValueChange = { editNote = it },
+                        label = { Text("备注（可选）", fontSize = 12.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = if (pickedTs != null) "计划时间：⏰ ${formatRemindShort(pickedTs)}" else "未设置提醒时间",
+                        fontSize = 12.sp,
+                        color = snutColors.accent
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { pickedTs = System.currentTimeMillis() + 30L * 60_000L },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.weight(1f)
+                        ) { Text("30分钟后", fontSize = 11.sp) }
+                        OutlinedButton(
+                            onClick = { pickedTs = System.currentTimeMillis() + 2L * 3600_000L },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.weight(1f)
+                        ) { Text("2小时后", fontSize = 11.sp) }
+                        OutlinedButton(
+                            onClick = {
+                                val cal = Calendar.getInstance().apply {
+                                    add(Calendar.DAY_OF_YEAR, 1)
+                                    set(Calendar.HOUR_OF_DAY, 9)
+                                    set(Calendar.MINUTE, 0)
+                                    set(Calendar.SECOND, 0)
+                                    set(Calendar.MILLISECOND, 0)
+                                }
+                                pickedTs = cal.timeInMillis
+                            },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.weight(1f)
+                        ) { Text("明早9点", fontSize = 11.sp) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = { openDateTimePicker(pickedTs) { pickedTs = it } },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("📅 自选时间", fontSize = 12.sp) }
+                        if (pickedTs != null) {
+                            OutlinedButton(
+                                onClick = { pickedTs = null }
+                            ) { Text("清除时间", fontSize = 11.5.sp, color = Color(0xFFEF4444)) }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (editTitle.isNotBlank()) {
+                            TodoStore.update(context, target.id, editTitle, editNote, pickedTs)
+                            onRefresh()
+                            editingTodoItem = null
+                        }
+                    }
+                ) { Text("保存") }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = {
+                            TodoStore.delete(context, target.id)
+                            onRefresh()
+                            editingTodoItem = null
+                        }
+                    ) { Text("删除", color = Color(0xFFEF4444)) }
+                    TextButton(onClick = { editingTodoItem = null }) { Text("取消") }
+                }
+            }
+        )
+    }
+
+    if (showAddDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddDialog = false },
+            title = { Text("新建待办", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = dialogTitle,
+                        onValueChange = { dialogTitle = it },
+                        placeholder = { Text("比如：去菜鸟驿站拿快递", fontSize = 13.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = dialogNote,
+                        onValueChange = { dialogNote = it },
+                        placeholder = { Text("备注（可选，如地点）", fontSize = 12.5.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = { openDateTimePicker(dialogRemindAt) { dialogRemindAt = it } }
+                        ) {
+                            Text(
+                                text = if (dialogRemindAt != null) "⏰ ${formatRemindShort(dialogRemindAt)}" else "⏰ 设定提醒时间（可选）",
+                                fontSize = 11.5.sp
+                            )
+                        }
+                        if (dialogRemindAt != null) {
+                            TextButton(onClick = { dialogRemindAt = null }) {
+                                Text("清除", fontSize = 11.5.sp, color = Color(0xFFEF4444))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (dialogTitle.isNotBlank()) {
+                            TodoStore.add(context, dialogTitle, dialogNote, dialogRemindAt)
+                            onRefresh()
+                            showAddDialog = false
+                        }
+                    }
+                ) { Text("添加") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddDialog = false }) { Text("取消") }
+            }
+        )
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 110.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // Quick-add card
+        item {
+            GlassCard(shape = RoundedCornerShape(16.dp)) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = draftTitle,
+                            onValueChange = { draftTitle = it },
+                            placeholder = { Text("随手记一条待办...", fontSize = 13.sp) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = {
+                                if (draftTitle.isNotBlank()) {
+                                    TodoStore.add(context, draftTitle, draftNote, draftRemindAt)
+                                    draftTitle = ""
+                                    draftNote = ""
+                                    draftRemindAt = null
+                                    showNoteField = false
+                                    onRefresh()
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
+                            Text("添加", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                    }
+                    if (showNoteField) {
+                        OutlinedTextField(
+                            value = draftNote,
+                            onValueChange = { draftNote = it },
+                            placeholder = { Text("补充备注（如：下午5点前 / 东门驿站）", fontSize = 12.sp) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    // Quick due-time preset row (TickTick / Apple Reminders style: set Deadline -> Reminder follows!)
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        item {
+                            Text("截止：", fontSize = 11.sp, color = snutColors.textSecondary)
+                        }
+                        item {
+                            Surface(
+                                color = if (draftRemindAt != null) {
+                                    if (snutColors.isDark) Color(0x2CF59E0B) else Color(0xFFFEF3C7)
+                                } else {
+                                    snutColors.surfaceMuted
+                                },
+                                shape = RoundedCornerShape(99.dp),
+                                modifier = Modifier.clickable {
+                                    if (draftRemindAt != null) {
+                                        draftRemindAt = null
+                                    } else {
+                                        openDateTimePicker(draftRemindAt) { draftRemindAt = it }
+                                    }
+                                }
+                            ) {
+                                Text(
+                                    text = if (draftRemindAt != null) "📅 ${formatRemindShort(draftRemindAt)} ✕" else "📅 自选截止",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (draftRemindAt != null) {
+                                        if (snutColors.isDark) Color(0xFFFCD34D) else Color(0xFFB45309)
+                                    } else {
+                                        snutColors.textSecondary
+                                    },
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        item {
+                            Surface(
+                                color = snutColors.surfaceMuted,
+                                shape = RoundedCornerShape(99.dp),
+                                modifier = Modifier.clickable { draftRemindAt = presetDueMillis(0, 18, 0) }
+                            ) {
+                                Text("今天18点", fontSize = 10.5.sp, color = snutColors.textSecondary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                            }
+                        }
+                        item {
+                            Surface(
+                                color = snutColors.surfaceMuted,
+                                shape = RoundedCornerShape(99.dp),
+                                modifier = Modifier.clickable { draftRemindAt = presetDueMillis(0, 22, 0) }
+                            ) {
+                                Text("今晚22点", fontSize = 10.5.sp, color = snutColors.textSecondary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                            }
+                        }
+                        item {
+                            Surface(
+                                color = snutColors.surfaceMuted,
+                                shape = RoundedCornerShape(99.dp),
+                                modifier = Modifier.clickable { draftRemindAt = presetDueMillis(1, 9, 0) }
+                            ) {
+                                Text("明天9点", fontSize = 10.5.sp, color = snutColors.textSecondary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (showNoteField) "收起备注" else "+ 备注",
+                            fontSize = 11.5.sp,
+                            color = snutColors.accent,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier
+                                .padding(end = 2.dp)
+                                .clickable { showNoteField = !showNoteField }
+                        )
+                        Surface(
+                            color = if (snutColors.isDark) Color(0x2CF59E0B) else Color(0xFFFFFBEB),
+                            shape = RoundedCornerShape(99.dp),
+                            border = BorderStroke(0.7.dp, if (snutColors.isDark) Color(0x55F59E0B) else Color(0xFFFDE68A)),
+                            modifier = Modifier.clickable { showTodoRemindSettings = true }
+                        ) {
+                            Text(
+                                text = "🔔 提醒设置",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (snutColors.isDark) Color(0xFFFCD34D) else Color(0xFFD97706),
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                        if (todoItems.isNotEmpty()) {
+                            Surface(
+                                color = if (multiSelectMode) Color(0xFFDC2626) else snutColors.surfaceMuted,
+                                shape = RoundedCornerShape(99.dp),
+                                modifier = Modifier.clickable {
+                                    multiSelectMode = !multiSelectMode
+                                    if (multiSelectMode) {
+                                        reorderMode = false
+                                    } else {
+                                        selectedIds = emptySet()
+                                    }
+                                }
+                            ) {
+                                Text(
+                                    text = if (multiSelectMode) "退出多选" else "☑️ 多选",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (multiSelectMode) Color.White else snutColors.textSecondary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        if (pending.size > 1 && !multiSelectMode) {
+                            Surface(
+                                color = if (reorderMode) snutColors.accent else snutColors.surfaceMuted,
+                                shape = RoundedCornerShape(99.dp),
+                                modifier = Modifier.clickable { reorderMode = !reorderMode }
+                            ) {
+                                Text(
+                                    text = if (reorderMode) "完成排序" else "↕ 排序",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (reorderMode) Color.White else snutColors.textSecondary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        if (!multiSelectMode) {
+                            Surface(
+                                color = if (snutColors.isDark) Color(0x2810B981) else Color(0xFFECFDF5),
+                                shape = RoundedCornerShape(99.dp),
+                                border = BorderStroke(0.7.dp, if (snutColors.isDark) Color(0x5510B981) else Color(0xFFA7F3D0)),
+                                modifier = Modifier.clickable { showTodoWidgetPinDialog = true }
+                            ) {
+                                Text(
+                                    text = "📌 一键添加小部件",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (snutColors.isDark) Color(0xFF6EE7B7) else Color(0xFF059669),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Batch Multi-Select Delete Action Bar
+        if (multiSelectMode) {
+            item {
+                val visibleAllIds = remember(pending, completed, showCompleted) {
+                    (pending.map { it.id } + if (showCompleted) completed.map { it.id } else emptyList()).toSet()
+                }
+                val allSelected = visibleAllIds.isNotEmpty() && selectedIds.containsAll(visibleAllIds)
+                Surface(
+                    color = if (snutColors.isDark) Color(0x2CEF4444) else Color(0xFFFEF2F2),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(0.8.dp, if (snutColors.isDark) Color(0x55EF4444) else Color(0xFFFECACA)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "已选 ${selectedIds.size} 项",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (snutColors.isDark) Color(0xFFFCA5A5) else Color(0xFFDC2626),
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = {
+                                selectedIds = if (allSelected) emptySet() else visibleAllIds
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(if (allSelected) "取消全选" else "全选", fontSize = 12.sp)
+                        }
+                        Button(
+                            enabled = selectedIds.isNotEmpty(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            shape = RoundedCornerShape(9.dp),
+                            onClick = { showBatchDeleteConfirm = true }
+                        ) {
+                            Text("🗑️ 删除 (${selectedIds.size})", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (pending.isEmpty()) {
+            item {
+                GlassCard(shape = RoundedCornerShape(16.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 26.dp, horizontal = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("🎉", fontSize = 28.sp)
+                        Text(
+                            text = "暂无待办事项",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = snutColors.textPrimary
+                        )
+                        Text(
+                            text = "添加后可同步显示在桌面「待办清单」小部件和常驻通知栏，点右侧圆圈 ✓ 一键划掉",
+                            fontSize = 11.5.sp,
+                            color = snutColors.textSecondary,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+        } else {
+            items(pending.size, key = { pending[it].id }) { idx ->
+                val item = pending[idx]
+                val isSelected = item.id in selectedIds
+                GlassCard(shape = RoundedCornerShape(14.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pointerInput(item.id, multiSelectMode) {
+                                detectTapGestures(
+                                    onLongPress = {
+                                        multiSelectMode = true
+                                        reorderMode = false
+                                        selectedIds = selectedIds + item.id
+                                    },
+                                    onTap = {
+                                        if (multiSelectMode) {
+                                            selectedIds = if (item.id in selectedIds) selectedIds - item.id else selectedIds + item.id
+                                        } else {
+                                            editingTodoItem = item
+                                        }
+                                    }
+                                )
+                            }
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = item.title,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = snutColors.textPrimary
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (item.note.isNotBlank()) {
+                                    Text(
+                                        text = item.note,
+                                        fontSize = 11.5.sp,
+                                        color = snutColors.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                val dueTs = item.remindAtMillis?.takeIf { it > 0L }
+                                if (dueTs != null) {
+                                    val (badgeText, isOverdue, isUrgentDue) = formatDueBadge(dueTs)
+                                    val badgeBg = when {
+                                        isOverdue -> if (snutColors.isDark) Color(0x2CEF4444) else Color(0xFFFEF2F2)
+                                        isUrgentDue -> if (snutColors.isDark) Color(0x2CF59E0B) else Color(0xFFFEF3C7)
+                                        else -> if (snutColors.isDark) Color(0x2B38BDF8) else Color(0xFFEFF6FF)
+                                    }
+                                    val badgeFg = when {
+                                        isOverdue -> if (snutColors.isDark) Color(0xFFFCA5A5) else Color(0xFFDC2626)
+                                        isUrgentDue -> if (snutColors.isDark) Color(0xFFFCD34D) else Color(0xFFB45309)
+                                        else -> snutColors.accent
+                                    }
+                                    Surface(
+                                        color = badgeBg,
+                                        shape = RoundedCornerShape(6.dp)
+                                    ) {
+                                        Text(
+                                            text = badgeText,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = badgeFg,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                } else {
+                                    Surface(
+                                        color = snutColors.surfaceMuted,
+                                        shape = RoundedCornerShape(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "✏️ 编辑 / 设截止",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = snutColors.textSecondary,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                if (!multiSelectMode) {
+                                    Surface(
+                                        color = if (snutColors.isDark) Color(0x2B38BDF8) else Color(0xFFEFF6FF),
+                                        shape = RoundedCornerShape(6.dp),
+                                        modifier = Modifier.clickable {
+                                            CalendarExportHelper.addTodoToSystemCalendar(context, item)
+                                        }
+                                    ) {
+                                        Text(
+                                            text = "📅 加日历",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = if (snutColors.isDark) Color(0xFF7DD3FC) else Color(0xFF1D4ED8),
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (multiSelectMode) {
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(if (isSelected) Color(0xFFDC2626) else snutColors.surfaceMuted)
+                                    .border(1.5.dp, if (isSelected) Color(0xFFDC2626) else Color(0xFF94A3B8), RoundedCornerShape(7.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isSelected) {
+                                    Text("✓", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        } else if (reorderMode) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Surface(
+                                    color = if (idx > 0) (if (snutColors.isDark) Color(0x2B38BDF8) else Color(0xFFEFF6FF)) else snutColors.surfaceMuted,
+                                    shape = RoundedCornerShape(7.dp),
+                                    modifier = Modifier.clickable(enabled = idx > 0) {
+                                        TodoStore.movePending(context, item.id, -1)
+                                        onRefresh()
+                                    }
+                                ) {
+                                    Text(
+                                        text = "▲",
+                                        fontSize = 11.sp,
+                                        color = if (idx > 0) snutColors.accent else snutColors.textSecondary,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                    )
+                                }
+                                Surface(
+                                    color = if (idx < pending.lastIndex) (if (snutColors.isDark) Color(0x2B38BDF8) else Color(0xFFEFF6FF)) else snutColors.surfaceMuted,
+                                    shape = RoundedCornerShape(7.dp),
+                                    modifier = Modifier.clickable(enabled = idx < pending.lastIndex) {
+                                        TodoStore.movePending(context, item.id, +1)
+                                        onRefresh()
+                                    }
+                                ) {
+                                    Text(
+                                        text = "▼",
+                                        fontSize = 11.sp,
+                                        color = if (idx < pending.lastIndex) snutColors.accent else snutColors.textSecondary,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            // Clear "完成" action pill inside the app (distinct from multi-select checkboxes;
+                            // desktop widget keeps the right-side circle ○ -> ✓ UX unchanged).
+                            Surface(
+                                color = if (snutColors.isDark) Color(0x2810B981) else Color(0xFFECFDF5),
+                                shape = RoundedCornerShape(99.dp),
+                                border = BorderStroke(0.8.dp, if (snutColors.isDark) Color(0x5510B981) else Color(0xFFA7F3D0)),
+                                modifier = Modifier.clickable {
+                                    TodoStore.toggleDone(context, item.id)
+                                    onRefresh()
+                                }
+                            ) {
+                                Text(
+                                    text = "✓ 已完",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (snutColors.isDark) Color(0xFF6EE7B7) else Color(0xFF059669),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (completed.isNotEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, start = 4.dp, end = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (showCompleted) "▾ 已完成 (${completed.size})" else "▸ 已完成 (${completed.size})",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = snutColors.textSecondary,
+                        modifier = Modifier.clickable { showCompleted = !showCompleted }
+                    )
+                    if (showCompleted) {
+                        Text(
+                            text = "清空已完成",
+                            fontSize = 11.5.sp,
+                            color = Color(0xFFEF4444),
+                            modifier = Modifier.clickable {
+                                TodoStore.clearCompleted(context)
+                                onRefresh()
+                            }
+                        )
+                    }
+                }
+            }
+            if (showCompleted) {
+                items(completed, key = { "done_${it.id}" }) { item ->
+                    val isSelected = item.id in selectedIds
+                    Surface(
+                        color = snutColors.surfaceMuted.copy(alpha = 0.7f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = multiSelectMode) {
+                                selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = item.title,
+                                    fontSize = 13.sp,
+                                    color = snutColors.textSecondary,
+                                    textDecoration = TextDecoration.LineThrough
+                                )
+                                if (item.note.isNotBlank()) {
+                                    Text(
+                                        text = item.note,
+                                        fontSize = 11.sp,
+                                        color = snutColors.textSecondary.copy(alpha = 0.75f)
+                                    )
+                                }
+                            }
+                            if (multiSelectMode) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(if (isSelected) Color(0xFFDC2626) else snutColors.cardBg)
+                                        .border(1.5.dp, if (isSelected) Color(0xFFDC2626) else Color(0xFF94A3B8), RoundedCornerShape(6.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (isSelected) {
+                                        Text("✓", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    text = "删除",
+                                    fontSize = 11.sp,
+                                    color = Color(0xFFEF4444),
+                                    modifier = Modifier
+                                        .padding(end = 4.dp)
+                                        .clickable {
+                                            TodoStore.delete(context, item.id)
+                                            onRefresh()
+                                        }
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(Color(0xFF10B981))
+                                        .clickable {
+                                            TodoStore.toggleDone(context, item.id)
+                                            onRefresh()
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("✓", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Modern 1-tap Compose Due-Time Picker (TickTick / Apple Reminders style):
+ * Day chips + Quick Time Grid + Instant +/- Hour/Minute Steppers + Optional Date Jump.
+ */
+@Composable
+private fun TodoDueTimePickerDialog(
+    initialMillis: Long?,
+    onDismiss: () -> Unit,
+    onConfirm: (Long?) -> Unit
+) {
+    val context = LocalContext.current
+    val snutColors = LocalSnutColors.current
+    val baseCal = remember(initialMillis) {
+        Calendar.getInstance().apply {
+            if (initialMillis != null && initialMillis > System.currentTimeMillis()) {
+                timeInMillis = initialMillis
+            } else {
+                add(Calendar.HOUR_OF_DAY, 1)
+                set(Calendar.MINUTE, 0)
+            }
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+    }
+    var year by remember { mutableIntStateOf(baseCal.get(Calendar.YEAR)) }
+    var month by remember { mutableIntStateOf(baseCal.get(Calendar.MONTH)) }
+    var day by remember { mutableIntStateOf(baseCal.get(Calendar.DAY_OF_MONTH)) }
+    var hour by remember { mutableIntStateOf(baseCal.get(Calendar.HOUR_OF_DAY)) }
+    var minute by remember { mutableIntStateOf(baseCal.get(Calendar.MINUTE)) }
+
+    fun currentMillis(): Long = Calendar.getInstance().apply {
+        set(year, month, day, hour, minute, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    fun applyDayOffset(offsetDays: Int) {
+        val c = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, offsetDays) }
+        year = c.get(Calendar.YEAR)
+        month = c.get(Calendar.MONTH)
+        day = c.get(Calendar.DAY_OF_MONTH)
+    }
+
+    val previewText = remember(year, month, day, hour, minute) {
+        SimpleDateFormat("MM月dd日 (E) HH:mm", Locale.CHINA).format(Date(currentMillis()))
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("📅 选择截止时间", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(
+                    text = previewText,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = snutColors.accent
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // 1. Quick Date Chips
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val dayChips = listOf(0 to "今天", 1 to "明天", 2 to "后天", 3 to "3天后", 7 to "下周")
+                    items(dayChips) { (offset, label) ->
+                        val c = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, offset) }
+                        val selected = year == c.get(Calendar.YEAR) &&
+                            month == c.get(Calendar.MONTH) &&
+                            day == c.get(Calendar.DAY_OF_MONTH)
+                        Surface(
+                            color = if (selected) snutColors.accent else snutColors.surfaceMuted,
+                            shape = RoundedCornerShape(99.dp),
+                            modifier = Modifier.clickable { applyDayOffset(offset) }
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) Color.White else snutColors.textPrimary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                    item {
+                        Surface(
+                            color = snutColors.surfaceMuted,
+                            shape = RoundedCornerShape(99.dp),
+                            modifier = Modifier.clickable {
+                                android.app.DatePickerDialog(
+                                    context,
+                                    { _, y, m, d ->
+                                        year = y
+                                        month = m
+                                        day = d
+                                    },
+                                    year, month, day
+                                ).show()
+                            }
+                        ) {
+                            Text(
+                                text = "其他日期 ▾",
+                                fontSize = 11.5.sp,
+                                color = snutColors.accent,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+
+                // 2. Quick Time Grid (2 rows x 4 cols)
+                val quickTimes = listOf(
+                    listOf(8 to 0, 10 to 0, 12 to 0, 14 to 0),
+                    listOf(18 to 0, 20 to 0, 22 to 0, 23 to 59)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    quickTimes.forEach { rowTimes ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            rowTimes.forEach { (h, m) ->
+                                val selected = hour == h && minute == m
+                                Surface(
+                                    color = if (selected) snutColors.accent else snutColors.surfaceMuted,
+                                    shape = RoundedCornerShape(9.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable {
+                                            hour = h
+                                            minute = m
+                                        }
+                                ) {
+                                    Text(
+                                        text = String.format(Locale.CHINA, "%02d:%02d", h, m),
+                                        fontSize = 12.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) Color.White else snutColors.textPrimary,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 3. Precision Hour / Minute +/- Steppers (no clunky clock dial!)
+                Surface(
+                    color = snutColors.surfaceMuted,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Surface(
+                                color = snutColors.cardBg,
+                                shape = CircleShape,
+                                modifier = Modifier.size(30.dp).clickable { hour = (hour + 23) % 24 }
+                            ) { Box(contentAlignment = Alignment.Center) { Text("−", fontWeight = FontWeight.Bold, color = snutColors.textPrimary) } }
+                            Text(
+                                text = String.format(Locale.CHINA, "%02d时", hour),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = snutColors.textPrimary
+                            )
+                            Surface(
+                                color = snutColors.cardBg,
+                                shape = CircleShape,
+                                modifier = Modifier.size(30.dp).clickable { hour = (hour + 1) % 24 }
+                            ) { Box(contentAlignment = Alignment.Center) { Text("+", fontWeight = FontWeight.Bold, color = snutColors.textPrimary) } }
+                        }
+                        Text(":", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = snutColors.textSecondary)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Surface(
+                                color = snutColors.cardBg,
+                                shape = CircleShape,
+                                modifier = Modifier.size(30.dp).clickable { minute = (minute + 55) % 60 }
+                            ) { Box(contentAlignment = Alignment.Center) { Text("−", fontWeight = FontWeight.Bold, color = snutColors.textPrimary) } }
+                            Text(
+                                text = String.format(Locale.CHINA, "%02d分", minute),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = snutColors.textPrimary
+                            )
+                            Surface(
+                                color = snutColors.cardBg,
+                                shape = CircleShape,
+                                modifier = Modifier.size(30.dp).clickable { minute = (minute + 5) % 60 }
+                            ) { Box(contentAlignment = Alignment.Center) { Text("+", fontWeight = FontWeight.Bold, color = snutColors.textPrimary) } }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onConfirm(currentMillis()) }) { Text("确定") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    )
 }
 
