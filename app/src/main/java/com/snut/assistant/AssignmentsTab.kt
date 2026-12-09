@@ -1124,8 +1124,14 @@ private fun PersonalTodoPane(
                         )
                     }
                     if (notifyTodoEnabled) {
+                        val leadDisplay = when {
+                            todoLeadMinutes <= 0 -> "准点提醒"
+                            todoLeadMinutes % 1440 == 0 -> "提前 ${todoLeadMinutes / 1440} 天提醒"
+                            todoLeadMinutes % 60 == 0 -> "提前 ${todoLeadMinutes / 60} 小时提醒"
+                            else -> "提前 $todoLeadMinutes 分钟提醒"
+                        }
                         Text(
-                            text = if (todoLeadMinutes == 0) "按待办截止时间：准点提醒" else "按待办截止时间：提前 $todoLeadMinutes 分钟提醒",
+                            text = "按待办截止时间：$leadDisplay",
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = snutColors.textPrimary
@@ -1135,22 +1141,73 @@ private fun PersonalTodoPane(
                             fontSize = 11.sp,
                             color = snutColors.textSecondary
                         )
+                        fun applyLeadMinutes(mins: Int) {
+                            val clamped = mins.coerceIn(0, 10080)
+                            todoLeadMinutes = clamped
+                            ioScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                val s = SessionStore(context)
+                                s.todoRemindMinutesBefore = clamped
+                                com.snut.assistant.notification.ReminderScheduler.scheduleTodoReminders(context, s)
+                            }
+                        }
+                        val row1 = listOf(0 to "准点", 5 to "5分", 10 to "10分", 15 to "15分", 30 to "30分")
+                        val row2 = listOf(60 to "1小时", 120 to "2小时", 360 to "6小时", 720 to "12小时", 1440 to "1天")
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            val opts = listOf(0 to "准点", 5 to "提前5分", 10 to "10分", 15 to "15分", 30 to "30分", 60 to "1小时")
-                            items(opts) { (mins, lbl) ->
+                            items(row1) { (mins, lbl) ->
                                 FilterChip(
                                     selected = todoLeadMinutes == mins,
-                                    onClick = {
-                                        todoLeadMinutes = mins
-                                        ioScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                                            val s = SessionStore(context)
-                                            s.todoRemindMinutesBefore = mins
-                                            com.snut.assistant.notification.ReminderScheduler.scheduleTodoReminders(context, s)
-                                        }
-                                    },
+                                    onClick = { applyLeadMinutes(mins) },
                                     label = { Text(lbl, fontSize = 11.5.sp) }
                                 )
                             }
+                        }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(row2) { (mins, lbl) ->
+                                FilterChip(
+                                    selected = todoLeadMinutes == mins,
+                                    onClick = { applyLeadMinutes(mins) },
+                                    label = { Text(lbl, fontSize = 11.5.sp) }
+                                )
+                            }
+                        }
+                        // Custom lead-time input (minutes or hours)
+                        var customVal by remember { mutableStateOf("") }
+                        var customIsHour by remember { mutableStateOf(false) }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = customVal,
+                                onValueChange = { customVal = it.filter { ch -> ch.isDigit() }.take(4) },
+                                placeholder = { Text("自定义数值", fontSize = 11.5.sp) },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Surface(
+                                color = snutColors.surfaceMuted,
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.clickable { customIsHour = !customIsHour }
+                            ) {
+                                Text(
+                                    text = if (customIsHour) "小时 ⇄" else "分钟 ⇄",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = snutColors.accent,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
+                                )
+                            }
+                            Button(
+                                enabled = customVal.isNotBlank(),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                onClick = {
+                                    val n = customVal.toIntOrNull() ?: return@Button
+                                    val totalMins = if (customIsHour) n * 60 else n
+                                    applyLeadMinutes(totalMins)
+                                    customVal = ""
+                                }
+                            ) { Text("应用", fontSize = 11.5.sp) }
                         }
                     }
                 }

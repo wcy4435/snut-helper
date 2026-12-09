@@ -61,7 +61,7 @@ object ReminderScheduler {
      */
     fun scheduleTodoReminders(context: Context, store: SessionStore = SessionStore(context)) {
         val now = System.currentTimeMillis()
-        val leadMin = store.todoRemindMinutesBefore.coerceIn(0, 1440)
+        val leadMin = store.todoRemindMinutesBefore.coerceIn(0, 10080)
         val newCodes = mutableSetOf<String>()
         if (store.notifyTodoReminders) {
             val pending = com.snut.assistant.data.TodoStore.getPending(context)
@@ -72,8 +72,14 @@ object ReminderScheduler {
                 val reqCode = ("todo_remind_${item.id}").hashCode()
                 newCodes.add(reqCode.toString())
                 val timeStr = SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(java.util.Date(targetAt))
+                val leadLabel = when {
+                    leadMin <= 0 -> ""
+                    leadMin % 1440 == 0 -> "${leadMin / 1440}天"
+                    leadMin % 60 == 0 -> "${leadMin / 60}小时"
+                    else -> "${leadMin}分钟"
+                }
                 val title = if (leadMin > 0) {
-                    "⏰ 待办还有${leadMin}分钟截止：${item.title}"
+                    "⏰ 待办还有${leadLabel}截止：${item.title}"
                 } else {
                     "⏰ 待办已到截止时间：${item.title}"
                 }

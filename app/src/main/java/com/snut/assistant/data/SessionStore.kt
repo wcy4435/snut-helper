@@ -59,8 +59,8 @@ class SessionStore(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_NOTIFY_TODO_REMINDERS, value).apply()
 
     var todoRemindMinutesBefore: Int
-        get() = prefs.getInt(KEY_TODO_REMIND_MIN_BEFORE, 0).coerceIn(0, 1440)
-        set(value) = prefs.edit().putInt(KEY_TODO_REMIND_MIN_BEFORE, value.coerceIn(0, 1440)).apply()
+        get() = prefs.getInt(KEY_TODO_REMIND_MIN_BEFORE, 0).coerceIn(0, 10080)
+        set(value) = prefs.edit().putInt(KEY_TODO_REMIND_MIN_BEFORE, value.coerceIn(0, 10080)).apply()
 
     var homeworkRemindHours1: Int
         get() = prefs.getInt(KEY_HW_HOURS_1, 24)
