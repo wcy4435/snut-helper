@@ -6,12 +6,12 @@
   "mirrorDownloadUrl": "https://dl.cyw.skin/v2.1/SnutHelper-v2.1.apk",
   "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v2.1",
   "floatingNotice": {
-    "id": "2026-12-06-cas-outage",
-    "enabled": false,
+    "id": "2026-12-08",
+    "enabled": true,
     "level": "warn",
-    "brief": "通知：学校统一身份认证维护中，请暂用教务直连登录",
+    "brief": "12-08早晨教务系统炸了，本地缓存不受影响",
     "title": "临时服务通知",
-    "content": "当前学校统一身份认证系统可能出现异常，建议优先使用「教务直连（学号+密码）」登录；已有缓存课表仍可正常离线查看。",
+    "content": "12-08教务炸了，另：暂不支持横屏打开本软件",
     "actionText": "",
     "actionUrl": ""
   },
