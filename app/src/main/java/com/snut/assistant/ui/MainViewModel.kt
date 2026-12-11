@@ -78,6 +78,10 @@ data class AccountUiState(
     val snutMaxPerHour: Int = 2,
     val cxMaxPerHour: Int = 5,
     val snutSessionExpired: Boolean = false,
+    val snutDirectMode: Boolean = false,
+    val snutHasCasSession: Boolean = false,
+    val snutHasSavedPassword: Boolean = false,
+    val snutReauthPromptTrigger: Int = 0,
     val ignoredAssignmentIds: Set<String> = emptySet(),
     val hiddenAssignmentCourses: Set<String> = emptySet(),
     val customCourseFilterActive: Boolean = false,
@@ -134,6 +138,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             snutMaxPerHour = store.snutMaxPerHour,
             cxMaxPerHour = store.cxMaxPerHour,
             snutSessionExpired = store.snutSessionExpired,
+            snutDirectMode = store.snutDirectMode,
+            snutHasCasSession = store.hasCasSession(),
+            snutHasSavedPassword = store.hasSnutCredentials(),
             ignoredAssignmentIds = store.ignoredAssignmentIds,
             hiddenAssignmentCourses = store.hiddenAssignmentCourses,
             customCourseFilterActive = store.customCourseFilterActive
@@ -316,8 +323,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshStudentProfile() {
         viewModelScope.launch {
-            if (!store.hasSnutSession() && store.hasSnutCredentials()) {
-                snutService.loginWithPassword(store.snutUsername, store.snutPassword)
+            if (!store.hasSnutSession()) {
+                if (store.snutDirectMode && store.hasSnutCredentials()) {
+                    snutService.loginWithPassword(store.snutUsername, store.snutPassword)
+                } else if (store.hasCasSession()) {
+                    com.snut.assistant.network.SnutCasAuthService.silentSsoToEams(store)
+                }
             }
             snutService.fetchStudentProfile()
             _uiState.value = _uiState.value.copy(
@@ -327,6 +338,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 studentExpectedGradDate = store.studentExpectedGradDate
             )
         }
+    }
+
+    fun onCasLoginSuccess() {
+        store.snutSessionExpired = false
+        _uiState.value = _uiState.value.copy(
+            snutLoggedIn = store.hasSnutSession(),
+            snutDirectMode = store.snutDirectMode,
+            snutHasCasSession = store.hasCasSession(),
+            snutHasSavedPassword = store.hasSnutCredentials(),
+            savedSnutUsername = store.snutUsername,
+            snutSessionExpired = false
+        )
+        syncSnutOnly()
     }
 
     fun loginSnutWithPassword(studentId: String, password: String) {
@@ -341,6 +365,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     store.snutSessionExpired = false
                     _uiState.value = _uiState.value.copy(
                         snutLoggedIn = true,
+                        snutDirectMode = true,
+                        snutHasCasSession = store.hasCasSession(),
+                        snutHasSavedPassword = store.hasSnutCredentials(),
                         snutSessionExpired = false,
                         savedSnutUsername = store.snutUsername,
                         snutSyncStatus = "登录成功，正在同步课表、考试与成绩..."
@@ -446,12 +473,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveSnutSession(cookies: String, currentUrl: String, capturedHtml: String = "") {
         store.snutCookies = cookies
+        store.snutDirectMode = false
+        com.snut.assistant.network.SnutCasAuthService.captureCookiesFromWebView(store)
         if (currentUrl.contains("courseTableForStd")) {
             store.snutScheduleUrl = currentUrl
         }
         _uiState.value = _uiState.value.copy(
             snutLoggedIn = store.hasSnutSession(),
-            statusMessage = "教务系统会话已保存，正在自动同步课表、考试与成绩..."
+            snutDirectMode = false,
+            snutHasCasSession = store.hasCasSession(),
+            snutHasSavedPassword = store.hasSnutCredentials(),
+            snutSessionExpired = false,
+            statusMessage = "统一身份认证会话已保存，正在自动同步课表、考试与成绩..."
         )
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSyncing = true)
@@ -589,7 +622,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         _uiState.value = _uiState.value.copy(
                             isSyncingSnut = false,
                             snutLoggedIn = store.hasSnutSession(),
+                            snutDirectMode = store.snutDirectMode,
+                            snutHasCasSession = store.hasCasSession(),
+                            snutHasSavedPassword = store.hasSnutCredentials(),
                             snutSessionExpired = snutExpired,
+                            snutReauthPromptTrigger = if (snutExpired) _uiState.value.snutReauthPromptTrigger + 1 else _uiState.value.snutReauthPromptTrigger,
                             currentTeachingWeek = store.currentTeachingWeek,
                             snutSyncStatus = msgs.joinToString(" · ")
                         )
@@ -696,7 +733,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 isSyncing = _uiState.value.isSyncingChaoxing,
                 isSyncingSnut = false,
                 snutLoggedIn = store.hasSnutSession(),
+                snutDirectMode = store.snutDirectMode,
+                snutHasCasSession = store.hasCasSession(),
+                snutHasSavedPassword = store.hasSnutCredentials(),
                 snutSessionExpired = snutExpired,
+                snutReauthPromptTrigger = if (snutExpired) _uiState.value.snutReauthPromptTrigger + 1 else _uiState.value.snutReauthPromptTrigger,
                 currentTeachingWeek = store.currentTeachingWeek,
                 studentName = store.studentName,
                 studentMajor = store.studentMajor,
@@ -1053,13 +1094,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearSessions() {
         store.snutCookies = ""
+        store.casCookies = ""
+        store.snutDirectMode = false
+        store.snutSessionExpired = false
         store.chaoxingCookies = ""
         store.snutUsername = ""
         store.snutPassword = ""
         store.chaoxingPhone = ""
         store.chaoxingPassword = ""
+        runCatching { android.webkit.CookieManager.getInstance().removeAllCookies(null) }
         _uiState.value = _uiState.value.copy(
             snutLoggedIn = false,
+            snutDirectMode = false,
+            snutHasCasSession = false,
+            snutHasSavedPassword = false,
+            snutSessionExpired = false,
             chaoxingLoggedIn = false,
             savedSnutUsername = "",
             savedChaoxingPhone = "",

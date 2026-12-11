@@ -1389,11 +1389,17 @@ private fun InAppWebBrowserDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val sessionStore = remember { SessionStore(context) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var currentUrl by remember { mutableStateOf(url) }
     var isDesktopUa by remember { mutableStateOf(false) }
     var defaultMobileUa by remember { mutableStateOf("") }
+
+    val handleClose: () -> Unit = {
+        com.snut.assistant.network.SnutCasAuthService.captureCookiesFromWebView(sessionStore)
+        onDismiss()
+    }
 
     Dialog(
         onDismissRequest = {
@@ -1401,7 +1407,7 @@ private fun InAppWebBrowserDialog(
             if (wv != null && wv.canGoBack()) {
                 wv.goBack()
             } else {
-                onDismiss()
+                handleClose()
             }
         },
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -1423,7 +1429,7 @@ private fun InAppWebBrowserDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        IconButton(onClick = onDismiss) {
+                        IconButton(onClick = handleClose) {
                             Icon(Icons.Default.Close, contentDescription = "关闭")
                         }
                         Column(modifier = Modifier.weight(1f)) {
@@ -1486,6 +1492,7 @@ private fun InAppWebBrowserDialog(
                                 settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
                                 android.webkit.CookieManager.getInstance().setAcceptCookie(true)
                                 android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                                com.snut.assistant.network.SnutCasAuthService.syncCookiesToWebView(sessionStore)
                                 webChromeClient = android.webkit.WebChromeClient()
                                 webViewClient = object : WebViewClient() {
                                     override fun shouldOverrideUrlLoading(
@@ -1524,6 +1531,7 @@ private fun InAppWebBrowserDialog(
                                     override fun onPageFinished(view: WebView?, u: String?) {
                                         isLoading = false
                                         if (!u.isNullOrBlank()) currentUrl = u
+                                        com.snut.assistant.network.SnutCasAuthService.captureCookiesFromWebView(sessionStore)
                                     }
                                 }
                                 webViewRef = this

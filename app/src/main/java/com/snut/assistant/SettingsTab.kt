@@ -229,6 +229,8 @@ import java.util.Calendar
 @Composable
 internal fun SettingsTab(
     snutLoggedIn: Boolean,
+    snutDirectMode: Boolean = false,
+    snutHasCasSession: Boolean = false,
     chaoxingLoggedIn: Boolean,
     savedSnutUsername: String,
     savedChaoxingPhone: String,
@@ -253,6 +255,7 @@ internal fun SettingsTab(
     courses: List<CourseEntity>,
     currentTeachingWeek: Int,
     onLoginSnutPassword: (String, String) -> Unit,
+    onCasLoginSuccess: () -> Unit = {},
     onLoginChaoxingPassword: (String, String) -> Unit,
     onWebLoginSnut: () -> Unit,
     onWebLoginChaoxing: () -> Unit,
@@ -317,25 +320,43 @@ internal fun SettingsTab(
     var activeLoginDialog by remember { mutableStateOf<LoginTarget?>(null) }
 
     activeLoginDialog?.let { target ->
-        val isSnut = target == LoginTarget.SNUT
-        NativeLoginDialog(
-            title = if (isSnut) "登录陕西理工大学教务系统" else "登录超星学习通",
-            accountLabel = if (isSnut) "学号" else "学习通手机号",
-            passwordLabel = if (isSnut) "教务直连密码（非统一认证）" else "学习通密码",
-            initialAccount = if (isSnut) savedSnutUsername else savedChaoxingPhone,
-            keyboardType = if (isSnut) KeyboardType.Text else KeyboardType.Phone,
-            isSyncing = isSyncing,
-            isSnut = isSnut,
-            onDismiss = { activeLoginDialog = null },
-            onSubmit = { acc, pwd ->
-                activeLoginDialog = null
-                if (isSnut) onLoginSnutPassword(acc, pwd) else onLoginChaoxingPassword(acc, pwd)
-            },
-            onWebFallback = {
-                activeLoginDialog = null
-                if (isSnut) onWebLoginSnut() else onWebLoginChaoxing()
-            }
-        )
+        if (target == LoginTarget.SNUT) {
+            SnutCasLoginDialog(
+                initialAccount = savedSnutUsername,
+                onDismiss = { activeLoginDialog = null },
+                onLoginSuccess = {
+                    activeLoginDialog = null
+                    onCasLoginSuccess()
+                },
+                onDirectLoginSubmit = { acc, pwd ->
+                    activeLoginDialog = null
+                    onLoginSnutPassword(acc, pwd)
+                },
+                onWebFallback = {
+                    activeLoginDialog = null
+                    onWebLoginSnut()
+                }
+            )
+        } else {
+            NativeLoginDialog(
+                title = "登录超星学习通",
+                accountLabel = "学习通手机号",
+                passwordLabel = "学习通密码",
+                initialAccount = savedChaoxingPhone,
+                keyboardType = KeyboardType.Phone,
+                isSyncing = isSyncing,
+                isSnut = false,
+                onDismiss = { activeLoginDialog = null },
+                onSubmit = { acc, pwd ->
+                    activeLoginDialog = null
+                    onLoginChaoxingPassword(acc, pwd)
+                },
+                onWebFallback = {
+                    activeLoginDialog = null
+                    onWebLoginChaoxing()
+                }
+            )
+        }
     }
 
     val settingsTokens = LocalSnutColors.current
@@ -433,126 +454,53 @@ internal fun SettingsTab(
             }
         }
 
+        // 2. 账号管理（与后台自动同步设置调换位置，方便直接查看当前登录模式与切换）
         item {
-            var showAdvancedRemindSync by remember { mutableStateOf(false) }
+            val snutModeBadge = when {
+                !snutLoggedIn -> null
+                snutDirectMode -> "⚡ 教务直连 · 无需重登"
+                snutHasCasSession -> "🏛️ 统一认证 · 工具免登"
+                else -> "🌐 网页会话"
+            }
+            val snutModeBadgeBg = when {
+                snutDirectMode -> if (settingsTokens.isDark) Color(0x30F59E0B) else Color(0xFFFEF3C7)
+                snutHasCasSession -> if (settingsTokens.isDark) Color(0x2B38BDF8) else Color(0xFFDBEAFE)
+                else -> settingsTokens.surfaceMuted
+            }
+            val snutModeBadgeColor = when {
+                snutDirectMode -> if (settingsTokens.isDark) Color(0xFFFCD34D) else Color(0xFFB45309)
+                snutHasCasSession -> if (settingsTokens.isDark) Color(0xFF7DD3FC) else Color(0xFF1D4ED8)
+                else -> settingsTokens.textSecondary
+            }
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showAdvancedRemindSync = !showAdvancedRemindSync },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "⚙️ 后台自动同步设置",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "💡 课表、作业与待办的提醒开关已移至各自页面顶部 🔔",
-                                fontSize = 11.sp,
-                                color = settingsTokens.textSecondary
-                            )
-                        }
-                        Text(
-                            text = if (showAdvancedRemindSync) "收起 ▲" else "展开 ▾",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = settingsTokens.accent
-                        )
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = onSyncSnut,
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("刷新教务", fontSize = 12.sp)
-                        }
-                        Button(
-                            onClick = onSyncChaoxing,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF15803D)),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("刷新学习通", fontSize = 12.sp)
-                        }
-                    }
-
-                    AnimatedVisibility(visible = showAdvancedRemindSync) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "账号管理",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    CompactAccountRow(
+                        icon = Icons.Default.School,
+                        title = "陕西理工大学教务",
+                        subtitle = if (snutLoggedIn) savedSnutUsername.ifBlank { "已保存会话" } else "点击登录同步课表/考试/成绩",
+                        connected = snutLoggedIn,
+                        modeBadge = snutModeBadge,
+                        modeBadgeBg = snutModeBadgeBg,
+                        modeBadgeColor = snutModeBadgeColor,
+                        onClick = { activeLoginDialog = LoginTarget.SNUT }
+                    )
                     Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(settingsTokens.cardBorder))
-
-                    val snutFreqText = when {
-                        snutSyncIntervalHours <= 0 -> "仅手动"
-                        snutSyncIntervalHours >= 24 && snutSyncIntervalHours % 24 == 0 -> "每 ${snutSyncIntervalHours / 24} 天"
-                        else -> "每 ${snutSyncIntervalHours} 小时"
-                    }
-                    Text("教务后台自动同步：$snutFreqText", style = MaterialTheme.typography.bodyMedium)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val snutOptions = listOf(0 to "关闭", 24 to "1天", 48 to "2天(默认)", 72 to "3天", 168 to "7天")
-                        items(snutOptions) { (hrs, label) ->
-                            FilterChip(
-                                selected = snutSyncIntervalHours == hrs,
-                                onClick = { onSetSnutSyncIntervalHours(hrs) },
-                                label = { Text(label, fontSize = 12.sp) }
-                            )
-                        }
-                    }
-
-                    val cxFreqText = when {
-                        chaoxingSyncIntervalHours <= 0 -> "仅手动"
-                        chaoxingSyncIntervalHours >= 24 && chaoxingSyncIntervalHours % 24 == 0 -> "每 ${chaoxingSyncIntervalHours / 24} 天"
-                        else -> "每 ${chaoxingSyncIntervalHours} 小时"
-                    }
-                    Text("学习通后台自动同步：$cxFreqText", style = MaterialTheme.typography.bodyMedium)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val cxOptions = listOf(0 to "关闭", 2 to "2小时", 4 to "4小时", 6 to "6小时", 12 to "12小时", 24 to "1天")
-                        items(cxOptions) { (hrs, label) ->
-                            FilterChip(
-                                selected = chaoxingSyncIntervalHours == hrs,
-                                onClick = { onSetChaoxingSyncIntervalHours(hrs) },
-                                label = { Text(label, fontSize = 12.sp) }
-                            )
-                        }
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = onTestNotify,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("测试通知", fontSize = 12.sp)
-                        }
-                        OutlinedButton(
-                            onClick = onClearSessions,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDC2626)),
-                            border = BorderStroke(1.dp, Color(0xFFFECACA)),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("清除会话", fontSize = 12.sp)
-                        }
-                    }
-                        }
-                    }
+                    CompactAccountRow(
+                        icon = Icons.AutoMirrored.Filled.Assignment,
+                        title = "超星学习通",
+                        subtitle = if (chaoxingLoggedIn) savedChaoxingPhone.ifBlank { "已保存会话" } else "点击输入手机号密码同步待交作业",
+                        connected = chaoxingLoggedIn,
+                        onClick = { activeLoginDialog = LoginTarget.CHAOXING }
+                    )
                 }
             }
         }
@@ -1141,34 +1089,127 @@ internal fun SettingsTab(
             }
         }
 
-        // Compact 1-card Account Management (replaces two huge inline password forms)
+        // 4. 后台自动同步设置（与账号管理调换位置）
         item {
+            var showAdvancedRemindSync by remember { mutableStateOf(false) }
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "账号管理",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    CompactAccountRow(
-                        icon = Icons.Default.School,
-                        title = "陕西理工大学教务",
-                        subtitle = if (snutLoggedIn) savedSnutUsername.ifBlank { "已保存会话" } else "点击输入学号密码同步课表/考试/成绩",
-                        connected = snutLoggedIn,
-                        onClick = { activeLoginDialog = LoginTarget.SNUT }
-                    )
-                    Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(Color(0xFFF1F5F9)))
-                    CompactAccountRow(
-                        icon = Icons.AutoMirrored.Filled.Assignment,
-                        title = "超星学习通",
-                        subtitle = if (chaoxingLoggedIn) savedChaoxingPhone.ifBlank { "已保存会话" } else "点击输入手机号密码同步待交作业",
-                        connected = chaoxingLoggedIn,
-                        onClick = { activeLoginDialog = LoginTarget.CHAOXING }
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showAdvancedRemindSync = !showAdvancedRemindSync },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "⚙️ 后台自动同步设置",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "💡 课表、作业与待办的提醒开关已移至各自页面顶部 🔔",
+                                fontSize = 11.sp,
+                                color = settingsTokens.textSecondary
+                            )
+                        }
+                        Text(
+                            text = if (showAdvancedRemindSync) "收起 ▲" else "展开 ▾",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = settingsTokens.accent
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = onSyncSnut,
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("刷新教务", fontSize = 12.sp)
+                        }
+                        Button(
+                            onClick = onSyncChaoxing,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF15803D)),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("刷新学习通", fontSize = 12.sp)
+                        }
+                    }
+
+                    AnimatedVisibility(visible = showAdvancedRemindSync) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(settingsTokens.cardBorder))
+
+                    val snutFreqText = when {
+                        snutSyncIntervalHours <= 0 -> "仅手动"
+                        snutSyncIntervalHours >= 24 && snutSyncIntervalHours % 24 == 0 -> "每 ${snutSyncIntervalHours / 24} 天"
+                        else -> "每 ${snutSyncIntervalHours} 小时"
+                    }
+                    Text("教务后台自动同步：$snutFreqText", style = MaterialTheme.typography.bodyMedium)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val snutOptions = listOf(0 to "关闭", 24 to "1天", 48 to "2天(默认)", 72 to "3天", 168 to "7天")
+                        items(snutOptions) { (hrs, label) ->
+                            FilterChip(
+                                selected = snutSyncIntervalHours == hrs,
+                                onClick = { onSetSnutSyncIntervalHours(hrs) },
+                                label = { Text(label, fontSize = 12.sp) }
+                            )
+                        }
+                    }
+
+                    val cxFreqText = when {
+                        chaoxingSyncIntervalHours <= 0 -> "仅手动"
+                        chaoxingSyncIntervalHours >= 24 && chaoxingSyncIntervalHours % 24 == 0 -> "每 ${chaoxingSyncIntervalHours / 24} 天"
+                        else -> "每 ${chaoxingSyncIntervalHours} 小时"
+                    }
+                    Text("学习通后台自动同步：$cxFreqText", style = MaterialTheme.typography.bodyMedium)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val cxOptions = listOf(0 to "关闭", 2 to "2小时", 4 to "4小时", 6 to "6小时", 12 to "12小时", 24 to "1天")
+                        items(cxOptions) { (hrs, label) ->
+                            FilterChip(
+                                selected = chaoxingSyncIntervalHours == hrs,
+                                onClick = { onSetChaoxingSyncIntervalHours(hrs) },
+                                label = { Text(label, fontSize = 12.sp) }
+                            )
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = onTestNotify,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("测试通知", fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = onClearSessions,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDC2626)),
+                            border = BorderStroke(1.dp, Color(0xFFFECACA)),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("清除会话", fontSize = 12.sp)
+                        }
+                    }
+                        }
+                    }
                 }
             }
         }
@@ -1582,6 +1623,9 @@ private fun CompactAccountRow(
     title: String,
     subtitle: String,
     connected: Boolean,
+    modeBadge: String? = null,
+    modeBadgeBg: Color = Color.Transparent,
+    modeBadgeColor: Color = Color.Unspecified,
     onClick: () -> Unit
 ) {
     Row(
@@ -1617,7 +1661,7 @@ private fun CompactAccountRow(
                 }
             }
             Spacer(modifier = Modifier.width(10.dp))
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 Text(
                     text = subtitle,
@@ -1626,6 +1670,21 @@ private fun CompactAccountRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (!modeBadge.isNullOrBlank()) {
+                    Surface(
+                        color = modeBadgeBg,
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = modeBadge,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = modeBadgeColor,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
             }
         }
         Spacer(modifier = Modifier.width(8.dp))
@@ -1888,5 +1947,619 @@ private fun NativeLoginCard(
             }
         }
     }
+}
+
+/**
+ * Unified SNUT Login Dialog supporting 3 modes:
+ *  0 = 🏛️ 统一认证 (CAS 学号+密码+图形验证码 -> shares CASTGC with 一网通办 / 图书馆 / 改密码)
+ *  1 = 📱 手机验证 (CAS 手机号/学号+图形验证码+短信动态码 -> shares CASTGC)
+ *  2 = ⚡ 教务直连 (EAMS direct login -> zero captcha, silent background auto-renewal!)
+ */
+@Composable
+internal fun SnutCasLoginDialog(
+    initialAccount: String,
+    onDismiss: () -> Unit,
+    onLoginSuccess: () -> Unit,
+    onDirectLoginSubmit: (String, String) -> Unit,
+    onWebFallback: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val tokens = LocalSnutColors.current
+    val sessionStore = remember { SessionStore(context) }
+
+    var loginMode by remember { mutableIntStateOf(if (sessionStore.snutDirectMode) 2 else 0) } // 0=CAS密码, 1=CAS手机验证码, 2=教务直连
+    var username by remember { mutableStateOf(initialAccount.ifBlank { sessionStore.snutUsername }) }
+    var phoneOrAccount by remember { mutableStateOf(initialAccount.ifBlank { sessionStore.snutUsername }) }
+    var password by remember { mutableStateOf(if (!sessionStore.snutDirectMode) sessionStore.snutPassword else "") }
+    var directPassword by remember { mutableStateOf(if (sessionStore.snutDirectMode) sessionStore.snutPassword else "") }
+    var passwordVisible by remember { mutableStateOf(false) }
+    var captchaInput by remember { mutableStateOf("") }
+    var smsCodeInput by remember { mutableStateOf("") }
+    var smsCooldown by remember { mutableIntStateOf(0) }
+    var isSendingSms by remember { mutableStateOf(false) }
+    var smsTipMsg by remember { mutableStateOf<String?>(null) }
+
+    var preparedSession by remember { mutableStateOf<com.snut.assistant.network.SnutCasAuthService.CasPreparedSession?>(null) }
+    var captchaBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var isLoadingPage by remember { mutableStateOf(false) }
+    var isSubmitting by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(smsCooldown) {
+        if (smsCooldown > 0) {
+            delay(1000L)
+            smsCooldown -= 1
+        }
+    }
+
+    fun loadCasSession(preserveError: Boolean = false) {
+        scope.launch {
+            isLoadingPage = true
+            if (!preserveError) errorMsg = null
+            captchaInput = ""
+            val res = com.snut.assistant.network.SnutCasAuthService.prepareLogin()
+            isLoadingPage = false
+            res.onSuccess { session ->
+                preparedSession = session
+                captchaBytes = session.captchaBytes
+            }.onFailure { err ->
+                errorMsg = err.message ?: "无法连接统一身份认证服务器"
+            }
+        }
+    }
+
+    LaunchedEffect(loginMode) {
+        errorMsg = null
+        smsTipMsg = null
+        if ((loginMode == 0 || loginMode == 1) && preparedSession == null) {
+            loadCasSession()
+        }
+    }
+
+    val captchaBitmap = remember(captchaBytes) {
+        captchaBytes?.let { bytes ->
+            runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!isSubmitting) onDismiss() },
+        title = {
+            Text(
+                text = "登录陕西理工大学",
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                // 3-Mode Segmented Switcher
+                Surface(
+                    color = tokens.surfaceMuted,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        listOf(
+                            Triple(0, "🏛️ 统一认证", "免登工具页"),
+                            Triple(1, "📱 手机验证", "短信免密"),
+                            Triple(2, "⚡ 教务直连", "无需重登")
+                        ).forEach { (idx, lbl, sub) ->
+                            val selected = loginMode == idx
+                            Surface(
+                                color = if (selected) tokens.cardBg else Color.Transparent,
+                                shape = RoundedCornerShape(8.dp),
+                                shadowElevation = if (selected) 2.dp else 0.dp,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable(enabled = !isSubmitting) { loginMode = idx }
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(vertical = 5.dp)
+                                ) {
+                                    Text(
+                                        text = sub,
+                                        fontSize = 8.5.sp,
+                                        lineHeight = 9.5.sp,
+                                        fontWeight = if (idx == 2) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (idx == 2) {
+                                            if (tokens.isDark) Color(0xFFFBBF24) else Color(0xFFD97706)
+                                        } else {
+                                            tokens.textSecondary
+                                        },
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                    Text(
+                                        text = lbl,
+                                        fontSize = 11.sp,
+                                        lineHeight = 13.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) tokens.accent else tokens.textSecondary,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Mode-specific clear guidance card
+                Surface(
+                    color = when (loginMode) {
+                        2 -> if (tokens.isDark) Color(0x2810B981) else Color(0xFFECFDF5)
+                        else -> if (tokens.isDark) Color(0x2B38BDF8) else Color(0xFFEFF6FF)
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = when (loginMode) {
+                            0 -> "一次登录共享免登教务、一网通办、图书馆与改密码；票据隔夜过期后需重新输验证码。"
+                            1 -> "通过统一身份认证绑定的手机号接收短信验证码登录，同样支持全校工具页免登。"
+                            else -> "⚡ 推荐给想省心自动刷新的同学：无需反复登录与输验证码，教务掉线时自动静默重登刷新；仅用于教务系统（不含一网通办/图书馆免登）。"
+                        },
+                        fontSize = 11.sp,
+                        lineHeight = 15.5.sp,
+                        color = when (loginMode) {
+                            2 -> if (tokens.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+                            else -> if (tokens.isDark) Color(0xFFBAE6FD) else Color(0xFF1E40AF)
+                        },
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    )
+                }
+
+                when (loginMode) {
+                    0 -> {
+                        // CAS Username + Password + Captcha
+                        OutlinedTextField(
+                            value = username,
+                            onValueChange = { username = it; errorMsg = null },
+                            label = { Text("学号", fontSize = 12.5.sp) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = { password = it; errorMsg = null },
+                            label = { Text("统一身份认证密码", fontSize = 12.5.sp) },
+                            singleLine = true,
+                            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                TextButton(onClick = { passwordVisible = !passwordVisible }) {
+                                    Text(if (passwordVisible) "隐藏" else "显示", fontSize = 11.sp)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    1 -> {
+                        // CAS SMS Dynamic Login
+                        OutlinedTextField(
+                            value = phoneOrAccount,
+                            onValueChange = { phoneOrAccount = it; errorMsg = null },
+                            label = { Text("手机号或学号", fontSize = 12.5.sp) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    else -> {
+                        // Direct EAMS Login (no captcha!)
+                        OutlinedTextField(
+                            value = username,
+                            onValueChange = { username = it; errorMsg = null },
+                            label = { Text("学号", fontSize = 12.5.sp) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = directPassword,
+                            onValueChange = { directPassword = it; errorMsg = null },
+                            label = { Text("教务直连密码（非统一认证）", fontSize = 12.5.sp) },
+                            singleLine = true,
+                            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                TextButton(onClick = { passwordVisible = !passwordVisible }) {
+                                    Text(if (passwordVisible) "隐藏" else "显示", fontSize = 11.sp)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
+                // Graphic Captcha Row for CAS modes (0 & 1)
+                if (loginMode == 0 || loginMode == 1) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = captchaInput,
+                            onValueChange = { captchaInput = it.take(8); errorMsg = null },
+                            label = { Text("图形验证码", fontSize = 12.5.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Surface(
+                            color = if (tokens.isDark) Color(0xFF1E293B) else Color(0xFFF1F5F9),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, tokens.cardBorder),
+                            modifier = Modifier
+                                .width(102.dp)
+                                .height(48.dp)
+                                .clickable(enabled = !isLoadingPage && !isSubmitting) {
+                                    val cur = preparedSession
+                                    if (cur == null) {
+                                        loadCasSession()
+                                    } else {
+                                        scope.launch {
+                                            isLoadingPage = true
+                                            captchaBytes = com.snut.assistant.network.SnutCasAuthService.refreshCaptcha(cur)
+                                            isLoadingPage = false
+                                        }
+                                    }
+                                }
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                when {
+                                    isLoadingPage -> CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                    captchaBitmap != null -> Image(
+                                        bitmap = captchaBitmap,
+                                        contentDescription = "点击刷新验证码",
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.fillMaxSize().padding(3.dp)
+                                    )
+                                    else -> Text("点此刷新 ↻", fontSize = 11.sp, color = tokens.accent)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // SMS Code input + Send button for Mode 1
+                if (loginMode == 1) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = smsCodeInput,
+                            onValueChange = { smsCodeInput = it.filter { ch -> ch.isDigit() }.take(8); errorMsg = null },
+                            label = { Text("短信验证码", fontSize = 12.5.sp) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedButton(
+                            enabled = !isSendingSms && smsCooldown == 0 && preparedSession != null && phoneOrAccount.isNotBlank() && captchaInput.isNotBlank(),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                            onClick = {
+                                val session = preparedSession ?: return@OutlinedButton
+                                scope.launch {
+                                    isSendingSms = true
+                                    errorMsg = null
+                                    smsTipMsg = null
+                                    val res = com.snut.assistant.network.SnutCasAuthService.sendSmsDynamicCode(
+                                        session = session,
+                                        phoneOrStudentId = phoneOrAccount,
+                                        captcha = captchaInput
+                                    )
+                                    isSendingSms = false
+                                    when (res) {
+                                        is com.snut.assistant.network.SnutCasAuthService.SmsCodeResult.Sent -> {
+                                            smsCooldown = res.cooldownSec
+                                            smsTipMsg = "✅ ${res.message}"
+                                        }
+                                        is com.snut.assistant.network.SnutCasAuthService.SmsCodeResult.Error -> {
+                                            errorMsg = res.message
+                                            if (res.needRefreshCaptcha) {
+                                                captchaInput = ""
+                                                isLoadingPage = true
+                                                captchaBytes = com.snut.assistant.network.SnutCasAuthService.refreshCaptcha(session)
+                                                isLoadingPage = false
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        ) {
+                            Text(
+                                text = when {
+                                    isSendingSms -> "发送中..."
+                                    smsCooldown > 0 -> "${smsCooldown}s"
+                                    else -> "获取短信码"
+                                },
+                                fontSize = 11.5.sp
+                            )
+                        }
+                    }
+                    if (!smsTipMsg.isNullOrBlank()) {
+                        Text(smsTipMsg!!, fontSize = 11.5.sp, color = Color(0xFF059669), fontWeight = FontWeight.Medium)
+                    }
+                }
+
+                if (!errorMsg.isNullOrBlank()) {
+                    Text(
+                        text = errorMsg!!,
+                        fontSize = 12.sp,
+                        color = Color(0xFFDC2626),
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(
+                        enabled = !isSubmitting,
+                        onClick = onWebFallback,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                    ) {
+                        Text("🌐 改用网页登录（备用）", fontSize = 11.5.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            val canSubmit = when (loginMode) {
+                0 -> !isLoadingPage && !isSubmitting && preparedSession != null && username.isNotBlank() && password.isNotBlank()
+                1 -> !isLoadingPage && !isSubmitting && preparedSession != null && phoneOrAccount.isNotBlank() && smsCodeInput.isNotBlank()
+                else -> !isSubmitting && username.isNotBlank() && directPassword.isNotBlank()
+            }
+            Button(
+                enabled = canSubmit,
+                onClick = {
+                    if (loginMode == 2) {
+                        onDirectLoginSubmit(username.trim(), directPassword)
+                        return@Button
+                    }
+                    val session = preparedSession ?: return@Button
+                    scope.launch {
+                        isSubmitting = true
+                        errorMsg = null
+                        val res = if (loginMode == 0) {
+                            com.snut.assistant.network.SnutCasAuthService.submitLogin(
+                                session = session,
+                                username = username,
+                                password = password,
+                                captcha = captchaInput,
+                                store = sessionStore
+                            )
+                        } else {
+                            com.snut.assistant.network.SnutCasAuthService.submitSmsLogin(
+                                session = session,
+                                phoneOrStudentId = phoneOrAccount,
+                                smsCode = smsCodeInput,
+                                captcha = captchaInput,
+                                store = sessionStore
+                            )
+                        }
+                        isSubmitting = false
+                        when (res) {
+                            is com.snut.assistant.network.SnutCasAuthService.CasLoginResult.Success -> {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "✅ 统一身份认证登录成功，正在同步课表...",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                                onLoginSuccess()
+                            }
+                            is com.snut.assistant.network.SnutCasAuthService.CasLoginResult.Error -> {
+                                errorMsg = res.message
+                                loadCasSession(preserveError = true)
+                            }
+                        }
+                    }
+                }
+            ) {
+                Text(if (isSubmitting) "登录中..." else "登录并同步")
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !isSubmitting, onClick = onDismiss) {
+                Text("取消")
+            }
+        }
+    )
+}
+
+/**
+ * Lightweight quick-reauth dialog shown automatically when CAS session expires
+ * during a manual refresh (e.g., refreshing Exams / Schedule) and local credentials exist.
+ * User only needs to enter the graphic captcha!
+ */
+@Composable
+internal fun SnutQuickCaptchaDialog(
+    onDismiss: () -> Unit,
+    onLoginSuccess: () -> Unit,
+    onSwitchFullLogin: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val tokens = LocalSnutColors.current
+    val sessionStore = remember { SessionStore(context) }
+    val savedUser = remember { sessionStore.snutUsername }
+    val savedPwd = remember { sessionStore.snutPassword }
+
+    var captchaInput by remember { mutableStateOf("") }
+    var preparedSession by remember { mutableStateOf<com.snut.assistant.network.SnutCasAuthService.CasPreparedSession?>(null) }
+    var captchaBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var isLoadingPage by remember { mutableStateOf(true) }
+    var isSubmitting by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    fun loadSession(preserveError: Boolean = false) {
+        scope.launch {
+            isLoadingPage = true
+            if (!preserveError) errorMsg = null
+            captchaInput = ""
+            val res = com.snut.assistant.network.SnutCasAuthService.prepareLogin()
+            isLoadingPage = false
+            res.onSuccess { session ->
+                preparedSession = session
+                captchaBytes = session.captchaBytes
+            }.onFailure { err ->
+                errorMsg = err.message ?: "无法连接统一身份认证服务器"
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) { loadSession() }
+
+    val captchaBitmap = remember(captchaBytes) {
+        captchaBytes?.let { bytes ->
+            runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!isSubmitting) onDismiss() },
+        title = {
+            Text(
+                text = "🔐 统一认证续期验证",
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(
+                    color = if (tokens.isDark) Color(0x2B38BDF8) else Color(0xFFEFF6FF),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "登录票据已过期，已自动读取本地保存的账号（$savedUser），只需输入图形验证码即可继续刷新。",
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp,
+                        color = if (tokens.isDark) Color(0xFFBAE6FD) else Color(0xFF1E40AF),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = captchaInput,
+                        onValueChange = { captchaInput = it.take(8); errorMsg = null },
+                        label = { Text("图形验证码", fontSize = 12.5.sp) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        color = if (tokens.isDark) Color(0xFF1E293B) else Color(0xFFF1F5F9),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, tokens.cardBorder),
+                        modifier = Modifier
+                            .width(102.dp)
+                            .height(48.dp)
+                            .clickable(enabled = !isLoadingPage && !isSubmitting) {
+                                val cur = preparedSession
+                                if (cur == null) {
+                                    loadSession()
+                                } else {
+                                    scope.launch {
+                                        isLoadingPage = true
+                                        captchaBytes = com.snut.assistant.network.SnutCasAuthService.refreshCaptcha(cur)
+                                        isLoadingPage = false
+                                    }
+                                }
+                            }
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            when {
+                                isLoadingPage -> CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                captchaBitmap != null -> Image(
+                                    bitmap = captchaBitmap,
+                                    contentDescription = "点击刷新验证码",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize().padding(3.dp)
+                                )
+                                else -> Text("点此刷新 ↻", fontSize = 11.sp, color = tokens.accent)
+                            }
+                        }
+                    }
+                }
+
+                if (!errorMsg.isNullOrBlank()) {
+                    Text(
+                        text = errorMsg!!,
+                        fontSize = 12.sp,
+                        color = Color(0xFFDC2626),
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(
+                        enabled = !isSubmitting,
+                        onClick = onSwitchFullLogin,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                    ) {
+                        Text("切换登录方式 / 改用教务直连", fontSize = 11.5.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !isLoadingPage && !isSubmitting && preparedSession != null && captchaInput.isNotBlank(),
+                onClick = {
+                    val session = preparedSession ?: return@Button
+                    scope.launch {
+                        isSubmitting = true
+                        errorMsg = null
+                        val res = com.snut.assistant.network.SnutCasAuthService.submitLogin(
+                            session = session,
+                            username = savedUser,
+                            password = savedPwd,
+                            captcha = captchaInput,
+                            store = sessionStore
+                        )
+                        isSubmitting = false
+                        when (res) {
+                            is com.snut.assistant.network.SnutCasAuthService.CasLoginResult.Success -> {
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "✅ 验证通过，正在继续刷新...",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                                onLoginSuccess()
+                            }
+                            is com.snut.assistant.network.SnutCasAuthService.CasLoginResult.Error -> {
+                                errorMsg = res.message
+                                loadSession(preserveError = true)
+                            }
+                        }
+                    }
+                }
+            ) {
+                Text(if (isSubmitting) "验证中..." else "验证并刷新")
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !isSubmitting, onClick = onDismiss) {
+                Text("取消")
+            }
+        }
+    )
 }
 

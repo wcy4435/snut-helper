@@ -137,6 +137,8 @@ class SnutSyncService(private val sessionStore: SessionStore) {
             sessionStore.snutUsername = cleanId
             sessionStore.snutPassword = password
             sessionStore.snutCookies = jwglCookies
+            sessionStore.snutDirectMode = true
+            sessionStore.snutSessionExpired = false
             delay(1500)
             LoginResult.Success
         } catch (e: Exception) {
@@ -372,11 +374,15 @@ class SnutSyncService(private val sessionStore: SessionStore) {
     }
 
     suspend fun fetchSchedule(): SyncResult = withContext(Dispatchers.IO) {
-        if (!sessionStore.hasSnutSession() && sessionStore.hasSnutCredentials()) {
-            when (val login = loginWithPassword(sessionStore.snutUsername, sessionStore.snutPassword)) {
-                is LoginResult.Success -> Unit
-                is LoginResult.CaptchaRequired -> return@withContext SyncResult.AuthExpired(login.message)
-                is LoginResult.Error -> return@withContext SyncResult.Error(login.message)
+        if (!sessionStore.hasSnutSession()) {
+            if (sessionStore.snutDirectMode && sessionStore.hasSnutCredentials()) {
+                when (val login = loginWithPassword(sessionStore.snutUsername, sessionStore.snutPassword)) {
+                    is LoginResult.Success -> Unit
+                    is LoginResult.CaptchaRequired -> return@withContext SyncResult.AuthExpired(login.message)
+                    is LoginResult.Error -> return@withContext SyncResult.Error(login.message)
+                }
+            } else if (sessionStore.hasCasSession()) {
+                SnutCasAuthService.silentSsoToEams(sessionStore)
             }
         }
         var cookies = sessionStore.snutCookies
@@ -410,19 +416,26 @@ class SnutSyncService(private val sessionStore: SessionStore) {
             }
 
             var entryRes = fetchEntry(cookies)
-            if (entryRes == null && sessionStore.hasSnutCredentials()) {
-                val reLogin = loginWithPassword(sessionStore.snutUsername, sessionStore.snutPassword)
-                if (reLogin is LoginResult.Success) {
+            if (entryRes == null) {
+                if (sessionStore.snutDirectMode && sessionStore.hasSnutCredentials()) {
+                    // Direct EAMS mode: silent auto re-login without captcha!
+                    val reLogin = loginWithPassword(sessionStore.snutUsername, sessionStore.snutPassword)
+                    if (reLogin is LoginResult.Success) {
+                        cookies = sessionStore.snutCookies
+                        entryRes = fetchEntry(cookies)
+                    } else if (reLogin is LoginResult.Error) {
+                        return@withContext SyncResult.Error(reLogin.message)
+                    } else if (reLogin is LoginResult.CaptchaRequired) {
+                        return@withContext SyncResult.AuthExpired(reLogin.message)
+                    }
+                } else if (SnutCasAuthService.silentSsoToEams(sessionStore)) {
+                    // CAS unified auth mode: silent SSO renewal using saved CASTGC
                     cookies = sessionStore.snutCookies
                     entryRes = fetchEntry(cookies)
-                } else if (reLogin is LoginResult.Error) {
-                    return@withContext SyncResult.Error(reLogin.message)
-                } else if (reLogin is LoginResult.CaptchaRequired) {
-                    return@withContext SyncResult.AuthExpired(reLogin.message)
                 }
             }
             if (entryRes == null) {
-                return@withContext SyncResult.AuthExpired("教务登录已过期，请重新登录")
+                return@withContext SyncResult.AuthExpired("登录会话已过期，请点击重新登录")
             }
             if (entryRes.first == "ORA_ERR") {
                 return@withContext SyncResult.Error("陕理工教务服务器数据库异常（ORA-00257），请待学校修复后再试")

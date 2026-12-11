@@ -26,6 +26,16 @@ class SessionStore(context: Context) {
         get() = prefs.getString(KEY_SNUT_COOKIES, "") ?: ""
         set(value) = prefs.edit().putString(KEY_SNUT_COOKIES, value).apply()
 
+    var casCookies: String
+        get() = prefs.getString(KEY_CAS_COOKIES, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_CAS_COOKIES, value).apply()
+
+    var snutDirectMode: Boolean
+        get() = prefs.getBoolean(KEY_SNUT_DIRECT_MODE, false)
+        set(value) = prefs.edit().putBoolean(KEY_SNUT_DIRECT_MODE, value).apply()
+
+    fun hasCasSession(): Boolean = casCookies.contains("CASTGC") || casCookies.trim().length > 10
+
     var snutScheduleUrl: String
         get() = prefs.getString(KEY_SNUT_SCHEDULE_URL, DEFAULT_SNUT_SCHEDULE_URL) ?: DEFAULT_SNUT_SCHEDULE_URL
         set(value) = prefs.edit().putString(KEY_SNUT_SCHEDULE_URL, value).apply()
@@ -388,6 +398,8 @@ class SessionStore(context: Context) {
 
     companion object {
         private const val KEY_SNUT_COOKIES = "snut_cookies"
+        private const val KEY_CAS_COOKIES = "snut_cas_cookies"
+        private const val KEY_SNUT_DIRECT_MODE = "snut_direct_mode"
         private const val KEY_SNUT_SCHEDULE_URL = "snut_schedule_url"
         private const val KEY_CHAOXING_COOKIES = "chaoxing_cookies"
         private const val KEY_SNUT_USERNAME = "snut_username"

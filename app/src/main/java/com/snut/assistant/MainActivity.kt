@@ -741,6 +741,51 @@ private fun SnutAssistantRootContent(
 
     var showFloatingNoticeDetail by remember { mutableStateOf(false) }
     var showHwCourseFilterDialog by remember { mutableStateOf(false) }
+    var showQuickCaptchaDialog by remember { mutableStateOf(false) }
+    var showGlobalFullLoginDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.snutReauthPromptTrigger) {
+        if (uiState.snutReauthPromptTrigger > 0) {
+            if (!uiState.snutDirectMode && uiState.snutHasSavedPassword) {
+                showQuickCaptchaDialog = true
+            } else {
+                showGlobalFullLoginDialog = true
+            }
+        }
+    }
+
+    if (showQuickCaptchaDialog) {
+        SnutQuickCaptchaDialog(
+            onDismiss = { showQuickCaptchaDialog = false },
+            onLoginSuccess = {
+                showQuickCaptchaDialog = false
+                vm.onCasLoginSuccess()
+            },
+            onSwitchFullLogin = {
+                showQuickCaptchaDialog = false
+                showGlobalFullLoginDialog = true
+            }
+        )
+    }
+
+    if (showGlobalFullLoginDialog) {
+        SnutCasLoginDialog(
+            initialAccount = uiState.savedSnutUsername,
+            onDismiss = { showGlobalFullLoginDialog = false },
+            onLoginSuccess = {
+                showGlobalFullLoginDialog = false
+                vm.onCasLoginSuccess()
+            },
+            onDirectLoginSubmit = { acc, pwd ->
+                showGlobalFullLoginDialog = false
+                vm.loginSnutWithPassword(acc, pwd)
+            },
+            onWebFallback = {
+                showGlobalFullLoginDialog = false
+                activeLogin = LoginTarget.SNUT
+            }
+        )
+    }
     val activeFloatingNotice = uiState.activeFloatingNotice
     if (showFloatingNoticeDetail && activeFloatingNotice != null) {
         val notice = activeFloatingNotice
@@ -1214,6 +1259,8 @@ private fun SnutAssistantRootContent(
                         )
                         else -> SettingsTab(
                             snutLoggedIn = uiState.snutLoggedIn,
+                            snutDirectMode = uiState.snutDirectMode,
+                            snutHasCasSession = uiState.snutHasCasSession,
                             chaoxingLoggedIn = uiState.chaoxingLoggedIn,
                             savedSnutUsername = uiState.savedSnutUsername,
                             savedChaoxingPhone = uiState.savedChaoxingPhone,
@@ -1238,6 +1285,7 @@ private fun SnutAssistantRootContent(
                             courses = courses,
                             currentTeachingWeek = uiState.currentTeachingWeek,
                             onLoginSnutPassword = vm::loginSnutWithPassword,
+                            onCasLoginSuccess = { vm.onCasLoginSuccess() },
                             onLoginChaoxingPassword = vm::loginChaoxingWithPassword,
                             onWebLoginSnut = { activeLogin = LoginTarget.SNUT },
                             onWebLoginChaoxing = { activeLogin = LoginTarget.CHAOXING },
@@ -1312,10 +1360,16 @@ private fun SnutAssistantRootContent(
                         Surface(
                             color = Color(0xFFD97706),
                             shape = RoundedCornerShape(999.dp),
-                            modifier = Modifier.clickable { switchToTab(4) }
+                            modifier = Modifier.clickable {
+                                if (!uiState.snutDirectMode && uiState.snutHasSavedPassword) {
+                                    showQuickCaptchaDialog = true
+                                } else {
+                                    showGlobalFullLoginDialog = true
+                                }
+                            }
                         ) {
                             Text(
-                                text = "去重登",
+                                text = if (!uiState.snutDirectMode && uiState.snutHasSavedPassword) "输验证码续登" else "去重登",
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,

@@ -40,6 +40,34 @@ class MemoryCookieJar : CookieJar {
         return result
     }
 
+    fun seedFromHeader(host: String, cookieHeader: String, path: String = "/") {
+        if (cookieHeader.isBlank()) return
+        val key = host.lowercase()
+        val list = store.getOrPut(key) { mutableListOf() }
+        val farFuture = System.currentTimeMillis() + 7L * 24L * 3600_000L
+        synchronized(list) {
+            cookieHeader.split(';').forEach { raw ->
+                val part = raw.trim()
+                val eq = part.indexOf('=')
+                if (eq > 0) {
+                    val name = part.substring(0, eq).trim()
+                    val value = part.substring(eq + 1).trim()
+                    if (name.isNotBlank()) {
+                        val c = Cookie.Builder()
+                            .name(name)
+                            .value(value)
+                            .domain(key)
+                            .path(path)
+                            .expiresAt(farFuture)
+                            .build()
+                        list.removeAll { it.name == c.name && it.domain == c.domain && it.path == c.path }
+                        list.add(c)
+                    }
+                }
+            }
+        }
+    }
+
     fun cookieHeaderForDomain(domainSuffix: String): String {
         val suffix = domainSuffix.lowercase()
         val now = System.currentTimeMillis()
