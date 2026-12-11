@@ -1282,6 +1282,7 @@ private fun SnutAssistantRootContent(
                             snutMaxPerHour = uiState.snutMaxPerHour,
                             cxMaxPerHour = uiState.cxMaxPerHour,
                             usageStats = uiState.usageStats,
+                            onRefreshUsageStats = { vm.refreshUsageStats() },
                             courses = courses,
                             currentTeachingWeek = uiState.currentTeachingWeek,
                             onLoginSnutPassword = vm::loginSnutWithPassword,

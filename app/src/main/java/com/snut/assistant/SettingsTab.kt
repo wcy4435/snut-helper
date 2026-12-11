@@ -252,6 +252,7 @@ internal fun SettingsTab(
     snutMaxPerHour: Int = 2,
     cxMaxPerHour: Int = 5,
     usageStats: AppUsageStats?,
+    onRefreshUsageStats: () -> Unit = {},
     courses: List<CourseEntity>,
     currentTeachingWeek: Int,
     onLoginSnutPassword: (String, String) -> Unit,
@@ -784,12 +785,14 @@ internal fun SettingsTab(
                         color = settingsTokens.textSecondary.copy(alpha = 0.85f)
                     )
 
-                    // Minimal anonymous user count bar (zero PII)
+                    // Minimal anonymous user count bar (zero PII, tap to refresh)
                     Surface(
                         color = settingsTokens.surfaceMuted,
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(0.6.dp, settingsTokens.cardBorder),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onRefreshUsageStats() }
                     ) {
                         Row(
                             modifier = Modifier

@@ -25,8 +25,9 @@ object AppStatsService {
     private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(6, TimeUnit.SECONDS)
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .writeTimeout(12, TimeUnit.SECONDS)
         .build()
 
     private fun sha256Hex(input: String): String {
@@ -41,26 +42,31 @@ object AppStatsService {
      * No student ID, no phone number, no device ID, no IP stored.
      */
     suspend fun pingAndFetchStats(sessionStore: SessionStore): AppUsageStats? = withContext(Dispatchers.IO) {
-        runCatching {
-            val hash = sha256Hex(sessionStore.anonymousInstallId)
-            val body = JSONObject().apply {
-                put("idHash", hash)
-                put("version", BuildConfig.VERSION_NAME)
-            }.toString()
-            val req = Request.Builder()
-                .url("$API_BASE/ping")
-                .header("User-Agent", HttpClients.DESKTOP_USER_AGENT)
-                .post(body.toRequestBody(JSON_MEDIA))
-                .build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@runCatching null
-                val obj = JSONObject(resp.body?.string().orEmpty())
-                AppUsageStats(
-                    totalUsers = obj.optInt("totalUsers", 0),
-                    activeToday = obj.optInt("activeToday", 0)
-                )
-            }
-        }.getOrNull()
+        val hash = sha256Hex(sessionStore.anonymousInstallId)
+        val body = JSONObject().apply {
+            put("idHash", hash)
+            put("version", BuildConfig.VERSION_NAME)
+        }.toString()
+        repeat(2) { attempt ->
+            val res = runCatching {
+                val req = Request.Builder()
+                    .url("$API_BASE/ping")
+                    .header("User-Agent", HttpClients.DESKTOP_USER_AGENT)
+                    .post(body.toRequestBody(JSON_MEDIA))
+                    .build()
+                client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@runCatching null
+                    val obj = JSONObject(resp.body?.string().orEmpty())
+                    AppUsageStats(
+                        totalUsers = obj.optInt("totalUsers", 0),
+                        activeToday = obj.optInt("activeToday", 0)
+                    )
+                }
+            }.getOrNull()
+            if (res != null) return@withContext res
+            if (attempt == 0) kotlinx.coroutines.delay(1200L)
+        }
+        null
     }
 
     suspend fun submitFeedback(
