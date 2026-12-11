@@ -16,6 +16,10 @@
 # Keep Kyant0 AndroidLiquidGlass (Backdrop) shader & runtime classes
 -keep class com.kyant.backdrop.** { *; }
 
+# Keep SNUT CAS & network services
+-keep class com.snut.assistant.network.SnutCasAuthService** { *; }
+-keep class org.jsoup.** { *; }
+
 # Keep OkHttp / Jsoup / org.json safely
 -dontwarn okhttp3.**
 -dontwarn okio.**

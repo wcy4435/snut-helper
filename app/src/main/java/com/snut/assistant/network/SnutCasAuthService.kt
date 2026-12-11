@@ -124,6 +124,62 @@ object SnutCasAuthService {
         return currentReq.url.toString() to ""
     }
 
+    /**
+     * When SNUT CAS detects an existing active session on another device/browser,
+     * it returns a 4.8KB "单处登录提示" confirmation page instead of redirecting directly.
+     * Automatically submits its confirmation form to replace the old session seamlessly.
+     */
+    private fun autoConfirmSingleLoginIfNeeded(
+        client: OkHttpClient,
+        currentUrl: String,
+        html: String
+    ): Pair<String, String> {
+        if (!html.contains("单处登录") && !html.contains("已在其他")) {
+            return currentUrl to html
+        }
+        val doc = Jsoup.parse(html, currentUrl)
+        val form = doc.selectFirst("form") ?: return currentUrl to html
+        val actionRaw = form.attr("action").trim()
+        val actionUrl = if (actionRaw.isBlank()) {
+            currentUrl
+        } else {
+            val base = currentUrl.toHttpUrlOrNull()
+            var resolved = base?.resolve(actionRaw)?.toString() ?: actionRaw
+            if (resolved.startsWith("http://authserver.snut.edu.cn")) {
+                resolved = "https://" + resolved.removePrefix("http://")
+            }
+            resolved
+        }
+
+        val fb = FormBody.Builder()
+        var hasEventId = false
+        for (input in form.select("input[name]")) {
+            val name = input.attr("name").trim()
+            if (name.isBlank()) continue
+            val type = input.attr("type").lowercase()
+            if (type == "button" || type == "reset") continue
+            val value = input.attr("value")
+            if (name == "_eventId") hasEventId = true
+            fb.add(name, value)
+        }
+        if (!hasEventId) {
+            val fallbackEvent = when {
+                html.contains("continue") -> "continue"
+                else -> "submit"
+            }
+            fb.add("_eventId", fallbackEvent)
+        }
+
+        val confirmReq = Request.Builder()
+            .url(actionUrl)
+            .header("User-Agent", HttpClients.DESKTOP_USER_AGENT)
+            .header("Origin", "https://$AUTH_HOST")
+            .header("Referer", currentUrl)
+            .post(fb.build())
+            .build()
+        return executeFollowingCasRedirects(client, confirmReq)
+    }
+
     private fun randomAesString(length: Int): String {
         val sb = StringBuilder(length)
         repeat(length) {
@@ -233,6 +289,7 @@ object SnutCasAuthService {
             val formBuilder = FormBody.Builder()
                 .add("username", cleanUser)
                 .add("password", encPwd)
+                .add("rememberMe", "true")
                 .add("_eventId", "submit")
                 .add("cllt", session.cllt)
                 .add("dllt", session.dllt)
@@ -251,7 +308,8 @@ object SnutCasAuthService {
                 .post(formBuilder.build())
                 .build()
 
-            val (finalUrl, html) = executeFollowingCasRedirects(session.client, req)
+            val (rawUrl, rawHtml) = executeFollowingCasRedirects(session.client, req)
+            val (finalUrl, html) = autoConfirmSingleLoginIfNeeded(session.client, rawUrl, rawHtml)
             val casCookies = session.jar.cookieHeaderForDomain(AUTH_HOST)
             val eamsCookies = session.jar.cookieHeaderForDomain(EAMS_HOST)
 
@@ -261,7 +319,7 @@ object SnutCasAuthService {
 
             if (reachedEams || (casCookies.contains("CASTGC") && eamsCookies.isNotBlank())) {
                 store.snutUsername = cleanUser
-                store.snutPassword = password
+                store.casPassword = password
                 store.snutDirectMode = false
                 if (casCookies.isNotBlank()) {
                     store.casCookies = casCookies
@@ -274,15 +332,18 @@ object SnutCasAuthService {
                 return@withContext CasLoginResult.Success
             }
 
-            // Extract specific CAS error message from HTML
+            // Extract specific CAS error message across ALL forms (multiple #showErrorTip exist on page!)
             val doc = Jsoup.parse(html)
-            val errText = doc.selectFirst("#showErrorTip, .auth_error, #msg, span.auth_error, #formErrorTip2")?.text()?.trim().orEmpty()
+            val errText = doc.select("#showErrorTip, .form-error, .auth_error, #msg, span.auth_error, #formErrorTip2")
+                .map { it.text().trim() }
+                .firstOrNull { it.isNotBlank() }
+                .orEmpty()
             val friendly = when {
                 errText.isNotBlank() -> errText
-                html.contains("验证码") -> "图形验证码错误或已过期，请点击验证码刷新后重试"
-                html.contains("用户名或密码") || html.contains("账号或密码") -> "学号或统一身份认证密码错误"
+                html.contains("验证码") && !html.contains("请输入验证码") -> "图形验证码错误或已过期，请点击验证码刷新后重试"
+                html.contains("用户名或密码") || html.contains("账号或密码") -> "学号或统一身份认证密码错误（注意：与教务直连密码可能不同）"
                 html.contains("过快点击") -> "请求过快被学校限流，请稍等几秒再试"
-                else -> "统一身份认证登录未通过，请检查账号、密码和验证码"
+                else -> "统一身份认证登录未通过，请确认输入的是「统一身份认证密码」与正确验证码"
             }
             CasLoginResult.Error(friendly)
         } catch (e: Exception) {
@@ -357,7 +418,9 @@ object SnutCasAuthService {
         }
         try {
             val encodedService = URLEncoder.encode(EAMS_SSO_SERVICE, "UTF-8")
-            val loginUrl = "$AUTH_BASE/login?service=$encodedService"
+            val loginUrl = "$AUTH_BASE/login?type=dynamicLogin&service=$encodedService"
+            // NOTE: Graphic captcha was already consumed by /dynamicCode/getDynamicCode.htl;
+            // submitting the consumed captcha again causes CAS to reject dynamicLogin!
             val formBuilder = FormBody.Builder()
                 .add("username", cleanAccount)
                 .add("dynamicCode", cleanSms)
@@ -366,9 +429,6 @@ object SnutCasAuthService {
                 .add("dllt", "generalLogin")
                 .add("lt", session.lt)
                 .add("execution", session.execution)
-            if (captcha.isNotBlank()) {
-                formBuilder.add("captcha", captcha.trim())
-            }
             val req = Request.Builder()
                 .url(loginUrl)
                 .header("User-Agent", HttpClients.DESKTOP_USER_AGENT)
@@ -377,7 +437,8 @@ object SnutCasAuthService {
                 .post(formBuilder.build())
                 .build()
 
-            val (finalUrl, html) = executeFollowingCasRedirects(session.client, req)
+            val (rawUrl, rawHtml) = executeFollowingCasRedirects(session.client, req)
+            val (finalUrl, html) = autoConfirmSingleLoginIfNeeded(session.client, rawUrl, rawHtml)
             val casCookies = session.jar.cookieHeaderForDomain(AUTH_HOST)
             val eamsCookies = session.jar.cookieHeaderForDomain(EAMS_HOST)
             val reachedEams = finalUrl.contains(EAMS_HOST, ignoreCase = true) &&
@@ -394,7 +455,10 @@ object SnutCasAuthService {
             }
 
             val doc = Jsoup.parse(html)
-            val errText = doc.selectFirst("#showErrorTip, .auth_error, #msg, #formErrorTip")?.text()?.trim().orEmpty()
+            val errText = doc.select("#showErrorTip, .form-error, .auth_error, #msg, #formErrorTip")
+                .map { it.text().trim() }
+                .firstOrNull { it.isNotBlank() }
+                .orEmpty()
             CasLoginResult.Error(errText.ifBlank { "短信验证码错误或已失效，请重新获取" })
         } catch (e: Exception) {
             CasLoginResult.Error("手机验证码登录失败：${e.message ?: "网络异常"}")

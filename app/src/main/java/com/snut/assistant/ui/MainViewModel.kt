@@ -140,7 +140,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             snutSessionExpired = store.snutSessionExpired,
             snutDirectMode = store.snutDirectMode,
             snutHasCasSession = store.hasCasSession(),
-            snutHasSavedPassword = store.hasSnutCredentials(),
+            snutHasSavedPassword = store.hasCasCredentials(),
             ignoredAssignmentIds = store.ignoredAssignmentIds,
             hiddenAssignmentCourses = store.hiddenAssignmentCourses,
             customCourseFilterActive = store.customCourseFilterActive
@@ -346,7 +346,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             snutLoggedIn = store.hasSnutSession(),
             snutDirectMode = store.snutDirectMode,
             snutHasCasSession = store.hasCasSession(),
-            snutHasSavedPassword = store.hasSnutCredentials(),
+            snutHasSavedPassword = store.hasCasCredentials(),
             savedSnutUsername = store.snutUsername,
             snutSessionExpired = false
         )
@@ -367,7 +367,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         snutLoggedIn = true,
                         snutDirectMode = true,
                         snutHasCasSession = store.hasCasSession(),
-                        snutHasSavedPassword = store.hasSnutCredentials(),
+                        snutHasSavedPassword = store.hasCasCredentials(),
                         snutSessionExpired = false,
                         savedSnutUsername = store.snutUsername,
                         snutSyncStatus = "登录成功，正在同步课表、考试与成绩..."
@@ -482,7 +482,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             snutLoggedIn = store.hasSnutSession(),
             snutDirectMode = false,
             snutHasCasSession = store.hasCasSession(),
-            snutHasSavedPassword = store.hasSnutCredentials(),
+            snutHasSavedPassword = store.hasCasCredentials(),
             snutSessionExpired = false,
             statusMessage = "统一身份认证会话已保存，正在自动同步课表、考试与成绩..."
         )
@@ -626,7 +626,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             snutLoggedIn = store.hasSnutSession(),
                             snutDirectMode = store.snutDirectMode,
                             snutHasCasSession = store.hasCasSession(),
-                            snutHasSavedPassword = store.hasSnutCredentials(),
+                            snutHasSavedPassword = store.hasCasCredentials(),
                             snutSessionExpired = snutExpired,
                             snutReauthPromptTrigger = if (snutExpired) _uiState.value.snutReauthPromptTrigger + 1 else _uiState.value.snutReauthPromptTrigger,
                             currentTeachingWeek = store.currentTeachingWeek,
@@ -739,7 +739,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 snutLoggedIn = store.hasSnutSession(),
                 snutDirectMode = store.snutDirectMode,
                 snutHasCasSession = store.hasCasSession(),
-                snutHasSavedPassword = store.hasSnutCredentials(),
+                snutHasSavedPassword = store.hasCasCredentials(),
                 snutSessionExpired = snutExpired,
                 snutReauthPromptTrigger = if (snutExpired) _uiState.value.snutReauthPromptTrigger + 1 else _uiState.value.snutReauthPromptTrigger,
                 currentTeachingWeek = store.currentTeachingWeek,
@@ -1104,6 +1104,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         store.chaoxingCookies = ""
         store.snutUsername = ""
         store.snutPassword = ""
+        store.casPassword = ""
         store.chaoxingPhone = ""
         store.chaoxingPassword = ""
         runCatching { android.webkit.CookieManager.getInstance().removeAllCookies(null) }

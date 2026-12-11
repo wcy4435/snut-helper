@@ -148,6 +148,12 @@ class SessionStore(context: Context) {
         get() = prefs.getString(KEY_SNUT_PASSWORD, "") ?: ""
         set(value) = prefs.edit().putString(KEY_SNUT_PASSWORD, value).apply()
 
+    var casPassword: String
+        get() = prefs.getString(KEY_CAS_PASSWORD, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_CAS_PASSWORD, value).apply()
+
+    fun hasCasCredentials(): Boolean = snutUsername.isNotBlank() && casPassword.isNotBlank()
+
     var chaoxingPhone: String
         get() = prefs.getString(KEY_CHAOXING_PHONE, "") ?: ""
         set(value) = prefs.edit().putString(KEY_CHAOXING_PHONE, value).apply()
@@ -404,6 +410,7 @@ class SessionStore(context: Context) {
         private const val KEY_CHAOXING_COOKIES = "chaoxing_cookies"
         private const val KEY_SNUT_USERNAME = "snut_username"
         private const val KEY_SNUT_PASSWORD = "snut_password"
+        private const val KEY_CAS_PASSWORD = "snut_cas_password"
         private const val KEY_CHAOXING_PHONE = "chaoxing_phone"
         private const val KEY_CHAOXING_PASSWORD = "chaoxing_password"
         private const val KEY_LAST_SNUT_SYNC = "last_snut_sync"

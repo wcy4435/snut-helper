@@ -1971,8 +1971,8 @@ internal fun SnutCasLoginDialog(
     var loginMode by remember { mutableIntStateOf(if (sessionStore.snutDirectMode) 2 else 0) } // 0=CAS密码, 1=CAS手机验证码, 2=教务直连
     var username by remember { mutableStateOf(initialAccount.ifBlank { sessionStore.snutUsername }) }
     var phoneOrAccount by remember { mutableStateOf(initialAccount.ifBlank { sessionStore.snutUsername }) }
-    var password by remember { mutableStateOf(if (!sessionStore.snutDirectMode) sessionStore.snutPassword else "") }
-    var directPassword by remember { mutableStateOf(if (sessionStore.snutDirectMode) sessionStore.snutPassword else "") }
+    var password by remember { mutableStateOf(sessionStore.casPassword) }
+    var directPassword by remember { mutableStateOf(sessionStore.snutPassword) }
     var passwordVisible by remember { mutableStateOf(false) }
     var captchaInput by remember { mutableStateOf("") }
     var smsCodeInput by remember { mutableStateOf("") }
@@ -2391,7 +2391,7 @@ internal fun SnutQuickCaptchaDialog(
     val tokens = LocalSnutColors.current
     val sessionStore = remember { SessionStore(context) }
     val savedUser = remember { sessionStore.snutUsername }
-    val savedPwd = remember { sessionStore.snutPassword }
+    val savedPwd = remember { sessionStore.casPassword }
 
     var captchaInput by remember { mutableStateOf("") }
     var preparedSession by remember { mutableStateOf<com.snut.assistant.network.SnutCasAuthService.CasPreparedSession?>(null) }
