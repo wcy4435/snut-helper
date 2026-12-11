@@ -110,6 +110,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -1393,6 +1394,8 @@ private fun InAppWebBrowserDialog(
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var currentUrl by remember { mutableStateOf(url) }
+    var canGoBack by remember { mutableStateOf(false) }
+    var loadProgress by remember { mutableIntStateOf(0) }
     var isDesktopUa by remember { mutableStateOf(false) }
     var defaultMobileUa by remember { mutableStateOf("") }
 
@@ -1432,6 +1435,17 @@ private fun InAppWebBrowserDialog(
                         IconButton(onClick = handleClose) {
                             Icon(Icons.Default.Close, contentDescription = "关闭")
                         }
+                        if (canGoBack) {
+                            IconButton(
+                                onClick = { webViewRef?.goBack() },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                    contentDescription = "网页返回"
+                                )
+                            }
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = title,
@@ -1463,14 +1477,26 @@ private fun InAppWebBrowserDialog(
                         }
                     }
                 }
-                if (isLoading) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                if (isLoading || loadProgress in 1..99) {
+                    if (loadProgress in 1..99) {
+                        LinearProgressIndicator(
+                            progress = { loadProgress / 100f },
+                            modifier = Modifier.fillMaxWidth().height(2.5.dp)
+                        )
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.5.dp))
+                    }
                 }
-                Box(
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
                 ) {
+                    val uaDensity = LocalDensity.current
+                    val maxDragLeftPx = with(uaDensity) { (maxWidth - 132.dp).coerceAtLeast(0.dp).toPx() }
+                    val maxDragUpPx = with(uaDensity) { (maxHeight - 68.dp).coerceAtLeast(0.dp).toPx() }
+                    var uaOffsetX by remember { mutableFloatStateOf(0f) }
+                    var uaOffsetY by remember { mutableFloatStateOf(0f) }
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
                         factory = { ctx ->
@@ -1493,7 +1519,38 @@ private fun InAppWebBrowserDialog(
                                 android.webkit.CookieManager.getInstance().setAcceptCookie(true)
                                 android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                                 com.snut.assistant.network.SnutCasAuthService.syncCookiesToWebView(sessionStore)
-                                webChromeClient = android.webkit.WebChromeClient()
+                                webChromeClient = object : android.webkit.WebChromeClient() {
+                                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                        loadProgress = newProgress
+                                        if (newProgress >= 100) isLoading = false
+                                    }
+                                }
+                                setDownloadListener { downloadUrl, userAgent, contentDisposition, mimeType, _ ->
+                                    if (downloadUrl.startsWith("http://") || downloadUrl.startsWith("https://")) {
+                                        val ok = runCatching {
+                                            val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+                                            val fileName = android.webkit.URLUtil.guessFileName(downloadUrl, contentDisposition, mimeType)
+                                            val req = android.app.DownloadManager.Request(Uri.parse(downloadUrl)).apply {
+                                                setMimeType(mimeType)
+                                                val ck = android.webkit.CookieManager.getInstance().getCookie(downloadUrl)
+                                                if (!ck.isNullOrBlank()) addRequestHeader("Cookie", ck)
+                                                if (!userAgent.isNullOrBlank()) addRequestHeader("User-Agent", userAgent)
+                                                setTitle(fileName)
+                                                setDescription("正在下载校园文件...")
+                                                setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                                                setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, fileName)
+                                            }
+                                            dm.enqueue(req)
+                                            android.widget.Toast.makeText(ctx, "开始下载：$fileName（见系统通知栏）", android.widget.Toast.LENGTH_SHORT).show()
+                                            true
+                                        }.getOrDefault(false)
+                                        if (!ok) {
+                                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl))) }
+                                        }
+                                    } else {
+                                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl))) }
+                                    }
+                                }
                                 webViewClient = object : WebViewClient() {
                                     override fun shouldOverrideUrlLoading(
                                         view: WebView?,
@@ -1526,11 +1583,14 @@ private fun InAppWebBrowserDialog(
                                     override fun onPageStarted(view: WebView?, u: String?, favicon: android.graphics.Bitmap?) {
                                         isLoading = true
                                         if (!u.isNullOrBlank()) currentUrl = u
+                                        canGoBack = view?.canGoBack() == true
                                     }
 
                                     override fun onPageFinished(view: WebView?, u: String?) {
                                         isLoading = false
+                                        loadProgress = 100
                                         if (!u.isNullOrBlank()) currentUrl = u
+                                        canGoBack = view?.canGoBack() == true
                                         com.snut.assistant.network.SnutCasAuthService.captureCookiesFromWebView(sessionStore)
                                     }
                                 }
@@ -1540,7 +1600,7 @@ private fun InAppWebBrowserDialog(
                         }
                     )
 
-                    // Floating UA toggle pill (手机版 ↔ 电脑版)
+                    // Freely draggable floating UA toggle pill (手机版 ↔ 电脑版)
                     Surface(
                         color = if (isDesktopUa) Color(0xE62563EB) else Color(0xE60F172A),
                         shape = RoundedCornerShape(999.dp),
@@ -1549,6 +1609,14 @@ private fun InAppWebBrowserDialog(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(end = 16.dp, bottom = 22.dp)
+                            .offset { IntOffset(uaOffsetX.roundToInt(), uaOffsetY.roundToInt()) }
+                            .pointerInput(maxDragLeftPx, maxDragUpPx) {
+                                detectDragGestures { change, dragAmount ->
+                                    change.consume()
+                                    uaOffsetX = (uaOffsetX + dragAmount.x).coerceIn(-maxDragLeftPx, 0f)
+                                    uaOffsetY = (uaOffsetY + dragAmount.y).coerceIn(-maxDragUpPx, 0f)
+                                }
+                            }
                             .clickable {
                                 val nextDesktop = !isDesktopUa
                                 isDesktopUa = nextDesktop
@@ -1568,7 +1636,7 @@ private fun InAppWebBrowserDialog(
                             }
                     ) {
                         Text(
-                            text = if (isDesktopUa) "💻 电脑版 UA" else "📱 手机版 UA",
+                            text = if (isDesktopUa) "⋮ 💻 电脑版 UA" else "⋮ 📱 手机版 UA",
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White,

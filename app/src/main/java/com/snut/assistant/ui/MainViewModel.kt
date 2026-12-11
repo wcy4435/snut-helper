@@ -615,7 +615,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             msgs.add("考试 ${ex.size} 门")
                         }
                         if (gr.isNotEmpty()) {
+                            val oldGrades = db.gradeDao().getAll()
                             db.gradeDao().replaceAll(gr)
+                            NotificationHelper.notifyNewGradesIfAny(getApplication(), oldGrades, gr)
                             msgs.add("成绩 ${gr.size} 门")
                         }
                         TodayCourseWidgetProvider.updateAllWidgets(getApplication())
@@ -723,7 +725,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 msgs.add("考试 ${ex.size} 门")
             }
             if (gr.isNotEmpty()) {
+                val oldGrades = db.gradeDao().getAll()
                 db.gradeDao().replaceAll(gr)
+                NotificationHelper.notifyNewGradesIfAny(getApplication(), oldGrades, gr)
                 msgs.add("成绩 ${gr.size} 门")
             }
             snutService.fetchStudentProfile()

@@ -1826,6 +1826,12 @@ internal fun CourseEditorDialog(
     var endSec by remember { mutableStateOf(initial.endSection.toString()) }
     var weeksText by remember { mutableStateOf(initial.weeksText) }
     val dayNames = listOf("一", "二", "三", "四", "五", "六", "日")
+    val editorContext = LocalContext.current
+    val editorTokens = LocalSnutColors.current
+    val currentWeek = remember { SessionStore(editorContext).currentTeachingWeek }
+    val activeWeeks = remember(weeksText) {
+        (1..25).filter { w -> WeekUtils.isCourseActiveInWeek(weeksText, w) }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1835,6 +1841,62 @@ internal fun CourseEditorDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (initial.id > 0L && activeWeeks.isNotEmpty()) {
+                    val totalW = activeWeeks.size
+                    val doneW = activeWeeks.count { it < currentWeek }
+                    val remainW = activeWeeks.count { it >= currentWeek }
+                    val pct = (doneW.toFloat() / totalW.toFloat()).coerceIn(0f, 1f)
+                    Surface(
+                        color = if (remainW == 0) {
+                            if (editorTokens.isDark) Color(0x2810B981) else Color(0xFFECFDF5)
+                        } else {
+                            editorTokens.accentSoft
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(
+                            0.7.dp,
+                            if (remainW == 0) Color(0xFF10B981).copy(alpha = 0.45f) else editorTokens.accent.copy(alpha = 0.35f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "📚 课程进度：已上 $doneW / 共 $totalW 周",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = editorTokens.textPrimary
+                                )
+                                Text(
+                                    text = if (remainW == 0) "🎉 已结课" else "还剩 $remainW 周结课",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (remainW == 0) {
+                                        if (editorTokens.isDark) Color(0xFF6EE7B7) else Color(0xFF059669)
+                                    } else {
+                                        editorTokens.accent
+                                    }
+                                )
+                            }
+                            LinearProgressIndicator(
+                                progress = { pct },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(3.dp)),
+                                color = if (remainW == 0) Color(0xFF10B981) else editorTokens.accent,
+                                trackColor = if (editorTokens.isDark) Color(0x33FFFFFF) else Color(0x22000000)
+                            )
+                        }
+                    }
+                }
                 if (pendingAssignments.isNotEmpty()) {
                     Surface(
                         color = Color(0xFFFEF2F2),

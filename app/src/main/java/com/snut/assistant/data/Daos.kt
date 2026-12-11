@@ -87,6 +87,9 @@ interface GradeDao {
     @Query("SELECT * FROM grades ORDER BY semester DESC, courseName ASC")
     fun observeAll(): Flow<List<GradeEntity>>
 
+    @Query("SELECT * FROM grades")
+    suspend fun getAll(): List<GradeEntity>
+
     @Query("DELETE FROM grades")
     suspend fun clearAll()
 

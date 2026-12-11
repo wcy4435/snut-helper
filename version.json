@@ -1,10 +1,10 @@
 {
-  "version": "2.1",
+  "version": "2.2",
   "minSupportedVersion": "2.0",
-  "releaseNotes": "v2.1 功能与体验重磅优化：\n- 全新「个人待办」与「待办清单」桌面小部件：桌面直接点右侧圆圈打 ✓ 自动完成隐藏；支持一站式截止时间选择、自定义提前提醒、自定义排序、点击编辑、多选批量删除与一键加入系统日历\n- 通知系统全面重构：彻底修复上课通知重复弹 4-5 遍的问题（确定性闹钟 + 接收端 30 分钟防重）；统一合并「上课、作业与待办提醒」横幅通道（只需授权一次）；提醒设置归位至课表/作业/待办各自页面\n- 常驻通知栏升级：状态栏常驻下一节课标题自动附带待办数，课程后紧跟展示首条待办\n- 桌面小部件全面焕新：5 款小部件全部适配深色模式；课表类小部件在当天最后一节课下课后立即切换明日课程预览；修复旧命名括号残留\n- 工具页升级：新增「一网通办」，与改密码、图书馆统一改为 App 内直接打开，支持标题栏「浏览器打开」与右下角手机/电脑版 UA 悬浮切换；取消校园网密码自动复用教务直连密码\n- 全站深色模式按钮与待办页面流畅度深度优化",
-  "downloadUrl": "https://github.com/wcy4435/snut-helper/releases/download/v2.1/SnutHelper-v2.1.apk",
-  "mirrorDownloadUrl": "https://dl.cyw.skin/v2.1/SnutHelper-v2.1.apk",
-  "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v2.1",
+  "releaseNotes": "v2.2 统一身份认证与体验升级：\n- 全新三模式原生登录：支持「统一认证（免登工具页）」「手机验证（短信免密）」「教务直连（无需重登）」自由切换，并在设置页直观展示当前登录模式\n- 全校工具页自动免登：统一认证 Cookie 与内置浏览器双向打通，登录一次即可在 App 内免登打开一网通办、图书馆与改密码\n- 过期快捷续登：统一认证票据过期刷新课表/考试时，自动读取本地加密保存的账密，只需输入图形验证码即可续登并继续刷新\n- 内置浏览器全面升级：新增网页内返回与真实加载进度条、支持下载成绩单/PDF 文件，右下角手机/电脑版 UA 浮窗支持自由拖动不遮挡内容\n- 期末出分自动提醒：后台同步或手动刷新检测到新出期末成绩时，自动推送高优先级出分通知\n- 课程详情进度条 & 界面优化：点开课程显示「已上/共几周 · 还剩几周结课」进度条；设置页将「账号管理」提至上方更直观",
+  "downloadUrl": "https://github.com/wcy4435/snut-helper/releases/download/v2.2/SnutHelper-v2.2.apk",
+  "mirrorDownloadUrl": "https://dl.cyw.skin/v2.2/SnutHelper-v2.2.apk",
+  "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v2.2",
   "floatingNotice": {
     "id": "2026-12-08",
     "enabled": true,
@@ -17,8 +17,19 @@
   },
   "notices": [
     {
-      "id": "2026-12-09-v2.1-update-notice",
+      "id": "2026-12-11-v2.2-update-notice",
       "enabled": true,
+      "mode": "once",
+      "blocking": false,
+      "title": "🎉 陕理工助手 v2.2 正式发布",
+      "content": "v2.2 带来全新登录体系与期末实用升级：\n1. 全新三模式原生登录：支持「统一认证」「手机验证」「教务直连（无需重登）」自由切换，设置页直观显示当前登录模式。\n2. 全校工具页免登：统一认证登录后，在工具页打开一网通办、图书馆、改密码自动共享登录态；票据过期刷新时只需输入图形验证码即可快捷续登。\n3. 内置浏览器升级：支持网页后退、加载进度条、下载校园 PDF/表格文件，UA 切换浮窗支持自由拖动不挡内容。\n4. 期末出分自动通知：检测到新出期末成绩时自动弹窗提醒；点开任意课程新增「结课进度条」。",
+      "imageUrl": "https://gitee.com/cyw06/snut-helper/raw/main/update-image.jpg",
+      "actionText": "",
+      "actionUrl": ""
+    },
+    {
+      "id": "2026-12-09-v2.1-update-notice",
+      "enabled": false,
       "mode": "once",
       "blocking": false,
       "title": "🎉 陕理工助手 v2.1 重磅更新",

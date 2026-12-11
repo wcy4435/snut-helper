@@ -53,7 +53,11 @@ class SyncWorker(
             }
             val (ex, gr) = SnutSyncService(store).fetchExamsAndGrades()
             if (ex.isNotEmpty()) db.examDao().replaceAll(ex)
-            if (gr.isNotEmpty()) db.gradeDao().replaceAll(gr)
+            if (gr.isNotEmpty()) {
+                val oldGrades = db.gradeDao().getAll()
+                db.gradeDao().replaceAll(gr)
+                NotificationHelper.notifyNewGradesIfAny(ctx, oldGrades, gr)
+            }
             TodayCourseWidgetProvider.updateAllWidgets(ctx)
         }
 
