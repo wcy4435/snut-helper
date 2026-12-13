@@ -253,30 +253,299 @@
       gap: 6px;
     }
 
-    /* Poster Showcase */
+    /* Native Retina App & Widget Showcase (replaces AI poster) */
     .showcase {
-      max-width: 780px;
+      max-width: 920px;
       margin: 0 auto;
-      background: var(--surface);
+      background: linear-gradient(160deg, #ffffff 0%, #eef3fb 100%);
       border: 1px solid var(--border);
       border-radius: 28px;
-      padding: 18px;
+      padding: 36px 24px 32px;
       box-shadow: var(--shadow-lg);
+      position: relative;
+      overflow: hidden;
     }
 
-    .showcase-inner {
-      border-radius: 18px;
-      overflow: hidden;
-      background: #eef3fa;
+    .showcase-stage {
+      display: grid;
+      grid-template-columns: 1fr 296px 1fr;
+      align-items: center;
+      gap: 20px;
+      text-align: left;
+    }
+
+    .side-col {
       display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .float-widget {
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      border-radius: 20px;
+      padding: 14px 16px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
+    }
+
+    .fw-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .fw-pill {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .fw-pill-green {
+      background: rgba(22, 163, 74, 0.12);
+      color: #15803d;
+    }
+
+    .fw-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 9px;
+      border-radius: 10px;
+      background: #f5f7fb;
+      margin-bottom: 6px;
+      font-size: 11.5px;
+    }
+
+    .fw-row:last-child { margin-bottom: 0; }
+
+    .fw-course-title {
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.3;
+    }
+
+    .fw-course-meta {
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    .todo-circle {
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      border: 1.6px solid #cbd5e1;
+      flex-shrink: 0;
+    }
+
+    .todo-circle.done {
+      border-color: #16a34a;
+      background: #16a34a;
+      position: relative;
+    }
+
+    .todo-circle.done::after {
+      content: "";
+      position: absolute;
+      left: 4px;
+      top: 1.5px;
+      width: 4px;
+      height: 7px;
+      border: solid #fff;
+      border-width: 0 1.8px 1.8px 0;
+      transform: rotate(45deg);
+    }
+
+    .notif-card {
+      background: rgba(255, 255, 255, 0.96);
+      border: 1px solid rgba(0, 113, 227, 0.14);
+      border-radius: 18px;
+      padding: 12px 14px;
+      box-shadow: 0 10px 26px rgba(0, 113, 227, 0.09);
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+
+    .notif-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .notif-icon img {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Realistic Phone Frame */
+    .phone-frame {
+      width: 296px;
+      margin: 0 auto;
+      background: #18181b;
+      border-radius: 38px;
+      padding: 10px;
+      box-shadow: 0 24px 54px rgba(15, 23, 42, 0.22), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+    }
+
+    .phone-screen {
+      background: #f2f4f8;
+      border-radius: 30px;
+      padding: 10px 10px 12px;
+      overflow: hidden;
+    }
+
+    .phone-status {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text);
+      padding: 2px 8px 8px;
+    }
+
+    .phone-island {
+      width: 56px;
+      height: 14px;
+      background: #111;
+      border-radius: 999px;
+    }
+
+    .phone-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 4px 8px;
+    }
+
+    .phone-week {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .phone-weather {
+      font-size: 10px;
+      font-weight: 600;
+      background: #fff;
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      padding: 3px 8px;
+      border-radius: 999px;
+      color: var(--text-secondary);
+    }
+
+    .phone-next {
+      background: #fff;
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      border-radius: 12px;
+      padding: 7px 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      font-size: 10.5px;
+    }
+
+    .phone-grid {
+      background: #fff;
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      border-radius: 14px;
+      padding: 8px 6px;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+      margin-bottom: 10px;
+    }
+
+    .pg-day {
+      text-align: center;
+      font-size: 9px;
+      font-weight: 600;
+      color: var(--text-muted);
+      padding-bottom: 4px;
+    }
+
+    .pg-day.today {
+      color: #fff;
+      background: var(--accent);
+      border-radius: 6px;
+      padding: 2px 0;
+    }
+
+    .pg-tile {
+      border-radius: 8px;
+      padding: 5px 4px;
+      font-size: 8.5px;
+      line-height: 1.28;
+      font-weight: 700;
+      min-height: 54px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+    }
+
+    .pg-loc {
+      font-size: 7.5px;
+      font-weight: 600;
+      opacity: 0.85;
+      background: rgba(255, 255, 255, 0.65);
+      border-radius: 4px;
+      padding: 1px 3px;
+      margin-top: 3px;
+    }
+
+    .pg-badge {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      background: #ef4444;
+      color: #fff;
+      font-size: 7px;
+      font-weight: 700;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
       justify-content: center;
     }
 
-    .showcase-inner img {
-      width: 100%;
-      max-width: 540px;
-      height: auto;
-      display: block;
+    .t-blue { background: #eaf2ff; color: #1d4ed8; }
+    .t-teal { background: #e6f7f5; color: #0f766e; }
+    .t-purple { background: #f3eeff; color: #6d28d9; }
+    .t-amber { background: #fef3e2; color: #b45309; }
+    .t-pink { background: #fcebf3; color: #be185d; }
+    .t-green { background: #e9f8ee; color: #15803d; }
+
+    .phone-dock {
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      border-radius: 999px;
+      padding: 6px 12px;
+      display: flex;
+      justify-content: space-around;
+      font-size: 9.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+    }
+
+    .phone-dock .active {
+      color: var(--accent);
+      font-weight: 700;
     }
 
     /* Section Headings */
@@ -552,6 +821,15 @@
 
     /* Responsive */
     @media (max-width: 860px) {
+      .showcase-stage {
+        grid-template-columns: 1fr;
+        gap: 16px;
+      }
+      .side-col {
+        max-width: 340px;
+        margin: 0 auto;
+        width: 100%;
+      }
       .bento-grid {
         grid-template-columns: 1fr;
       }
@@ -636,8 +914,123 @@
       </div>
 
       <div class="showcase">
-        <div class="showcase-inner">
-          <img src="poster.jpg" alt="陕理工助手功能总览海报" loading="eager" />
+        <div class="showcase-stage">
+          <!-- Left: Desktop Widget + SSO Card -->
+          <div class="side-col">
+            <div class="float-widget">
+              <div class="fw-head">
+                <span>课表与作业小部件</span>
+                <span class="fw-pill">剩 2 课 · 待交 3</span>
+              </div>
+              <div class="fw-row">
+                <div>
+                  <div class="fw-course-title">14:00 马克思主义基本原理</div>
+                  <div class="fw-course-meta">东阶 · 第 5-6 节</div>
+                </div>
+                <span class="fw-pill">即将上课</span>
+              </div>
+              <div class="fw-row">
+                <div>
+                  <div class="fw-course-title">概率论 第 4 章综合作业</div>
+                  <div class="fw-course-meta">学习通 · 距截止 18 小时</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="float-widget">
+              <div class="fw-head">
+                <span>全校工具免登</span>
+                <span class="fw-pill fw-pill-green">7天免登录</span>
+              </div>
+              <div class="chip-row" style="margin-top: 0;">
+                <span class="chip chip-accent">一网通办</span>
+                <span class="chip">图书馆</span>
+                <span class="chip">空教室</span>
+                <span class="chip">查电费</span>
+                <span class="chip">校园网管理</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Center: Crisp Native Phone UI Mockup -->
+          <div class="phone-frame">
+            <div class="phone-screen">
+              <div class="phone-status">
+                <span>09:41</span>
+                <div class="phone-island"></div>
+                <span>5G · 96%</span>
+              </div>
+              <div class="phone-hdr">
+                <div class="phone-week">第 15 周</div>
+                <div class="phone-weather">汉台 14° 晴</div>
+              </div>
+              <div class="phone-next">
+                <div>
+                  <strong style="color: var(--text);">下节 14:00 · 概率论与数理统计</strong>
+                  <div style="font-size: 9.5px; color: var(--accent);">博远楼 204 · 第 5-6 节</div>
+                </div>
+                <span class="fw-pill">剩 2 节</span>
+              </div>
+              <div class="phone-grid">
+                <div class="pg-day">周一</div>
+                <div class="pg-day">周二</div>
+                <div class="pg-day today">周三</div>
+                <div class="pg-day">周四</div>
+                <div class="pg-day">周五</div>
+
+                <div class="pg-tile t-blue"><span>高等数学</span><span class="pg-loc">2-301</span></div>
+                <div class="pg-tile t-teal"><span>大学英语</span><span class="pg-loc">外语楼</span></div>
+                <div class="pg-tile t-purple"><span>数据结构</span><span class="pg-loc">计科楼</span><span class="pg-badge">2</span></div>
+                <div class="pg-tile t-blue"><span>高等数学</span><span class="pg-loc">2-301</span></div>
+                <div class="pg-tile t-amber"><span>体育</span><span class="pg-loc">田径场</span></div>
+
+                <div class="pg-tile t-green"><span>线性代数</span><span class="pg-loc">3-105</span></div>
+                <div class="pg-tile t-pink"><span>概率论</span><span class="pg-loc">博远204</span><span class="pg-badge">1</span></div>
+                <div class="pg-tile t-amber"><span>马原</span><span class="pg-loc">东阶</span></div>
+                <div class="pg-tile t-teal"><span>Python</span><span class="pg-loc">实验楼</span></div>
+                <div class="pg-tile t-purple"><span>数据可视化</span><span class="pg-loc">4-202</span></div>
+              </div>
+              <div class="phone-dock">
+                <span class="active">课表</span>
+                <span>作业与待办</span>
+                <span>考试</span>
+                <span>工具</span>
+                <span>设置</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Grade Alert + Todo Widget -->
+          <div class="side-col">
+            <div class="notif-card">
+              <div class="notif-icon"><img src="app-icon.png" alt="通知图标" /></div>
+              <div>
+                <div style="font-size: 11.5px; font-weight: 700; color: var(--text);">期末出分提醒</div>
+                <div style="font-size: 11px; color: var(--text-secondary); margin-top: 2px;">《概率论与数理统计》92 分 · 绩点 4.2</div>
+              </div>
+            </div>
+
+            <div class="float-widget">
+              <div class="fw-head">
+                <span>个人待办清单</span>
+                <span class="fw-pill">点击即完成</span>
+              </div>
+              <div class="fw-row">
+                <div>
+                  <div class="fw-course-title">取菜鸟驿站快递</div>
+                  <div class="fw-course-meta">今天 18:00 截止</div>
+                </div>
+                <div class="todo-circle"></div>
+              </div>
+              <div class="fw-row">
+                <div>
+                  <div class="fw-course-title" style="text-decoration: line-through; opacity: 0.55;">交实验报告纸质版</div>
+                  <div class="fw-course-meta">已完成</div>
+                </div>
+                <div class="todo-circle done"></div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
