@@ -861,7 +861,7 @@
         <a href="#changelog">更新日志</a>
         <a href="#faq">常见问题</a>
         <a href="https://github.com/wcy4435/snut-helper" target="_blank" rel="noopener">GitHub</a>
-        <a class="nav-cta" id="navDownloadBtn" href="https://dl.cyw.skin">立即下载</a>
+        <a class="nav-cta" id="navDownloadBtn" href="/downloads/SnutHelper-v2.2.apk" download="SnutHelper-v2.2.apk">立即下载</a>
       </div>
     </nav>
   </header>
@@ -881,7 +881,7 @@
         集教务课表、超星学习通作业、个人待办、5 款深浅色桌面小部件与全校免登工具于一身。本地加密运行，零广告，零商业追踪。
       </p>
       <div class="hero-actions">
-        <a class="btn-primary" id="heroDownloadBtn" href="https://dl.cyw.skin">
+        <a class="btn-primary" id="heroDownloadBtn" href="/downloads/SnutHelper-v2.2.apk" download="SnutHelper-v2.2.apk">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span id="heroDownloadText">免费下载 Android 版 (v2.2)</span>
         </a>
@@ -1159,7 +1159,7 @@
           <li>课程详情进度条 &amp; 界面优化：点开课程显示「已上/共几周 · 还剩几周结课」进度条；设置页将「账号管理」提至上方更直观。</li>
         </ul>
         <div class="release-links">
-          <a class="btn-primary" id="mirrorDlLink" href="https://dl.cyw.skin" style="padding: 11px 22px; font-size: 14px;">国内高速下载（推荐）</a>
+          <a class="btn-primary" id="mirrorDlLink" href="/downloads/SnutHelper-v2.2.apk" download="SnutHelper-v2.2.apk" style="padding: 11px 22px; font-size: 14px;">官网高速直链（推荐）</a>
           <a class="btn-secondary" id="githubDlLink" href="https://github.com/wcy4435/snut-helper/releases/latest" target="_blank" rel="noopener" style="padding: 10px 18px; font-size: 14px;">GitHub Releases 下载</a>
           <a class="btn-secondary" href="https://gitee.com/cyw06/snut-helper/releases" target="_blank" rel="noopener" style="padding: 10px 18px; font-size: 14px;">Gitee 发行版</a>
         </div>
@@ -1231,14 +1231,26 @@
         if (!ver) return;
 
         const vTag = ver.startsWith("v") ? ver : "v" + ver;
+        const localFileName = "SnutHelper-" + vTag + ".apk";
+        const localApkUrl = "/downloads/" + localFileName;
         const mirrorUrl = data.mirrorDownloadUrl || "https://dl.cyw.skin";
         const ghUrl = data.downloadUrl || data.releasePageUrl || "https://github.com/wcy4435/snut-helper/releases/latest";
 
+        let bestUrl = mirrorUrl;
+        try {
+          const head = await fetch(localApkUrl, { method: "HEAD" });
+          if (head.ok) bestUrl = localApkUrl;
+        } catch (_) {}
+
         document.getElementById("heroVersionPill").textContent = vTag + " 现已发布 · 开源免费无广告";
         document.getElementById("heroDownloadText").textContent = "免费下载 Android 版 (" + vTag + ")";
-        document.getElementById("heroDownloadBtn").href = mirrorUrl;
-        document.getElementById("navDownloadBtn").href = mirrorUrl;
-        document.getElementById("mirrorDlLink").href = mirrorUrl;
+        ["heroDownloadBtn", "navDownloadBtn", "mirrorDlLink"].forEach(id => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.href = bestUrl;
+          if (bestUrl === localApkUrl) el.setAttribute("download", localFileName);
+          else el.removeAttribute("download");
+        });
         document.getElementById("githubDlLink").href = ghUrl;
         document.getElementById("releaseVerBadge").textContent = vTag;
 

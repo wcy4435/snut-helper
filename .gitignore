@@ -9,6 +9,7 @@ captures/
 .externalNativeBuild/
 .cxx/
 *.apk
+!website/downloads/*.apk
 *.ap_
 *.aab
 *.keystore
