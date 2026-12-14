@@ -95,7 +95,9 @@ gradle assembleDebug --no-daemon
 
 ---
 
-## 👨‍💻 作者与反馈
+## 👨‍💻 作者与贡献者（Contributors）
 
 - **作者**：`wcy4435`（[GitHub/wcy4435](https://github.com/wcy4435) · [Gitee/cyw06](https://gitee.com/cyw06)）
+- **AI 协作开发**：**Antigravity**（Google DeepMind AI Coding Assistant — 共同参与架构设计、协议适配、桌面小部件与官网开发）
+- **官方网站**：[https://cyw.skin](https://cyw.skin)
 - 使用过程中遇到教务解析异常、机型适配问题或有好点子，欢迎在 GitHub / Gitee 提交 Issue 或 Pull Request！如果觉得好用，欢迎点一个 ⭐ Star 支持一下！

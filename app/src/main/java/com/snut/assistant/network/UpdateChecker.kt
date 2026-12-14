@@ -68,12 +68,12 @@ object UpdateChecker {
         val errors = mutableListOf<String>()
         var reachedServer = false
 
-        // 1. 优先查国内镜像 version.json（最快，且支持强制更新与公告字段）
+        // 1. 优先查国内镜像 version.json（最快，且支持强制更新与公告字段；拿到有效结果即刻返回，避免苦等海外源超时）
         for (cdnUrl in CDN_VERSION_URLS) {
             try {
                 val res = fetchVersionJson(cdnUrl)
                 if (res is CheckResult.UpdateAvailable) return@withContext res
-                if (res is CheckResult.UpToDate) reachedServer = true
+                if (res is CheckResult.UpToDate) return@withContext res
             } catch (e: Exception) {
                 errors += "镜像: ${e.message ?: "连接失败"}"
             }

@@ -2,20 +2,50 @@ package com.snut.assistant.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Log
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import java.security.KeyStore
 
 class SessionStore(context: Context) {
     private val prefs: SharedPreferences
 
     init {
-        val masterKey = MasterKey.Builder(context)
+        prefs = createResilientPrefs(context.applicationContext)
+    }
+
+    private fun createResilientPrefs(appContext: Context): SharedPreferences {
+        // 1. 首选标准硬件 Keystore + AES-256 加密存储
+        runCatching { return openEncryptedPrefs(appContext) }
+            .onFailure { firstErr ->
+                Log.w("SessionStore", "EncryptedSharedPreferences init failed, retrying after key reset", firstErr)
+            }
+
+        // 2. LineageOS / 刷机更新 / 密钥损坏场景：清理受损密钥与加密文件后重建一次
+        runCatching {
+            appContext.deleteSharedPreferences(ENCRYPTED_PREFS_NAME)
+            val ks = KeyStore.getInstance("AndroidKeyStore")
+            ks.load(null)
+            if (ks.containsAlias(MasterKey.DEFAULT_MASTER_KEY_ALIAS)) {
+                ks.deleteEntry(MasterKey.DEFAULT_MASTER_KEY_ALIAS)
+            }
+            return openEncryptedPrefs(appContext)
+        }.onFailure { secondErr ->
+            Log.e("SessionStore", "Keystore unavailable on this ROM, falling back to private SharedPreferences", secondErr)
+        }
+
+        // 3. 最终兜底：仅本应用私有的沙盒 SharedPreferences，彻底避免类原生/解锁 BL 设备启动闪退
+        return appContext.getSharedPreferences(FALLBACK_PREFS_NAME, Context.MODE_PRIVATE)
+    }
+
+    private fun openEncryptedPrefs(appContext: Context): SharedPreferences {
+        val masterKey = MasterKey.Builder(appContext)
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
             .build()
 
-        prefs = EncryptedSharedPreferences.create(
-            context,
-            "snut_secure_session",
+        return EncryptedSharedPreferences.create(
+            appContext,
+            ENCRYPTED_PREFS_NAME,
             masterKey,
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
@@ -412,6 +442,8 @@ class SessionStore(context: Context) {
         private const val KEY_SNUT_PASSWORD = "snut_password"
         private const val KEY_CAS_PASSWORD = "snut_cas_password"
         private const val KEY_CHAOXING_PHONE = "chaoxing_phone"
+        private const val ENCRYPTED_PREFS_NAME = "snut_secure_session"
+        private const val FALLBACK_PREFS_NAME = "snut_session_fallback"
         private const val KEY_CHAOXING_PASSWORD = "chaoxing_password"
         private const val KEY_LAST_SNUT_SYNC = "last_snut_sync"
         private const val KEY_LAST_CHAOXING_SYNC = "last_chaoxing_sync"

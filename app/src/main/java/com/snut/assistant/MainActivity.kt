@@ -581,6 +581,8 @@ private fun SnutAssistantRootContent(
             var isDownloadingApk by remember(update.latestVersion) { mutableStateOf(false) }
             var downloadReadBytes by remember(update.latestVersion) { mutableStateOf(0L) }
             var downloadTotalBytes by remember(update.latestVersion) { mutableStateOf(-1L) }
+            var downloadSpeedBps by remember(update.latestVersion) { mutableStateOf(0L) }
+            var downloadSourceLabel by remember(update.latestVersion) { mutableStateOf("正在测速连接") }
             var downloadError by remember(update.latestVersion) { mutableStateOf<String?>(null) }
             var downloadedApkFile by remember(update.latestVersion) { mutableStateOf<java.io.File?>(null) }
 
@@ -625,13 +627,22 @@ private fun SnutAssistantRootContent(
                             val mbTotal = if (downloadTotalBytes > 0) {
                                 String.format(java.util.Locale.US, " / %.2f MB (%d%%)", downloadTotalBytes / 1048576.0, (progress * 100).toInt())
                             } else " MB"
+                            val speedText = com.snut.assistant.network.ApkDownloader.formatSpeed(downloadSpeedBps)
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = "⬇️ 正在软件内高速下载：$mbRead$mbTotal",
+                                    text = "⬇️ 正在下载（$downloadSourceLabel）：$mbRead$mbTotal",
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF1D4ED8)
                                 )
+                                if (speedText.isNotEmpty()) {
+                                    Text(
+                                        text = "⚡ 实时网速：$speedText",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFF0F766E)
+                                    )
+                                }
                                 if (downloadTotalBytes > 0) {
                                     androidx.compose.material3.LinearProgressIndicator(
                                         progress = { progress },
@@ -681,19 +692,24 @@ private fun SnutAssistantRootContent(
                                 downloadError = null
                                 downloadReadBytes = 0L
                                 downloadTotalBytes = -1L
+                                downloadSpeedBps = 0L
+                                downloadSourceLabel = "正在连接最快线路"
                                 updateDownloadScope.launch {
                                     val candidateUrls = listOf(
-                                        "https://dl.cyw.skin/v${update.latestVersion}/SnutHelper-v${update.latestVersion}.apk",
                                         update.mirrorDownloadUrl,
+                                        "https://gitee.com/cyw06/snut-helper/releases/download/v${update.latestVersion}/SnutHelper-v${update.latestVersion}.apk",
+                                        "https://dl.cyw.skin/v${update.latestVersion}/SnutHelper-v${update.latestVersion}.apk",
                                         update.downloadUrl
                                     )
                                     val res = com.snut.assistant.network.ApkDownloader.downloadApk(
                                         context = rootContext,
                                         urls = candidateUrls,
                                         version = update.latestVersion
-                                    ) { read, total ->
+                                    ) { read, total, speedBps, sourceLabel ->
                                         downloadReadBytes = read
                                         downloadTotalBytes = total
+                                        downloadSpeedBps = speedBps
+                                        downloadSourceLabel = sourceLabel
                                     }
                                     isDownloadingApk = false
                                     res.fold(

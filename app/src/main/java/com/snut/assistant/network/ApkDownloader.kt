@@ -19,7 +19,7 @@ object ApkDownloader {
         context: Context,
         urls: List<String>,
         version: String,
-        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit
+        onProgress: (downloadedBytes: Long, totalBytes: Long, speedBytesPerSec: Long, sourceLabel: String) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
         val safeVer = version.replace(Regex("[^0-9A-Za-z._-]"), "")
         val outFile = File(context.cacheDir, "SnutHelper-v$safeVer.apk")
@@ -28,8 +28,10 @@ object ApkDownloader {
         var lastError: Throwable = IllegalStateException("无可用下载地址")
 
         for (url in distinctUrls) {
+            val sourceLabel = resolveSourceLabel(url)
             try {
                 if (tmpFile.exists()) tmpFile.delete()
+                onProgress(0L, -1L, 0L, sourceLabel)
                 val req = Request.Builder()
                     .url(url)
                     .header("User-Agent", "SnutHelper/${BuildConfig.VERSION_NAME}")
@@ -40,26 +42,37 @@ object ApkDownloader {
                     if (!resp.isSuccessful) {
                         throw IllegalStateException("HTTP ${resp.code}")
                     }
+                    val finalLabel = resolveSourceLabel(resp.request.url.toString()).ifBlank { sourceLabel }
                     val body = resp.body ?: throw IllegalStateException("空响应体")
                     val total = body.contentLength()
                     body.byteStream().use { input ->
                         tmpFile.outputStream().use { output ->
                             val buf = ByteArray(16 * 1024)
                             var copied = 0L
-                            var lastReport = 0L
+                            var lastReport = System.currentTimeMillis()
+                            var speedWindowStart = lastReport
+                            var speedWindowBytes = 0L
+                            var currentSpeed = 0L
                             while (true) {
                                 val read = input.read(buf)
                                 if (read == -1) break
                                 output.write(buf, 0, read)
                                 copied += read
+                                speedWindowBytes += read
                                 val now = System.currentTimeMillis()
-                                if (now - lastReport >= 120L || (total > 0 && copied >= total)) {
+                                val speedElapsed = now - speedWindowStart
+                                if (speedElapsed >= 400L) {
+                                    currentSpeed = (speedWindowBytes * 1000L) / speedElapsed.coerceAtLeast(1L)
+                                    speedWindowStart = now
+                                    speedWindowBytes = 0L
+                                }
+                                if (now - lastReport >= 150L || (total > 0 && copied >= total)) {
                                     lastReport = now
-                                    onProgress(copied, total)
+                                    onProgress(copied, total, currentSpeed, finalLabel)
                                 }
                             }
                             output.flush()
-                            onProgress(copied, if (total > 0) total else copied)
+                            onProgress(copied, if (total > 0) total else copied, currentSpeed, finalLabel)
                         }
                     }
                 }
@@ -116,5 +129,24 @@ object ApkDownloader {
         }
         context.startActivity(installIntent)
         return true
+    }
+
+    fun formatSpeed(bytesPerSec: Long): String {
+        if (bytesPerSec <= 0L) return ""
+        return when {
+            bytesPerSec >= 1024L * 1024L -> String.format(java.util.Locale.US, "%.2f MB/s", bytesPerSec / 1048576.0)
+            bytesPerSec >= 1024L -> String.format(java.util.Locale.US, "%d KB/s", bytesPerSec / 1024L)
+            else -> "$bytesPerSec B/s"
+        }
+    }
+
+    private fun resolveSourceLabel(url: String): String {
+        val lower = url.lowercase()
+        return when {
+            lower.contains("gitee.com") -> "Gitee 国内线路"
+            lower.contains("dl.cyw.skin") || lower.contains("cyw.skin") -> "官网加速线路"
+            lower.contains("github.com") || lower.contains("githubusercontent.com") -> "GitHub 官方源"
+            else -> "镜像加速线路"
+        }
     }
 }
