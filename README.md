@@ -6,10 +6,12 @@
 
 [![Platform](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/wcy4435/snut-helper/releases)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](https://developer.android.com/jetpack/compose)
-[![Release](https://img.shields.io/badge/Version-v1.3-2563EB)](https://github.com/wcy4435/snut-helper/releases/latest)
+[![Release](https://img.shields.io/badge/Version-v2.2-2563EB)](https://github.com/wcy4435/snut-helper/releases/latest)
+[![Built with Antigravity & Gemini](https://img.shields.io/badge/Built%20with-Antigravity%20%26%20Gemini-4285F4?logo=googlegemini&logoColor=white)](https://cyw.skin)
 [![License](https://img.shields.io/badge/License-GPL--3.0-111827)](LICENSE)
 
-[🚀 国内加速下载 APK](https://dl.cyw.skin/v1.3/SnutHelper-v1.3.apk) ·
+[🌐 官方网站 cyw.skin](https://cyw.skin) ·
+[🚀 国内加速下载 APK](https://dl.cyw.skin/v2.2/SnutHelper-v2.2.apk) ·
 [💬 加入 QQ 交流群](https://qm.qq.com/q/sPRggnHjfW) ·
 [📦 Gitee 仓库](https://gitee.com/cyw06/snut-helper) ·
 [🐙 GitHub Releases](https://github.com/wcy4435/snut-helper/releases/latest)
