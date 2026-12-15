@@ -228,6 +228,10 @@ import java.util.Calendar
 
 @Composable
 internal fun FreeRoomDialog(onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val store = remember { SessionStore(ctx) }
+    val snut = LocalSnutColors.current
+    val isSummer = remember { store.isSummerSchedule }
     val scope = rememberCoroutineScope()
     val dateFmt = remember { SimpleDateFormat("yyyy-MM-dd", Locale.CHINA) }
     val shortFmt = remember { SimpleDateFormat("M/d", Locale.CHINA) }
@@ -273,8 +277,8 @@ internal fun FreeRoomDialog(onDismiss: () -> Unit) {
     var timeBeginStr by remember { mutableStateOf("08:00") }
     var timeEndStr by remember { mutableStateOf("10:00") }
 
-    var selectedCampusId by remember { mutableStateOf("2") } // 默认北区
-    var selectedBuildingId by remember { mutableStateOf("") }
+    var selectedCampusId by remember { mutableStateOf(store.lastFreeRoomCampusId) }
+    var selectedBuildingId by remember { mutableStateOf(store.lastFreeRoomBuildingId) }
     var selectedRoomTypeId by remember { mutableStateOf("") }
     var minSeats by remember { mutableStateOf("") }
     var keyword by remember { mutableStateOf("") }
@@ -302,6 +306,8 @@ internal fun FreeRoomDialog(onDismiss: () -> Unit) {
     }
 
     fun runSearch() {
+        store.lastFreeRoomCampusId = selectedCampusId
+        store.lastFreeRoomBuildingId = selectedBuildingId
         scope.launch {
             isLoading = true
             errorMsg = null
@@ -321,7 +327,8 @@ internal fun FreeRoomDialog(onDismiss: () -> Unit) {
                     roomTypeId = selectedRoomTypeId,
                     minSeats = minSeats,
                     keyword = keyword
-                )
+                ),
+                probeContinuous = true
             )
             rooms = res.rooms
             errorMsg = res.error
@@ -357,39 +364,65 @@ internal fun FreeRoomDialog(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            color = Color.White,
-            shape = RoundedCornerShape(22.dp),
-            shadowElevation = 12.dp,
+        Box(
             modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .fillMaxHeight(0.90f)
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                ),
+            contentAlignment = Alignment.BottomCenter
         ) {
-            Column(
+            Surface(
+                color = snut.cardBg,
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                shadowElevation = 16.dp,
+                border = if (snut.isDark) BorderStroke(0.6.dp, snut.cardBorder) else null,
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.91f)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
             ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    Column {
-                        Text(
-                            text = "🏫 陕理工空教室查询",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0F172A)
-                        )
-                        Text(
-                            text = "同步教务完整筛选条件 · 免登录实时查询",
-                            fontSize = 11.sp,
-                            color = Color(0xFF64748B)
-                        )
-                    }
+                    // Bottom-sheet drag indicator pill
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .width(38.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(snut.divider)
+                    )
+                    // Header
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "🏫 自习空教室 · 连坐时长优先",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = snut.textPrimary
+                            )
+                            Text(
+                                text = "已自动锁定此刻与常去楼栋 · 按可连坐时长排序",
+                                fontSize = 11.sp,
+                                color = snut.textSecondary
+                            )
+                        }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Surface(
                             color = if (showAdvanced) Color(0xFFDBEAFE) else Color(0xFFF1F5F9),
@@ -796,30 +829,64 @@ internal fun FreeRoomDialog(onDismiss: () -> Unit) {
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 items(rooms) { room ->
+                                    val endSlotText = if (room.continuousEndSection in 1..12) {
+                                        SnutScheduleClock.slot(room.continuousEndSection, isSummer).endText
+                                    } else ""
+                                    val isLongStudy = room.continuousBlocks >= 2
                                     Surface(
-                                        color = Color.White,
-                                        shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(0.6.dp, Color(0xFFE2E8F0)),
+                                        color = snut.cardBg,
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(
+                                            0.7.dp,
+                                            if (isLongStudy) Color(0xFF10B981).copy(alpha = 0.45f) else snut.cardBorder
+                                        ),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = room.name,
-                                                    fontSize = 14.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = Color(0xFF0F172A)
-                                                )
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Text(
+                                                        text = room.name,
+                                                        fontSize = 14.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = snut.textPrimary
+                                                    )
+                                                    if (endSlotText.isNotBlank()) {
+                                                        Surface(
+                                                            color = if (isLongStudy) Color(0xFF10B981).copy(alpha = 0.14f)
+                                                            else Color(0xFFF59E0B).copy(alpha = 0.14f),
+                                                            shape = RoundedCornerShape(6.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = if (isLongStudy) {
+                                                                    "连空至 $endSlotText · ${room.continuousBlocks}大节"
+                                                                } else {
+                                                                    "本节空至 $endSlotText"
+                                                                },
+                                                                fontSize = 10.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = if (isLongStudy) Color(0xFF059669) else Color(0xFFD97706),
+                                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                                 Text(
                                                     text = "${room.campus} · ${room.building}",
                                                     fontSize = 11.sp,
-                                                    color = Color(0xFF64748B)
+                                                    color = snut.textSecondary
                                                 )
                                             }
                                             Row(
@@ -828,27 +895,27 @@ internal fun FreeRoomDialog(onDismiss: () -> Unit) {
                                             ) {
                                                 if (room.type.isNotBlank()) {
                                                     Surface(
-                                                        color = Color(0xFFF1F5F9),
+                                                        color = snut.surfaceMuted,
                                                         shape = RoundedCornerShape(6.dp)
                                                     ) {
                                                         Text(
                                                             text = room.type,
                                                             fontSize = 10.sp,
-                                                            color = Color(0xFF475569),
+                                                            color = snut.textSecondary,
                                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                         )
                                                     }
                                                 }
                                                 if (room.seats.isNotBlank()) {
                                                     Surface(
-                                                        color = Color(0xFFEFF6FF),
+                                                        color = snut.accentSoft,
                                                         shape = RoundedCornerShape(6.dp)
                                                     ) {
                                                         Text(
                                                             text = "${room.seats}座",
                                                             fontSize = 10.5.sp,
                                                             fontWeight = FontWeight.Bold,
-                                                            color = Color(0xFF1E5EFF),
+                                                            color = snut.accent,
                                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                         )
                                                     }
@@ -862,6 +929,7 @@ internal fun FreeRoomDialog(onDismiss: () -> Unit) {
                     }
                 }
             }
+        }
         }
     }
 }

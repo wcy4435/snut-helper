@@ -83,7 +83,6 @@ class TodayCourseWidgetProvider : AppWidgetProvider() {
         val c1 = data.displayCourses.getOrNull(1)
         val h0 = data.activeAssignments.getOrNull(0)
         val h1 = data.activeAssignments.getOrNull(1)
-        val courseIcon = if (data.showingTomorrow) "🌅" else "📚"
 
         val openPi = PendingIntent.getActivity(
             appCtx, 0,
@@ -106,20 +105,20 @@ class TodayCourseWidgetProvider : AppWidgetProvider() {
                 // Top-left course card
                 when {
                     data.allCoursesEmpty ->
-                        WidgetDataHelper.bindNeutralTwoLineSlot(this, R.id.widget_combo_c0_card, R.id.widget_combo_c0_head, R.id.widget_combo_c0_body, "📚 今日课程", "未导课表\n点此打开同步")
+                        WidgetDataHelper.bindNeutralTwoLineSlot(appCtx, this, R.id.widget_combo_c0_card, R.id.widget_combo_c0_head, R.id.widget_combo_c0_body, "今日课程", "未导课表\n点此打开同步")
                     c0 == null && data.showingTomorrow ->
-                        WidgetDataHelper.bindTwoLineSlot(this, R.id.widget_combo_c0_card, R.id.widget_combo_c0_head, R.id.widget_combo_c0_body, R.drawable.widget_tile_6, 0xFF15803D.toInt(), "🌅 明日课程", "今日已上完\n明日无课 ✨")
+                        WidgetDataHelper.bindTwoLineSlot(appCtx, this, R.id.widget_combo_c0_card, R.id.widget_combo_c0_head, R.id.widget_combo_c0_body, R.drawable.widget_tile_6, R.color.widget_accent_green, "明日课程", "今日已上完\n明日无课 ✨")
                     c0 == null ->
-                        WidgetDataHelper.bindNeutralTwoLineSlot(this, R.id.widget_combo_c0_card, R.id.widget_combo_c0_head, R.id.widget_combo_c0_body, "📚 今日课程", "今日无课\n自由安排 ✨")
+                        WidgetDataHelper.bindNeutralTwoLineSlot(appCtx, this, R.id.widget_combo_c0_card, R.id.widget_combo_c0_head, R.id.widget_combo_c0_body, "今日课程", "今日无课\n自由安排 ✨")
                     else -> {
                         val (bg, fg) = WidgetDataHelper.tileStyleFor(c0.name)
                         val t = SnutScheduleClock.slot(c0.startSection, data.isSummer).startText
                         val loc = c0.location.ifBlank { "待定" }
-                        val shortName = WidgetDataHelper.cleanShortCourseName(c0.name, 7)
+                        val shortName = WidgetDataHelper.cleanShortCourseName(c0.name, 14)
                         WidgetDataHelper.bindTwoLineSlot(
-                            this, R.id.widget_combo_c0_card, R.id.widget_combo_c0_head, R.id.widget_combo_c0_body, bg, fg,
-                            "$courseIcon $shortName",
-                            "$t (${c0.startSection}-${c0.endSection}节)\n📍$loc"
+                            appCtx, this, R.id.widget_combo_c0_card, R.id.widget_combo_c0_head, R.id.widget_combo_c0_body, bg, fg,
+                            shortName,
+                            "$loc\n$t (${c0.startSection}-${c0.endSection}节)"
                         )
                     }
                 }
@@ -131,42 +130,42 @@ class TodayCourseWidgetProvider : AppWidgetProvider() {
                         val t = SnutScheduleClock.slot(c1.startSection, data.isSummer).startText
                         val loc = c1.location.ifBlank { "待定" }
                         val tail = if (data.displayCourses.size > 2) " +${data.displayCourses.size - 2}" else ""
-                        val shortName = WidgetDataHelper.cleanShortCourseName(c1.name, 7)
+                        val shortName = WidgetDataHelper.cleanShortCourseName(c1.name, 14)
                         WidgetDataHelper.bindTwoLineSlot(
-                            this, R.id.widget_combo_c1_card, R.id.widget_combo_c1_head, R.id.widget_combo_c1_body, bg, fg,
-                            "$courseIcon $shortName",
-                            "$t (${c1.startSection}-${c1.endSection}节)$tail\n📍$loc"
+                            appCtx, this, R.id.widget_combo_c1_card, R.id.widget_combo_c1_head, R.id.widget_combo_c1_body, bg, fg,
+                            shortName,
+                            "$loc\n$t (${c1.startSection}-${c1.endSection}节)$tail"
                         )
                     }
                     c0 != null ->
                         WidgetDataHelper.bindNeutralTwoLineSlot(
-                            this, R.id.widget_combo_c1_card, R.id.widget_combo_c1_head, R.id.widget_combo_c1_body,
-                            "$courseIcon 后续课程",
+                            appCtx, this, R.id.widget_combo_c1_card, R.id.widget_combo_c1_head, R.id.widget_combo_c1_body,
+                            "后续课程",
                             if (data.showingTomorrow) "明日仅有\n左侧这一节" else "今日仅余\n左侧这一节"
                         )
                     else ->
-                        WidgetDataHelper.bindNeutralTwoLineSlot(this, R.id.widget_combo_c1_card, R.id.widget_combo_c1_head, R.id.widget_combo_c1_body, "📚 休息时间", "好好休息\n准备下一天 🌙")
+                        WidgetDataHelper.bindNeutralTwoLineSlot(appCtx, this, R.id.widget_combo_c1_card, R.id.widget_combo_c1_head, R.id.widget_combo_c1_body, "休息时间", "好好休息\n准备下一天 🌙")
                 }
 
                 // Bottom-left homework card
                 when {
                     data.allAssignmentsEmpty && !data.hasChaoxingSession ->
-                        WidgetDataHelper.bindNeutralTwoLineSlot(this, R.id.widget_combo_h0_card, R.id.widget_combo_h0_head, R.id.widget_combo_h0_body, "📝 待交作业", "未登学习通\n点此同步")
+                        WidgetDataHelper.bindNeutralTwoLineSlot(appCtx, this, R.id.widget_combo_h0_card, R.id.widget_combo_h0_head, R.id.widget_combo_h0_body, "待交作业", "未登学习通\n点此同步")
                     h0 == null && data.notStartedCount > 0 ->
-                        WidgetDataHelper.bindNeutralTwoLineSlot(this, R.id.widget_combo_h0_card, R.id.widget_combo_h0_head, R.id.widget_combo_h0_body, "📝 待交作业", "进行中 0 项\n${data.notStartedCount}项未开始")
+                        WidgetDataHelper.bindNeutralTwoLineSlot(appCtx, this, R.id.widget_combo_h0_card, R.id.widget_combo_h0_head, R.id.widget_combo_h0_body, "待交作业", "进行中 0 项\n${data.notStartedCount}项未开始")
                     h0 == null ->
-                        WidgetDataHelper.bindTwoLineSlot(this, R.id.widget_combo_h0_card, R.id.widget_combo_h0_head, R.id.widget_combo_h0_body, R.drawable.widget_tile_6, 0xFF15803D.toInt(), "📝 待交作业", "作业全清 🎉\n待交 0 项")
+                        WidgetDataHelper.bindTwoLineSlot(appCtx, this, R.id.widget_combo_h0_card, R.id.widget_combo_h0_head, R.id.widget_combo_h0_body, R.drawable.widget_tile_6, R.color.widget_accent_green, "待交作业", "作业全清 🎉\n待交 0 项")
                     else -> {
                         val rawCourse = h0.courseName.ifBlank { "学习通" }
-                        val courseShort = WidgetDataHelper.cleanShortCourseName(rawCourse, 6)
+                        val courseShort = WidgetDataHelper.cleanShortCourseName(rawCourse, 10)
                         val (bg, fg) = WidgetDataHelper.tileStyleFor(rawCourse)
                         val cd = WidgetDataHelper.formatCompactCountdown(h0, data.nowMillis)
                         val d = WidgetDataHelper.formatShortDate(h0)
                         val dTail = if (d.isNotBlank()) " ($d)" else ""
                         val hwTitle = h0.title.ifBlank { "待交作业" }
                         WidgetDataHelper.bindTwoLineSlot(
-                            this, R.id.widget_combo_h0_card, R.id.widget_combo_h0_head, R.id.widget_combo_h0_body, bg, fg,
-                            "📝 $cd $courseShort",
+                            appCtx, this, R.id.widget_combo_h0_card, R.id.widget_combo_h0_head, R.id.widget_combo_h0_body, bg, fg,
+                            "$cd $courseShort",
                             "$hwTitle$dTail"
                         )
                     }
@@ -176,22 +175,22 @@ class TodayCourseWidgetProvider : AppWidgetProvider() {
                 when {
                     h1 != null -> {
                         val rawCourse = h1.courseName.ifBlank { "学习通" }
-                        val courseShort = WidgetDataHelper.cleanShortCourseName(rawCourse, 6)
+                        val courseShort = WidgetDataHelper.cleanShortCourseName(rawCourse, 10)
                         val (bg, fg) = WidgetDataHelper.tileStyleFor(rawCourse)
                         val cd = WidgetDataHelper.formatCompactCountdown(h1, data.nowMillis)
                         val d = WidgetDataHelper.formatShortDate(h1)
                         val dTail = if (d.isNotBlank()) " ($d)" else ""
                         val hwTitle = h1.title.ifBlank { "待交作业" }
                         WidgetDataHelper.bindTwoLineSlot(
-                            this, R.id.widget_combo_h1_card, R.id.widget_combo_h1_head, R.id.widget_combo_h1_body, bg, fg,
-                            "📝 $cd $courseShort",
+                            appCtx, this, R.id.widget_combo_h1_card, R.id.widget_combo_h1_head, R.id.widget_combo_h1_body, bg, fg,
+                            "$cd $courseShort",
                             "$hwTitle$dTail"
                         )
                     }
                     h0 != null ->
-                        WidgetDataHelper.bindNeutralTwoLineSlot(this, R.id.widget_combo_h1_card, R.id.widget_combo_h1_head, R.id.widget_combo_h1_body, "📝 作业概览", "24h急${data.urgent24hCount}项\n仅此1项待交 ✨")
+                        WidgetDataHelper.bindNeutralTwoLineSlot(appCtx, this, R.id.widget_combo_h1_card, R.id.widget_combo_h1_head, R.id.widget_combo_h1_body, "作业概览", "24h急${data.urgent24hCount}项\n仅此1项待交 ✨")
                     else ->
-                        WidgetDataHelper.bindNeutralTwoLineSlot(this, R.id.widget_combo_h1_card, R.id.widget_combo_h1_head, R.id.widget_combo_h1_body, "📝 手动刷新", "点右上角 ↻\n随时刷新作业")
+                        WidgetDataHelper.bindNeutralTwoLineSlot(appCtx, this, R.id.widget_combo_h1_card, R.id.widget_combo_h1_head, R.id.widget_combo_h1_body, "手动刷新", "点右上角 ↻\n随时刷新作业")
                 }
 
                 setOnClickPendingIntent(R.id.widget_root, openPi)

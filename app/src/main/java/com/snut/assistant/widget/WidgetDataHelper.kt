@@ -1,9 +1,11 @@
 package com.snut.assistant.widget
 
 import android.content.Context
+import android.os.Build
 import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
+import androidx.core.content.ContextCompat
 import com.snut.assistant.R
 import com.snut.assistant.data.AppDatabase
 import com.snut.assistant.data.AssignmentEntity
@@ -230,72 +232,68 @@ internal object WidgetDataHelper {
         R.drawable.widget_tile_6
     )
 
-    private val tileAccentColors = intArrayOf(
-        0xFF1D4ED8.toInt(),
-        0xFF0F766E.toInt(),
-        0xFF6D28D9.toInt(),
-        0xFFB45309.toInt(),
-        0xFFBE185D.toInt(),
-        0xFF0369A1.toInt(),
-        0xFF15803D.toInt()
+    private val tileAccentColorRes = intArrayOf(
+        R.color.widget_tile_fg_0,
+        R.color.widget_tile_fg_1,
+        R.color.widget_tile_fg_2,
+        R.color.widget_tile_fg_3,
+        R.color.widget_tile_fg_4,
+        R.color.widget_tile_fg_5,
+        R.color.widget_tile_fg_6
     )
 
-    private val tileAccentColorsDark = intArrayOf(
-        0xFF93C5FD.toInt(),
-        0xFF5EEAD4.toInt(),
-        0xFFC4B5FD.toInt(),
-        0xFFFCD34D.toInt(),
-        0xFFF9A8D4.toInt(),
-        0xFF7DD3FC.toInt(),
-        0xFF86EFAC.toInt()
-    )
-
-    /** Matches MainActivity timetable card palette (abs(courseName.hashCode()) % 7). */
+    /** Matches MainActivity timetable card palette (abs(courseName.hashCode()) % 7). Returns (bgDrawableRes, fgColorRes). */
     fun tileStyleFor(courseName: String): Pair<Int, Int> {
         val raw = courseName.trim().hashCode()
         val idx = (if (raw < 0) -raw else raw) % tileDrawables.size
-        val palette = if (lastNightMode) tileAccentColorsDark else tileAccentColors
-        return tileDrawables[idx] to palette[idx]
+        return tileDrawables[idx] to tileAccentColorRes[idx]
+    }
+
+    fun setAdaptiveTextColor(context: Context, views: RemoteViews, viewId: Int, colorRes: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            views.setColorStateList(viewId, "setTextColor", colorRes)
+        } else {
+            views.setTextColor(viewId, ContextCompat.getColor(context, colorRes))
+        }
     }
 
     fun bindSlot(
+        context: Context,
         views: RemoteViews,
         cardId: Int,
         textId: Int,
         bgRes: Int,
-        fgColor: Int,
+        fgColorRes: Int,
         text: String
     ) {
-        val adaptiveFg = if (lastNightMode && fgColor == 0xFF15803D.toInt()) 0xFF86EFAC.toInt() else fgColor
         views.setViewVisibility(cardId, View.VISIBLE)
         views.setInt(cardId, "setBackgroundResource", bgRes)
-        views.setTextColor(textId, adaptiveFg)
+        setAdaptiveTextColor(context, views, textId, fgColorRes)
         views.setTextViewText(textId, text)
     }
 
-    fun bindNeutralSlot(views: RemoteViews, cardId: Int, textId: Int, text: String) {
-        val fg = if (lastNightMode) 0xFFE2E8F0.toInt() else 0xFF334155.toInt()
-        bindSlot(views, cardId, textId, R.drawable.widget_tile_neutral, fg, text)
+    fun bindNeutralSlot(context: Context, views: RemoteViews, cardId: Int, textId: Int, text: String) {
+        bindSlot(context, views, cardId, textId, R.drawable.widget_tile_neutral, R.color.widget_text_neutral, text)
     }
 
     fun bindTwoLineSlot(
+        context: Context,
         views: RemoteViews,
         cardId: Int,
         headId: Int,
         bodyId: Int,
         bgRes: Int,
-        fgColor: Int,
+        fgColorRes: Int,
         headText: String,
         bodyText: String
     ) {
-        val adaptiveFg = if (lastNightMode && fgColor == 0xFF15803D.toInt()) 0xFF86EFAC.toInt() else fgColor
         views.setViewVisibility(cardId, View.VISIBLE)
         views.setInt(cardId, "setBackgroundResource", bgRes)
-        views.setTextColor(headId, adaptiveFg)
+        setAdaptiveTextColor(context, views, headId, fgColorRes)
         views.setTextViewText(headId, headText)
         if (bodyText.isNotBlank()) {
             views.setViewVisibility(bodyId, View.VISIBLE)
-            views.setTextColor(bodyId, adaptiveFg)
+            setAdaptiveTextColor(context, views, bodyId, R.color.widget_text_primary)
             views.setTextViewText(bodyId, bodyText)
         } else {
             views.setViewVisibility(bodyId, View.GONE)
@@ -303,6 +301,7 @@ internal object WidgetDataHelper {
     }
 
     fun bindNeutralTwoLineSlot(
+        context: Context,
         views: RemoteViews,
         cardId: Int,
         headId: Int,
@@ -310,10 +309,9 @@ internal object WidgetDataHelper {
         headText: String,
         bodyText: String
     ) {
-        val fg = if (lastNightMode) 0xFFE2E8F0.toInt() else 0xFF334155.toInt()
         bindTwoLineSlot(
-            views, cardId, headId, bodyId,
-            R.drawable.widget_tile_neutral, fg,
+            context, views, cardId, headId, bodyId,
+            R.drawable.widget_tile_neutral, R.color.widget_text_neutral,
             headText, bodyText
         )
     }

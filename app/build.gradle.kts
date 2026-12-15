@@ -28,8 +28,8 @@ android {
         applicationId = "com.snut.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "2.2"
+        versionCode = 14
+        versionName = "2.3"
         manifestPlaceholders["appLabel"] = "陕理工助手"
         buildConfigField("String", "CAMPUS_NET_KEY_B64", "\"${signingProp("CAMPUS_NET_KEY_B64")}\"")
     }
@@ -117,6 +117,9 @@ dependencies {
 
     // Kyant0 AndroidLiquidGlass (Backdrop) for real-time refractive liquid glass UI (minSdk 21+)
     implementation("io.github.kyant0:backdrop:1.0.6")
+
+    // Lightweight offline QR code generator & camera scanner (zero Google Play Services)
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

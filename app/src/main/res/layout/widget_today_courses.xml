@@ -5,12 +5,12 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_card_bg"
     android:orientation="vertical"
-    android:padding="8dp">
+    android:padding="10dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="4dp"
+        android:layout_marginBottom="6dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -42,14 +42,15 @@
 
         <TextView
             android:id="@+id/widget_refresh"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="3dp"
-            android:paddingLeft="2dp"
-            android:paddingRight="2dp"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_marginStart="4dp"
+            android:background="@drawable/widget_icon_btn_bg"
+            android:gravity="center"
+            android:includeFontPadding="false"
             android:text="↻"
             android:textColor="@color/widget_text_secondary"
-            android:textSize="13.5sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -68,7 +69,10 @@
             android:background="@drawable/widget_tile_0"
             android:gravity="center_vertical"
             android:orientation="vertical"
-            android:padding="5dp">
+            android:paddingLeft="9.5dp"
+            android:paddingTop="5dp"
+            android:paddingRight="5dp"
+            android:paddingBottom="5dp">
             <TextView
                 android:id="@+id/widget_combo_c0_head"
                 android:layout_width="match_parent"
@@ -104,7 +108,10 @@
             android:background="@drawable/widget_tile_1"
             android:gravity="center_vertical"
             android:orientation="vertical"
-            android:padding="5dp">
+            android:paddingLeft="9.5dp"
+            android:paddingTop="5dp"
+            android:paddingRight="5dp"
+            android:paddingBottom="5dp">
             <TextView
                 android:id="@+id/widget_combo_c1_head"
                 android:layout_width="match_parent"
@@ -151,7 +158,10 @@
             android:background="@drawable/widget_tile_3"
             android:gravity="center_vertical"
             android:orientation="vertical"
-            android:padding="5dp">
+            android:paddingLeft="9.5dp"
+            android:paddingTop="5dp"
+            android:paddingRight="5dp"
+            android:paddingBottom="5dp">
             <TextView
                 android:id="@+id/widget_combo_h0_head"
                 android:layout_width="match_parent"
@@ -187,7 +197,10 @@
             android:background="@drawable/widget_tile_4"
             android:gravity="center_vertical"
             android:orientation="vertical"
-            android:padding="5dp">
+            android:paddingLeft="9.5dp"
+            android:paddingTop="5dp"
+            android:paddingRight="5dp"
+            android:paddingBottom="5dp">
             <TextView
                 android:id="@+id/widget_combo_h1_head"
                 android:layout_width="match_parent"

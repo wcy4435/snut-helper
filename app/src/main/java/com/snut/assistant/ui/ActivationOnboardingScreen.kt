@@ -2,10 +2,13 @@ package com.snut.assistant.ui
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
@@ -675,33 +678,58 @@ private fun OobeWelcomePage(
         Spacer(modifier = Modifier.height(14.dp))
         OobeStaggeredReveal(isActive = isActive, delayMillis = 190) {
             Text(
-                text = "为陕西理工大学打造的极简课表、学习通作业与校园效率助手。\n轻量、纯净、专为校园日常而生。",
-                fontSize = 14.sp,
+                text = "灵动课表 · TA 课表扫码互传 · 自习连坐空教室 · 上课自动静音。\n轻量、纯净、专为陕西理工大学校园日常而生。",
+                fontSize = 13.5.sp,
                 lineHeight = 22.sp,
                 color = textSecondary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 8.dp)
             )
         }
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(26.dp))
         OobeStaggeredReveal(isActive = isActive, delayMillis = 270) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf("🔒 数据留本地", "🌊 液态玻璃", "📱 4款小部件").forEach { tag ->
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.85f),
-                        border = BorderStroke(0.8.dp, accent.copy(alpha = 0.25f))
-                    ) {
-                        Text(
-                            text = tag,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = textPrimary,
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
-                        )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf("💕 TA课表叠加", "📷 扫码传课表", "🔇 上课静音").forEach { tag ->
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.88f),
+                            border = BorderStroke(0.8.dp, accent.copy(alpha = 0.28f))
+                        ) {
+                            Text(
+                                text = tag,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = textPrimary,
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf("🏫 连坐空教室", "🔒 数据留本地", "📱 4款小部件").forEach { tag ->
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (isDark) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.78f),
+                            border = BorderStroke(0.7.dp, accent.copy(alpha = 0.2f))
+                        ) {
+                            Text(
+                                text = tag,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = textSecondary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -833,30 +861,41 @@ private fun OobeExperiencePage(
             OobeStaggeredReveal(isActive = isActive, delayMillis = 140) {
                 OobeGlassFeatureRow(
                     icon = "📅",
-                    title = "智能课表 · 红点直看作业",
-                    subtitle = "自动同步教务当前教学周、实时上课进度线，课程右上角红点联动学习通未交作业。",
+                    title = "灵动课表 · 实时进度与早八预警",
+                    subtitle = "上课中实时进度条与换教室转场提醒、已上完课自动降噪、晚间早八预警、考前 14 天考场座位大字速查卡。",
                     accent = accent,
                     isDark = isDark,
                     textPrimary = textPrimary,
                     textSecondary = textSecondary
                 )
             }
-            OobeStaggeredReveal(isActive = isActive, delayMillis = 230) {
+            OobeStaggeredReveal(isActive = isActive, delayMillis = 220) {
                 OobeGlassFeatureRow(
-                    icon = "📝",
-                    title = "防漏提醒 · 考前倒计时",
-                    subtitle = "支持自定义课程筛选；期末考场支持置顶、按学分排序与 ≤3 天标红预警。",
+                    icon = "💕",
+                    title = "TA 课表 · 二维码面对面互传",
+                    subtitle = "扫码或相册识图秒导对象/室友课表，首页直看 TA 此刻有没有课，支持同屏叠加与查找今日共同空档。",
                     accent = accent,
                     isDark = isDark,
                     textPrimary = textPrimary,
                     textSecondary = textSecondary
                 )
             }
-            OobeStaggeredReveal(isActive = isActive, delayMillis = 320) {
+            OobeStaggeredReveal(isActive = isActive, delayMillis = 300) {
+                OobeGlassFeatureRow(
+                    icon = "🏫",
+                    title = "自习连坐空教室 · 上课自动静音",
+                    subtitle = "空教室自动按「可连坐时长」排序不怕被赶；课前 2 分钟自动静音防社死、下课自动恢复响铃。",
+                    accent = accent,
+                    isDark = isDark,
+                    textPrimary = textPrimary,
+                    textSecondary = textSecondary
+                )
+            }
+            OobeStaggeredReveal(isActive = isActive, delayMillis = 380) {
                 OobeGlassFeatureRow(
                     icon = "📱",
-                    title = "4 款桌面小部件 · 下课自动刷新",
-                    subtitle = "2×2 / 4×2 多种桌面卡片自由搭配，每节课下课自动静默更新剩余课程。",
+                    title = "学习通红点联动 · 4 款桌面小部件",
+                    subtitle = "课程右上角红点直看学习通未交作业；多款桌面小部件每节课下课自动静默刷新。",
                     accent = accent,
                     isDark = isDark,
                     textPrimary = textPrimary,
@@ -935,7 +974,7 @@ private fun OobePersonalizePage(
                 OobeGlassFeatureRow(
                     icon = "🖼️",
                     title = "自定义课表壁纸与卡片透明度",
-                    subtitle = "课表页右下角一键导入相册壁纸，自由滑动调节课块毛玻璃透明度。",
+                    subtitle = "一键导入相册壁纸，自由滑动调节课块毛玻璃透明度，并支持导出高清 PNG 长图。",
                     accent = accent,
                     isDark = isDark,
                     textPrimary = textPrimary,
@@ -972,6 +1011,14 @@ private fun OobePermissionsPage(
     val batteryGranted = remember(refreshTick) {
         val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         pm.isIgnoringBatteryOptimizations(context.packageName)
+    }
+
+    LaunchedEffect(isActive) {
+        if (!isActive) return@LaunchedEffect
+        while (true) {
+            delay(800L)
+            refreshTick++
+        }
     }
 
     Column(

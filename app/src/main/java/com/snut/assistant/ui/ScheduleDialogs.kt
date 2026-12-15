@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -67,298 +69,360 @@ fun ScheduleShareAndCalendarDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val snut = LocalSnutColors.current
     var tokenInput by remember { mutableStateOf("") }
+    var showTokenSection by remember { mutableStateOf(courses.isEmpty()) }
+    var showQrDialog by remember { mutableStateOf(false) }
     var feedbackMsg by remember { mutableStateOf<String?>(null) }
     var isError by remember { mutableStateOf(false) }
     var friendCoursesForCompare by remember { mutableStateOf<List<CourseEntity>?>(null) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                if (courses.isEmpty()) "📋 从课表口令导入" else "课表口令分享 & 导出日历",
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (courses.isNotEmpty()) {
-                // 1. 导出至系统日历
-                Surface(
-                    color = Color(0xFFEFF6FF),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(0.7.dp, Color(0xFFBFDBFE)),
-                    modifier = Modifier.fillMaxWidth()
+    if (showQrDialog) {
+        QrScheduleTransferDialog(
+            myCourses = courses,
+            onReceivedFriendSchedule = { name, emoji, receivedCourses ->
+                if (courses.isEmpty()) {
+                    onImportCourses(receivedCourses, true)
+                    onDismiss()
+                } else {
+                    com.snut.assistant.data.FriendScheduleStore.upsert(
+                        context = context,
+                        name = name,
+                        emoji = emoji,
+                        courses = receivedCourses
+                    )
+                    isError = false
+                    feedbackMsg = "已扫码保存「$name」的 ${receivedCourses.size} 门课程至好友课表"
+                }
+            },
+            onDismiss = { showQrDialog = false }
+        )
+    }
+
+    SnutSheetDialog(
+        title = if (courses.isEmpty()) "导入课表" else "课表分享与导出",
+        subtitle = if (courses.isEmpty()) "支持面对面扫码、相册识别二维码或粘贴口令" else "二维码面对面传课表、导出系统日历与高清图片",
+        iconEmoji = "📤",
+        onDismiss = onDismiss
+    ) {
+        // 1. Flagship Primary Action: QR Code Face-to-Face Transfer
+        Surface(
+            color = snut.accent,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { showQrDialog = true }
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.22f)),
+                        contentAlignment = Alignment.Center
                     ) {
+                        Text("📷", fontSize = 18.sp)
+                    }
+                    Column {
                         Text(
-                            text = "📅 导出整张课表至系统日历（.ics）",
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1E3A8A)
+                            text = "二维码面对面分享 / 扫码导入",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (snut.isDark) Color(0xFF082F49) else Color.White
                         )
                         Text(
-                            text = "按当前${if (isSummerSchedule) "夏季/南校区" else "冬季/北校区"}作息生成全学期日历文件，支持小米/华为/OPPO/荣耀等系统日历一键导入并自带课前15分钟提醒。",
+                            text = "亮出课表二维码、相册选图识别或相机秒扫（零流量）",
                             fontSize = 11.sp,
-                            color = Color(0xFF475569)
+                            color = (if (snut.isDark) Color(0xFF082F49) else Color.White).copy(alpha = 0.85f)
                         )
-                        Button(
-                            enabled = courses.isNotEmpty(),
-                            onClick = {
-                                val res = CalendarExportHelper.exportFullScheduleToSystemCalendar(
-                                    context = context,
-                                    courses = courses,
-                                    currentTeachingWeek = currentTeachingWeek,
-                                    isSummerSchedule = isSummerSchedule
-                                )
-                                res.fold(
-                                    onSuccess = { cnt ->
-                                        isError = false
-                                        feedbackMsg = "已生成 $cnt 节日程，请在系统日历中确认导入"
-                                    },
-                                    onFailure = { err ->
-                                        isError = true
-                                        feedbackMsg = err.message ?: "导出失败"
-                                    }
-                                )
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("📅 一键导出全学期至系统日历（.ics）", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(
-                                enabled = courses.isNotEmpty(),
-                                onClick = {
-                                    val store = com.snut.assistant.data.SessionStore(context)
-                                    val res = com.snut.assistant.data.ScheduleImageExporter.exportWeekScheduleToGallery(
-                                        context = context,
-                                        courses = courses,
-                                        displayWeek = currentTeachingWeek,
-                                        currentTeachingWeek = currentTeachingWeek,
-                                        isSummerSchedule = isSummerSchedule,
-                                        showWeekend = true,
-                                        bgImagePath = store.scheduleBgImagePath,
-                                        cardAlpha = store.scheduleCardAlpha,
-                                        allWeeks = false
-                                    )
-                                    res.fold(
-                                        onSuccess = { msg ->
-                                            isError = false
-                                            feedbackMsg = "✅ $msg"
-                                        },
-                                        onFailure = { err ->
-                                            isError = true
-                                            feedbackMsg = err.message ?: "图片导出失败"
-                                        }
-                                    )
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("📸 导出本周图片", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                            OutlinedButton(
-                                enabled = courses.isNotEmpty(),
-                                onClick = {
-                                    val store = com.snut.assistant.data.SessionStore(context)
-                                    val res = com.snut.assistant.data.ScheduleImageExporter.exportWeekScheduleToGallery(
-                                        context = context,
-                                        courses = courses,
-                                        displayWeek = currentTeachingWeek,
-                                        currentTeachingWeek = currentTeachingWeek,
-                                        isSummerSchedule = isSummerSchedule,
-                                        showWeekend = true,
-                                        bgImagePath = store.scheduleBgImagePath,
-                                        cardAlpha = store.scheduleCardAlpha,
-                                        allWeeks = true
-                                    )
-                                    res.fold(
-                                        onSuccess = { msg ->
-                                            isError = false
-                                            feedbackMsg = "✅ $msg"
-                                        },
-                                        onFailure = { err ->
-                                            isError = true
-                                            feedbackMsg = err.message ?: "图片导出失败"
-                                        }
-                                    )
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("🖼️ 导出整学期图片", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
                     }
                 }
-                }
+                Text(
+                    text = "打开 →",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (snut.isDark) Color(0xFF082F49) else Color.White
+                )
+            }
+        }
 
-                // 2. 零服务器离线口令分享
-                Surface(
-                    color = Color(0xFFF8FAFC),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(0.7.dp, Color(0xFFE2E8F0)),
+        if (courses.isNotEmpty()) {
+            // 2. 导出至系统日历 & 高清图片
+            SnutSheetGroup(title = "导出至系统日历 / 相册图片") {
+                Text(
+                    text = "按当前${if (isSummerSchedule) "夏季/南校区" else "冬季/北校区"}作息生成全学期日历，支持系统日历一键导入（永不杀后台，支持手环提醒）。",
+                    fontSize = 11.5.sp,
+                    color = snut.textSecondary
+                )
+                SnutPrimaryButton(
+                    text = "📅 一键导出全学期至系统日历（.ics）",
+                    enabled = courses.isNotEmpty(),
+                    onClick = {
+                        val res = CalendarExportHelper.exportFullScheduleToSystemCalendar(
+                            context = context,
+                            courses = courses,
+                            currentTeachingWeek = currentTeachingWeek,
+                            isSummerSchedule = isSummerSchedule
+                        )
+                        res.fold(
+                            onSuccess = { cnt ->
+                                isError = false
+                                feedbackMsg = "已生成 $cnt 节日程，请在系统日历中确认导入"
+                            },
+                            onFailure = { err ->
+                                isError = true
+                                feedbackMsg = err.message ?: "导出失败"
+                            }
+                        )
+                    },
                     modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = if (courses.isEmpty()) "📋 粘贴同学的课表口令，免登录直接生成课表" else "📋 离线口令分享课表（零服务器 · 永久有效）",
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0F172A)
-                        )
-                        if (courses.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = {
-                                        val shareMsg = ScheduleShareCodec.encodeToShareMessage(courses)
-                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                        cm?.setPrimaryClip(ClipData.newPlainText("陕理工助手课表口令", shareMsg))
-                                        isError = false
-                                        feedbackMsg = "已复制课表口令（共 ${courses.size} 门课），直接发给微信/QQ好友即可！"
-                                    },
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("复制我的口令", fontSize = 11.5.sp)
-                                }
-                                OutlinedButton(
-                                    onClick = { copyApkDownloadLink(context) },
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("复制App下载链", fontSize = 11.5.sp)
-                                }
-                            }
-                        }
-
-                        OutlinedButton(
-                            onClick = {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty().trim()
-                                if (clipText.isBlank()) {
-                                    isError = true
-                                    feedbackMsg = "剪贴板为空，请先复制好友发来的课表口令"
-                                } else {
-                                    tokenInput = clipText
+                    SnutSecondaryButton(
+                        text = "📸 本周图片",
+                        enabled = courses.isNotEmpty(),
+                        onClick = {
+                            val store = com.snut.assistant.data.SessionStore(context)
+                            val res = com.snut.assistant.data.ScheduleImageExporter.exportWeekScheduleToGallery(
+                                context = context,
+                                courses = courses,
+                                displayWeek = currentTeachingWeek,
+                                currentTeachingWeek = currentTeachingWeek,
+                                isSummerSchedule = isSummerSchedule,
+                                showWeekend = true,
+                                bgImagePath = store.scheduleBgImagePath,
+                                cardAlpha = store.scheduleCardAlpha,
+                                allWeeks = false
+                            )
+                            res.fold(
+                                onSuccess = { msg ->
                                     isError = false
-                                    feedbackMsg = "已从剪贴板读取，点击下方按钮即可导入"
+                                    feedbackMsg = "✅ $msg"
+                                },
+                                onFailure = { err ->
+                                    isError = true
+                                    feedbackMsg = err.message ?: "图片导出失败"
                                 }
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("📋 一键粘贴剪贴板口令", fontSize = 11.5.sp)
-                        }
-
-                        OutlinedTextField(
-                            value = tokenInput,
-                            onValueChange = {
-                                tokenInput = it
-                                feedbackMsg = null
-                            },
-                            label = { Text("粘贴好友的课表口令（含 \$SNUT1:...\$）", fontSize = 11.sp) },
-                            minLines = 2,
-                            maxLines = 3,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(
-                                enabled = tokenInput.isNotBlank(),
-                                onClick = {
-                                    ScheduleShareCodec.decodeFromText(tokenInput).fold(
-                                        onSuccess = { list ->
-                                            onImportCourses(list, false)
-                                            onDismiss()
-                                        },
-                                        onFailure = {
-                                            isError = true
-                                            feedbackMsg = it.message ?: "口令解析失败"
-                                        }
-                                    )
+                            )
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    SnutSecondaryButton(
+                        text = "🖼️ 整学期图片",
+                        enabled = courses.isNotEmpty(),
+                        onClick = {
+                            val store = com.snut.assistant.data.SessionStore(context)
+                            val res = com.snut.assistant.data.ScheduleImageExporter.exportWeekScheduleToGallery(
+                                context = context,
+                                courses = courses,
+                                displayWeek = currentTeachingWeek,
+                                currentTeachingWeek = currentTeachingWeek,
+                                isSummerSchedule = isSummerSchedule,
+                                showWeekend = true,
+                                bgImagePath = store.scheduleBgImagePath,
+                                cardAlpha = store.scheduleCardAlpha,
+                                allWeeks = true
+                            )
+                            res.fold(
+                                onSuccess = { msg ->
+                                    isError = false
+                                    feedbackMsg = "✅ $msg"
                                 },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("追加导入", fontSize = 11.5.sp)
-                            }
-                            Button(
-                                enabled = tokenInput.isNotBlank(),
-                                onClick = {
-                                    ScheduleShareCodec.decodeFromText(tokenInput).fold(
-                                        onSuccess = { list ->
-                                            onImportCourses(list, true)
-                                            onDismiss()
-                                        },
-                                        onFailure = {
-                                            isError = true
-                                            feedbackMsg = it.message ?: "口令解析失败"
-                                        }
-                                    )
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("替换导入", fontSize = 11.5.sp)
-                            }
-                        }
-                        if (courses.isNotEmpty()) {
-                            Button(
-                                enabled = tokenInput.isNotBlank(),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
-                                onClick = {
-                                    ScheduleShareCodec.decodeFromText(tokenInput).fold(
-                                        onSuccess = { list ->
-                                            isError = false
-                                            feedbackMsg = null
-                                            friendCoursesForCompare = list
-                                        },
-                                        onFailure = {
-                                            isError = true
-                                            feedbackMsg = it.message ?: "口令解析失败"
-                                        }
-                                    )
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("🤝 不导入 · 直接对比「共同空课」", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-
-                if (!feedbackMsg.isNullOrBlank()) {
-                    Text(
-                        text = feedbackMsg!!,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = if (isError) Color(0xFFDC2626) else Color(0xFF15803D)
+                                onFailure = { err ->
+                                    isError = true
+                                    feedbackMsg = err.message ?: "图片导出失败"
+                                }
+                            )
+                        },
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("完成") }
         }
-    )
+
+        // 3. Shrunk Collapsible Text Share-Code Entry
+        Surface(
+            color = snut.surfaceMuted,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { showTokenSection = !showTokenSection }
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "📋 传统口令分享 / 粘贴口令导入",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = snut.textSecondary
+                )
+                Text(
+                    text = if (showTokenSection) "收起 ▲" else "展开 ▾",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = snut.accent
+                )
+            }
+        }
+
+        if (showTokenSection) {
+            SnutSheetGroup {
+                if (courses.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                val shareMsg = ScheduleShareCodec.encodeToShareMessage(courses)
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cm?.setPrimaryClip(ClipData.newPlainText("陕理工助手课表口令", shareMsg))
+                                isError = false
+                                feedbackMsg = "已复制课表口令（共 ${courses.size} 门课），直接发给微信/QQ好友即可！"
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("复制我的口令", fontSize = 11.5.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { copyApkDownloadLink(context) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("复制App下载链", fontSize = 11.5.sp)
+                        }
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        val clipText = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty().trim()
+                        if (clipText.isBlank()) {
+                            isError = true
+                            feedbackMsg = "剪贴板为空，请先复制好友发来的课表口令"
+                        } else {
+                            tokenInput = clipText
+                            isError = false
+                            feedbackMsg = "已从剪贴板读取，点击下方按钮即可导入"
+                        }
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("📋 一键粘贴剪贴板口令", fontSize = 11.5.sp)
+                }
+
+                OutlinedTextField(
+                    value = tokenInput,
+                    onValueChange = {
+                        tokenInput = it
+                        feedbackMsg = null
+                    },
+                    label = { Text("粘贴好友的课表口令（含 \$SNUT1:...\$）", fontSize = 11.sp) },
+                    minLines = 2,
+                    maxLines = 3,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        enabled = tokenInput.isNotBlank(),
+                        onClick = {
+                            ScheduleShareCodec.decodeFromText(tokenInput).fold(
+                                onSuccess = { list ->
+                                    onImportCourses(list, false)
+                                    onDismiss()
+                                },
+                                onFailure = {
+                                    isError = true
+                                    feedbackMsg = it.message ?: "口令解析失败"
+                                }
+                            )
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("追加导入", fontSize = 11.5.sp)
+                    }
+                    Button(
+                        enabled = tokenInput.isNotBlank(),
+                        onClick = {
+                            ScheduleShareCodec.decodeFromText(tokenInput).fold(
+                                onSuccess = { list ->
+                                    onImportCourses(list, true)
+                                    onDismiss()
+                                },
+                                onFailure = {
+                                    isError = true
+                                    feedbackMsg = it.message ?: "口令解析失败"
+                                }
+                            )
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("替换导入", fontSize = 11.5.sp)
+                    }
+                }
+                if (courses.isNotEmpty()) {
+                    Button(
+                        enabled = tokenInput.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
+                        onClick = {
+                            ScheduleShareCodec.decodeFromText(tokenInput).fold(
+                                onSuccess = { list ->
+                                    isError = false
+                                    feedbackMsg = null
+                                    friendCoursesForCompare = list
+                                },
+                                onFailure = {
+                                    isError = true
+                                    feedbackMsg = it.message ?: "口令解析失败"
+                                }
+                            )
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("🤝 不导入 · 直接对比「共同空课」", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        if (!feedbackMsg.isNullOrBlank()) {
+            Text(
+                text = feedbackMsg!!,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isError) Color(0xFFDC2626) else Color(0xFF059669)
+            )
+        }
+    }
 
     friendCoursesForCompare?.let { friendList ->
         CommonFreeSlotsDialog(
@@ -558,75 +622,73 @@ fun HolidayPickerDialog(
         val base = HolidayUtils.getUpcomingHolidays(limit = 6)
         if (lastExamInfo != null) listOf(lastExamInfo) + base else base
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("🎯 倒计时目标设置", fontWeight = FontWeight.Bold) },
-        text = {
+    val snut = LocalSnutColors.current
+    SnutSheetDialog(
+        title = "倒计时目标设置",
+        subtitle = "自定义四六级 / 期末考 / 考研或选择近期节假日",
+        iconEmoji = "🎯",
+        onDismiss = onDismiss
+    ) {
+        // Custom Countdown Editor
+        Surface(
+            color = if (existingCustom != null) snut.accentSoft.copy(alpha = 0.55f) else snut.surfaceSubtle,
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(
+                if (existingCustom != null) 1.2.dp else 0.7.dp,
+                if (existingCustom != null) snut.accent else snut.cardBorder
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 460.dp)
-                    .verticalScroll(rememberScrollState()),
+                modifier = Modifier.padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Custom Countdown Editor
-                Surface(
-                    color = if (existingCustom != null) Color(0xFFEFF6FF) else Color(0xFFF8FAFC),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(
-                        if (existingCustom != null) 1.2.dp else 0.8.dp,
-                        if (existingCustom != null) Color(0xFF2563EB) else Color(0xFFCBD5E1)
-                    ),
-                    modifier = Modifier.fillMaxWidth()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                    Text(
+                        text = "✏️ 自定义倒计时",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = snut.textPrimary
+                    )
+                    if (existingCustom != null) {
+                        Text("使用中", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = snut.accent)
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    quickTemplates.forEach { preset ->
+                        val sel = customTitle == preset
+                        Surface(
+                            color = if (sel) snut.accent else snut.cardBg,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(0.7.dp, if (sel) snut.accent else snut.cardBorder),
+                            modifier = Modifier.clickable { customTitle = preset }
                         ) {
                             Text(
-                                text = "✏️ 自定义倒计时（四六级 / 考试 / 纪念日）",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF1E3A8A)
+                                text = preset,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (sel) (if (snut.isDark) Color(0xFF082F49) else Color.White) else snut.textSecondary,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                             )
-                            if (existingCustom != null) {
-                                Text("使用中", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2563EB))
-                            }
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            quickTemplates.forEach { preset ->
-                                Surface(
-                                    color = if (customTitle == preset) Color(0xFF2563EB) else Color.White,
-                                    shape = RoundedCornerShape(999.dp),
-                                    border = BorderStroke(0.7.dp, Color(0xFF93C5FD)),
-                                    modifier = Modifier.clickable { customTitle = preset }
-                                ) {
-                                    Text(
-                                        text = preset,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (customTitle == preset) Color.White else Color(0xFF1D4ED8),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
-                                }
-                            }
-                        }
-                        OutlinedTextField(
-                            value = customTitle,
-                            onValueChange = { if (it.length <= 8) customTitle = it },
-                            label = { Text("倒计时名称（最多 8 字）", fontSize = 11.sp) },
-                            placeholder = { Text("如：四六级、期末周、考研", fontSize = 11.5.sp) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = customTitle,
+                    onValueChange = { if (it.length <= 8) customTitle = it },
+                    label = { Text("倒计时名称（最多 8 字）", fontSize = 11.sp) },
+                    placeholder = { Text("如：四六级、期末周、考研", fontSize = 11.5.sp) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -710,11 +772,11 @@ fun HolidayPickerDialog(
                 upcoming.forEach { item ->
                     val selected = pinnedHolidayKey == item.key
                     Surface(
-                        color = if (selected) Color(0xFFEFF6FF) else Color.White,
-                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) snut.accentSoft else snut.surfaceSubtle,
+                        shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(
                             if (selected) 1.2.dp else 0.6.dp,
-                            if (selected) Color(0xFF2563EB) else Color(0xFFE2E8F0)
+                            if (selected) snut.accent else snut.cardBorder
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -726,21 +788,21 @@ fun HolidayPickerDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column {
                                 Text(
                                     text = item.name,
-                                    fontSize = 13.sp,
+                                    fontSize = 13.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (selected) Color(0xFF1D4ED8) else Color(0xFF0F172A)
+                                    color = if (selected) snut.accent else snut.textPrimary
                                 )
                                 Text(
                                     text = "${item.date}",
                                     fontSize = 11.sp,
-                                    color = Color(0xFF64748B)
+                                    color = snut.textSecondary
                                 )
                             }
                             Row(
@@ -749,21 +811,16 @@ fun HolidayPickerDialog(
                             ) {
                                 Text(
                                     text = "剩 ${item.daysRemaining} 天",
-                                    fontSize = 13.sp,
+                                    fontSize = 13.5.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFF2563EB)
+                                    color = snut.accent
                                 )
                                 if (selected) {
-                                    Text("✓", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2563EB))
+                                    Text("✓", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = snut.accent)
                                 }
                             }
                         }
                     }
                 }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("关闭") }
-        }
-    )
+    }
 }

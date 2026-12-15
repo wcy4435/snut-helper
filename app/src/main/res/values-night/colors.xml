@@ -2,7 +2,16 @@
 <resources>
     <color name="widget_text_primary">#F1F5F9</color>
     <color name="widget_text_secondary">#94A3B8</color>
+    <color name="widget_text_neutral">#E2E8F0</color>
     <color name="widget_badge_text">#7DD3FC</color>
     <color name="widget_accent_green">#6EE7B7</color>
-    <color name="widget_divider">#26FFFFFF</color>
+    <color name="widget_accent_warm">#FDBA74</color>
+    <color name="widget_divider">#22FFFFFF</color>
+    <color name="widget_tile_fg_0">#93C5FD</color>
+    <color name="widget_tile_fg_1">#5EEAD4</color>
+    <color name="widget_tile_fg_2">#C4B5FD</color>
+    <color name="widget_tile_fg_3">#FCD34D</color>
+    <color name="widget_tile_fg_4">#F9A8D4</color>
+    <color name="widget_tile_fg_5">#7DD3FC</color>
+    <color name="widget_tile_fg_6">#86EFAC</color>
 </resources>

@@ -115,7 +115,6 @@ class TodoWidgetProvider : AppWidgetProvider() {
                         } else {
                             setViewVisibility(rowId, View.VISIBLE)
                             val isFlashing = item.id == checkedFlashId
-                            val night = WidgetDataHelper.isNightMode(appCtx)
                             val dueSuffix = item.remindAtMillis?.takeIf { it > 0L }?.let { ts ->
                                 val nowCal = java.util.Calendar.getInstance()
                                 val dueCal = java.util.Calendar.getInstance().apply { timeInMillis = ts }
@@ -127,8 +126,12 @@ class TodoWidgetProvider : AppWidgetProvider() {
                             val noteSuffix = if (item.note.isNotBlank()) " (${item.note})" else ""
                             val displayText = "${item.title}$noteSuffix$dueSuffix"
                             setTextViewText(textId, displayText)
-                            val normalColor = if (night) 0xFFF1F5F9.toInt() else 0xFF0F172A.toInt()
-                            setTextColor(textId, if (isFlashing) 0xFF94A3B8.toInt() else normalColor)
+                            WidgetDataHelper.setAdaptiveTextColor(
+                                appCtx,
+                                this,
+                                textId,
+                                if (isFlashing) R.color.widget_text_secondary else R.color.widget_text_primary
+                            )
                             if (isFlashing) {
                                 setInt(circleId, "setBackgroundResource", R.drawable.widget_todo_circle_checked)
                                 setTextViewText(circleId, "✓")

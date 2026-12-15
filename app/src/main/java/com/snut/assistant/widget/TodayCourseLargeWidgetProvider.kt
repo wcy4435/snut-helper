@@ -95,9 +95,9 @@ class TodayCourseLargeWidgetProvider : AppWidgetProvider() {
         }
 
         val leftSlots = listOf(
-            R.id.widget_large_l0_card to R.id.widget_large_l0_text,
-            R.id.widget_large_l1_card to R.id.widget_large_l1_text,
-            R.id.widget_large_l2_card to R.id.widget_large_l2_text
+            Triple(R.id.widget_large_l0_card, R.id.widget_large_l0_head, R.id.widget_large_l0_body),
+            Triple(R.id.widget_large_l1_card, R.id.widget_large_l1_head, R.id.widget_large_l1_body),
+            Triple(R.id.widget_large_l2_card, R.id.widget_large_l2_head, R.id.widget_large_l2_body)
         )
         val rightSlots = listOf(
             Triple(R.id.widget_large_r0_card, R.id.widget_large_r0_head, R.id.widget_large_r0_body),
@@ -127,21 +127,22 @@ class TodayCourseLargeWidgetProvider : AppWidgetProvider() {
 
                 when {
                     data.allCoursesEmpty -> {
-                        WidgetDataHelper.bindNeutralSlot(this, leftSlots[0].first, leftSlots[0].second, "暂未导入课表\n点此打开同步")
+                        WidgetDataHelper.bindNeutralTwoLineSlot(appCtx, this, leftSlots[0].first, leftSlots[0].second, leftSlots[0].third, "暂未导入课表", "点此打开同步")
                         WidgetDataHelper.hideSlot(this, leftSlots[1].first)
                         WidgetDataHelper.hideSlot(this, leftSlots[2].first)
                     }
                     data.displayCourses.isEmpty() && data.showingTomorrow -> {
-                        WidgetDataHelper.bindSlot(
-                            this, leftSlots[0].first, leftSlots[0].second,
-                            R.drawable.widget_tile_6, 0xFF15803D.toInt(),
-                            "今日课程已上完 🎉\n明日无课 ✨"
+                        WidgetDataHelper.bindTwoLineSlot(
+                            appCtx, this, leftSlots[0].first, leftSlots[0].second, leftSlots[0].third,
+                            R.drawable.widget_tile_6, R.color.widget_accent_green,
+                            "今日课程已上完 🎉",
+                            "明日无课 ✨"
                         )
                         WidgetDataHelper.hideSlot(this, leftSlots[1].first)
                         WidgetDataHelper.hideSlot(this, leftSlots[2].first)
                     }
                     data.displayCourses.isEmpty() -> {
-                        WidgetDataHelper.bindNeutralSlot(this, leftSlots[0].first, leftSlots[0].second, "今天没有课 ✨\n自由安排时间")
+                        WidgetDataHelper.bindNeutralTwoLineSlot(appCtx, this, leftSlots[0].first, leftSlots[0].second, leftSlots[0].third, "今天没有课 ✨", "自由安排时间")
                         WidgetDataHelper.hideSlot(this, leftSlots[1].first)
                         WidgetDataHelper.hideSlot(this, leftSlots[2].first)
                     }
@@ -154,9 +155,10 @@ class TodayCourseLargeWidgetProvider : AppWidgetProvider() {
                                 val (bg, fg) = WidgetDataHelper.tileStyleFor(c.name)
                                 val startStr = SnutScheduleClock.slot(c.startSection, data.isSummer).startText
                                 val loc = c.location.ifBlank { "地点待定" }
-                                WidgetDataHelper.bindSlot(
-                                    this, leftSlots[i].first, leftSlots[i].second, bg, fg,
-                                    "$startStr ${c.name}\n📍$loc (${c.startSection}-${c.endSection}节)"
+                                WidgetDataHelper.bindTwoLineSlot(
+                                    appCtx, this, leftSlots[i].first, leftSlots[i].second, leftSlots[i].third, bg, fg,
+                                    "$startStr ${c.name}",
+                                    "$loc · ${c.startSection}-${c.endSection}节"
                                 )
                             }
                         }
@@ -165,20 +167,20 @@ class TodayCourseLargeWidgetProvider : AppWidgetProvider() {
 
                 when {
                     data.allAssignmentsEmpty && !data.hasChaoxingSession -> {
-                        WidgetDataHelper.bindNeutralTwoLineSlot(this, rightSlots[0].first, rightSlots[0].second, rightSlots[0].third, "📝 暂未登录学习通", "点此同步作业")
+                        WidgetDataHelper.bindNeutralTwoLineSlot(appCtx, this, rightSlots[0].first, rightSlots[0].second, rightSlots[0].third, "暂未登录学习通", "点此同步作业")
                         WidgetDataHelper.hideSlot(this, rightSlots[1].first)
                         WidgetDataHelper.hideSlot(this, rightSlots[2].first)
                     }
                     data.activeAssignments.isEmpty() && data.notStartedCount > 0 -> {
-                        WidgetDataHelper.bindNeutralTwoLineSlot(this, rightSlots[0].first, rightSlots[0].second, rightSlots[0].third, "✨ 暂无进行中作业", "另有${data.notStartedCount}项未开始")
+                        WidgetDataHelper.bindNeutralTwoLineSlot(appCtx, this, rightSlots[0].first, rightSlots[0].second, rightSlots[0].third, "暂无进行中作业", "另有${data.notStartedCount}项未开始")
                         WidgetDataHelper.hideSlot(this, rightSlots[1].first)
                         WidgetDataHelper.hideSlot(this, rightSlots[2].first)
                     }
                     data.activeAssignments.isEmpty() -> {
                         WidgetDataHelper.bindTwoLineSlot(
-                            this, rightSlots[0].first, rightSlots[0].second, rightSlots[0].third,
-                            R.drawable.widget_tile_6, 0xFF15803D.toInt(),
-                            "🎉 待交作业已清零",
+                            appCtx, this, rightSlots[0].first, rightSlots[0].second, rightSlots[0].third,
+                            R.drawable.widget_tile_6, R.color.widget_accent_green,
+                            "待交作业已清零 🎉",
                             "暂无未交任务"
                         )
                         WidgetDataHelper.hideSlot(this, rightSlots[1].first)
@@ -191,14 +193,14 @@ class TodayCourseLargeWidgetProvider : AppWidgetProvider() {
                                 WidgetDataHelper.hideSlot(this, rightSlots[i].first)
                             } else {
                                 val rawCourse = hw.courseName.ifBlank { "学习通" }
-                                val courseShort = WidgetDataHelper.cleanShortCourseName(rawCourse, 8)
+                                val courseShort = WidgetDataHelper.cleanShortCourseName(rawCourse, 10)
                                 val (bg, fg) = WidgetDataHelper.tileStyleFor(rawCourse)
                                 val cd = WidgetDataHelper.formatCompactCountdown(hw, data.nowMillis)
                                 val d = WidgetDataHelper.formatShortDate(hw)
                                 val dTail = if (d.isNotBlank()) " · $d" else ""
                                 val hwTitle = hw.title.ifBlank { "待交作业" }
                                 WidgetDataHelper.bindTwoLineSlot(
-                                    this, rightSlots[i].first, rightSlots[i].second, rightSlots[i].third, bg, fg,
+                                    appCtx, this, rightSlots[i].first, rightSlots[i].second, rightSlots[i].third, bg, fg,
                                     "$cd · $courseShort$dTail",
                                     hwTitle
                                 )

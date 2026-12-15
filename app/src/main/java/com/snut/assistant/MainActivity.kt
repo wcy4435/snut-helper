@@ -462,7 +462,7 @@ private fun SnutAssistantRootContent(
 
     val mainPagerState = rememberPagerState(initialPage = if (openTodoTabTrigger > 0) 1 else 0, pageCount = { 5 })
     val mainTabScope = rememberCoroutineScope()
-    val selectedTab = mainPagerState.targetPage
+    val selectedTab by remember { androidx.compose.runtime.derivedStateOf { mainPagerState.targetPage } }
     LaunchedEffect(openTodoTabTrigger, openTodoAddTrigger) {
         if (openTodoTabTrigger > 0 || openTodoAddTrigger > 0) {
             mainPagerState.scrollToPage(1)
@@ -521,7 +521,7 @@ private fun SnutAssistantRootContent(
         return
     }
 
-    val tabTitles = listOf("课程表", "作业与待办", "考试与成绩", "校园工具", "账号与提醒")
+    val tabTitles = listOf("课程表", "作业与待办", "考试与成绩", "校园工具", "设置")
     val rootContext = LocalContext.current
 
     val activeNotices = if (uiState.activeNoticeList.isNotEmpty()) uiState.activeNoticeList
@@ -968,6 +968,30 @@ private fun SnutAssistantRootContent(
                                     )
                                 },
                             actions = {
+                                if (selectedTab == 4) {
+                                    Surface(
+                                        color = tokens.accentSoft,
+                                        shape = RoundedCornerShape(999.dp),
+                                        border = BorderStroke(0.7.dp, tokens.accent.copy(alpha = 0.35f)),
+                                        modifier = Modifier
+                                            .padding(end = 10.dp)
+                                            .clickable {
+                                                runCatching {
+                                                    rootContext.startActivity(
+                                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://cyw.skin"))
+                                                    )
+                                                }
+                                            }
+                                    ) {
+                                        Text(
+                                            text = "🌐 官网",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = tokens.accent,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
                                 if (selectedTab == 1) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -1205,6 +1229,20 @@ private fun SnutAssistantRootContent(
                     }
                 }
 
+                val filteredScheduleAssignments = remember(
+                    assignments,
+                    uiState.ignoredAssignmentIds,
+                    uiState.customCourseFilterActive,
+                    uiState.hiddenAssignmentCourses
+                ) {
+                    assignments.filter {
+                        it.id !in uiState.ignoredAssignmentIds &&
+                            (!uiState.customCourseFilterActive || it.courseName !in uiState.hiddenAssignmentCourses)
+                    }
+                }
+                val goSettingsTab = remember(switchToTab) { { switchToTab(4) } }
+                val syncSnutAction = remember(vm) { { if (!vm.uiState.value.isSyncingSnut) vm.syncSnutOnly() } }
+
                 HorizontalPager(
                     state = mainPagerState,
                     beyondViewportPageCount = 1,
@@ -1214,10 +1252,7 @@ private fun SnutAssistantRootContent(
                     when (tab) {
                         0 -> ScheduleTab(
                             courses = courses,
-                            assignments = assignments.filter {
-                                it.id !in uiState.ignoredAssignmentIds &&
-                                    (!uiState.customCourseFilterActive || it.courseName !in uiState.hiddenAssignmentCourses)
-                            },
+                            assignments = filteredScheduleAssignments,
                             exams = exams,
                             currentTeachingWeek = uiState.currentTeachingWeek,
                             isSummerSchedule = uiState.isSummerSchedule,
@@ -1226,14 +1261,14 @@ private fun SnutAssistantRootContent(
                             scheduleCardAlpha = uiState.scheduleCardAlpha,
                             weather = uiState.weather,
                             isSyncing = uiState.isSyncingSnut,
-                            onSyncNow = { if (!uiState.isSyncingSnut) vm.syncSnutOnly() },
+                            onSyncNow = syncSnutAction,
                             onRefreshWeather = vm::refreshWeather,
                             onSetTeachingWeek = vm::setCurrentTeachingWeek,
                             onSelectPinnedHoliday = vm::updatePinnedHoliday,
                             onPickBgImage = { bgPickerLauncher.launch("image/*") },
                             onClearBgImage = vm::clearCustomScheduleBg,
                             onUpdateCardAlpha = vm::updateScheduleCardAlpha,
-                            onGoLogin = { switchToTab(4) },
+                            onGoLogin = goSettingsTab,
                             onSaveCourse = vm::saveCourse,
                             onDeleteCourse = vm::deleteCourse,
                             onMoveCourse = vm::moveCourse,
@@ -1253,13 +1288,13 @@ private fun SnutAssistantRootContent(
                             onToggleIgnore = vm::toggleIgnoreAssignment,
                             initialSubTab = if (openTodoTabTrigger > 0 || openTodoAddTrigger > 0) 1 else 0,
                             openTodoAddTrigger = openTodoAddTrigger,
-                            onGoLogin = { switchToTab(4) }
+                            onGoLogin = goSettingsTab
                         )
                         2 -> AcademicTab(
                             exams = exams,
                             grades = grades,
                             snutSessionExpired = uiState.snutSessionExpired,
-                            onGoLogin = { switchToTab(4) },
+                            onGoLogin = goSettingsTab,
                             parentPagerState = mainPagerState
                         )
                         3 -> ToolsTab(
@@ -1405,12 +1440,13 @@ private fun SnutAssistantRootContent(
                 }
             }
 
-            // Split Floating Island Navigation (4-tab pill + detached Settings circle)
-            RefractiveLiquidBottomBar(
+            // Split Floating Island Navigation (isolated recomposition scope so 120fps pager offset
+            // NEVER recomposes MainScreen / ScheduleTab / AssignmentsTab / AcademicTab!)
+            PagerLinkedBottomBar(
+                pagerState = mainPagerState,
                 selectedTab = selectedTab,
                 onSelect = switchToTab,
                 backdrop = navBackdrop,
-                tabProgress = (mainPagerState.currentPage + mainPagerState.currentPageOffsetFraction).coerceIn(0f, 4f),
                 pillWidthDp = uiState.navBarWidthDp,
                 pillHeightDp = uiState.navBarHeightDp,
                 bottomOffsetDp = uiState.navBarBottomOffsetDp,
@@ -1418,6 +1454,30 @@ private fun SnutAssistantRootContent(
             )
         }
     }
+}
+
+@Composable
+private fun PagerLinkedBottomBar(
+    pagerState: PagerState,
+    selectedTab: Int,
+    onSelect: (Int) -> Unit,
+    backdrop: com.kyant.backdrop.Backdrop,
+    pillWidthDp: Int,
+    pillHeightDp: Int,
+    bottomOffsetDp: Int,
+    modifier: Modifier = Modifier
+) {
+    val tabProgress = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 4f)
+    RefractiveLiquidBottomBar(
+        selectedTab = selectedTab,
+        onSelect = onSelect,
+        backdrop = backdrop,
+        tabProgress = tabProgress,
+        pillWidthDp = pillWidthDp,
+        pillHeightDp = pillHeightDp,
+        bottomOffsetDp = bottomOffsetDp,
+        modifier = modifier
+    )
 }
 
 @Composable

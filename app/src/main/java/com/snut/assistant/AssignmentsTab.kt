@@ -1685,7 +1685,34 @@ private fun PersonalTodoPane(
             items(pending.size, key = { pending[it].id }) { idx ->
                 val item = pending[idx]
                 val isSelected = item.id in selectedIds
-                GlassCard(shape = RoundedCornerShape(14.dp)) {
+                val todoHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+                val todoAnimScope = rememberCoroutineScope()
+                var isCompleting by remember(item.id) { mutableStateOf(false) }
+                val cardScale by animateFloatAsState(
+                    targetValue = if (isCompleting) 0.96f else 1f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                    label = "todoCardScale"
+                )
+                val cardAlpha by animateFloatAsState(
+                    targetValue = if (isCompleting) 0.35f else 1f,
+                    animationSpec = tween(durationMillis = 220),
+                    label = "todoCardAlpha"
+                )
+                val btnScale by animateFloatAsState(
+                    targetValue = if (isCompleting) 1.12f else 1f,
+                    animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
+                    label = "todoBtnScale"
+                )
+                GlassCard(
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .animateItem()
+                        .graphicsLayer {
+                            scaleX = cardScale
+                            scaleY = cardScale
+                            alpha = cardAlpha
+                        }
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1838,22 +1865,37 @@ private fun PersonalTodoPane(
                                 }
                             }
                         } else {
-                            // Clear "完成" action pill inside the app (distinct from multi-select checkboxes;
-                            // desktop widget keeps the right-side circle ○ -> ✓ UX unchanged).
+                            // Clear action pill ("○ 完成" -> pops green "✓ 完成" with haptic & smooth glide out)
                             Surface(
-                                color = if (snutColors.isDark) Color(0x2810B981) else Color(0xFFECFDF5),
+                                color = if (isCompleting) Color(0xFF10B981)
+                                else if (snutColors.isDark) Color(0x2210B981) else Color(0xFFF0FDF4),
                                 shape = RoundedCornerShape(99.dp),
-                                border = BorderStroke(0.8.dp, if (snutColors.isDark) Color(0x5510B981) else Color(0xFFA7F3D0)),
-                                modifier = Modifier.clickable {
-                                    TodoStore.toggleDone(context, item.id)
-                                    onRefresh()
-                                }
+                                border = BorderStroke(
+                                    width = if (isCompleting) 1.dp else 0.9.dp,
+                                    color = if (isCompleting) Color(0xFF10B981)
+                                    else if (snutColors.isDark) Color(0x5510B981) else Color(0xFF86EFAC)
+                                ),
+                                modifier = Modifier
+                                    .graphicsLayer {
+                                        scaleX = btnScale
+                                        scaleY = btnScale
+                                    }
+                                    .clickable(enabled = !isCompleting) {
+                                        isCompleting = true
+                                        todoHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                        todoAnimScope.launch {
+                                            delay(230L)
+                                            TodoStore.toggleDone(context, item.id)
+                                            onRefresh()
+                                        }
+                                    }
                             ) {
                                 Text(
-                                    text = "✓ 已完",
+                                    text = if (isCompleting) "✓ 已划掉" else "○ 标为完成",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (snutColors.isDark) Color(0xFF6EE7B7) else Color(0xFF059669),
+                                    color = if (isCompleting) Color.White
+                                    else if (snutColors.isDark) Color(0xFF6EE7B7) else Color(0xFF047857),
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                 )
                             }
@@ -1895,11 +1937,13 @@ private fun PersonalTodoPane(
             if (showCompleted) {
                 items(completed, key = { "done_${it.id}" }) { item ->
                     val isSelected = item.id in selectedIds
+                    val doneHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
                     Surface(
                         color = snutColors.surfaceMuted.copy(alpha = 0.7f),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .animateItem()
                             .clickable(enabled = multiSelectMode) {
                                 selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id
                             }
@@ -1951,18 +1995,22 @@ private fun PersonalTodoPane(
                                             onRefresh()
                                         }
                                 )
-                                Box(
-                                    modifier = Modifier
-                                        .size(26.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .background(Color(0xFF10B981))
-                                        .clickable {
-                                            TodoStore.toggleDone(context, item.id)
-                                            onRefresh()
-                                        },
-                                    contentAlignment = Alignment.Center
+                                Surface(
+                                    color = snutColors.accentSoft,
+                                    shape = RoundedCornerShape(99.dp),
+                                    modifier = Modifier.clickable {
+                                        doneHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                        TodoStore.toggleDone(context, item.id)
+                                        onRefresh()
+                                    }
                                 ) {
-                                    Text("✓", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = "恢复待办",
+                                        color = snutColors.accent,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                    )
                                 }
                             }
                         }

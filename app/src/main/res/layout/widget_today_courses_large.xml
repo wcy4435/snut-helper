@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_card_bg"
     android:orientation="vertical"
-    android:padding="10dp">
+    android:padding="12dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -41,14 +41,15 @@
 
         <TextView
             android:id="@+id/widget_large_refresh"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="5dp"
-            android:paddingLeft="3dp"
-            android:paddingRight="3dp"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/widget_icon_btn_bg"
+            android:gravity="center"
+            android:includeFontPadding="false"
             android:text="↻"
             android:textColor="@color/widget_text_secondary"
-            android:textSize="15sp"
+            android:textSize="13sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -86,15 +87,26 @@
                 android:background="@drawable/widget_tile_0"
                 android:gravity="center_vertical"
                 android:orientation="vertical"
-                android:paddingLeft="7dp"
-                android:paddingRight="7dp">
+                android:paddingLeft="12dp"
+                android:paddingRight="8dp">
                 <TextView
-                    android:id="@+id/widget_large_l0_text"
+                    android:id="@+id/widget_large_l0_head"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
-                    android:maxLines="2"
-                    android:textSize="10sp" />
+                    android:includeFontPadding="false"
+                    android:singleLine="true"
+                    android:textSize="9.8sp"
+                    android:textStyle="bold" />
+                <TextView
+                    android:id="@+id/widget_large_l0_body"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1.5dp"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:singleLine="true"
+                    android:textSize="9.2sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -106,15 +118,26 @@
                 android:background="@drawable/widget_tile_1"
                 android:gravity="center_vertical"
                 android:orientation="vertical"
-                android:paddingLeft="7dp"
-                android:paddingRight="7dp">
+                android:paddingLeft="12dp"
+                android:paddingRight="8dp">
                 <TextView
-                    android:id="@+id/widget_large_l1_text"
+                    android:id="@+id/widget_large_l1_head"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
-                    android:maxLines="2"
-                    android:textSize="10sp" />
+                    android:includeFontPadding="false"
+                    android:singleLine="true"
+                    android:textSize="9.8sp"
+                    android:textStyle="bold" />
+                <TextView
+                    android:id="@+id/widget_large_l1_body"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1.5dp"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:singleLine="true"
+                    android:textSize="9.2sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -125,15 +148,26 @@
                 android:background="@drawable/widget_tile_2"
                 android:gravity="center_vertical"
                 android:orientation="vertical"
-                android:paddingLeft="7dp"
-                android:paddingRight="7dp">
+                android:paddingLeft="12dp"
+                android:paddingRight="8dp">
                 <TextView
-                    android:id="@+id/widget_large_l2_text"
+                    android:id="@+id/widget_large_l2_head"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
-                    android:maxLines="2"
-                    android:textSize="10sp" />
+                    android:includeFontPadding="false"
+                    android:singleLine="true"
+                    android:textSize="9.8sp"
+                    android:textStyle="bold" />
+                <TextView
+                    android:id="@+id/widget_large_l2_body"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1.5dp"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false"
+                    android:singleLine="true"
+                    android:textSize="9.2sp" />
             </LinearLayout>
         </LinearLayout>
 
@@ -156,7 +190,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="4dp"
                 android:text="待交作业"
-                android:textColor="#C2410C"
+                android:textColor="@color/widget_accent_warm"
                 android:textSize="10.5sp"
                 android:textStyle="bold" />
 
@@ -169,10 +203,10 @@
                 android:background="@drawable/widget_tile_3"
                 android:gravity="center_vertical"
                 android:orientation="vertical"
-                android:paddingLeft="6dp"
-                android:paddingTop="2dp"
-                android:paddingRight="6dp"
-                android:paddingBottom="2dp">
+                android:paddingLeft="12dp"
+                android:paddingTop="3dp"
+                android:paddingRight="7dp"
+                android:paddingBottom="3dp">
                 <TextView
                     android:id="@+id/widget_large_r0_head"
                     android:layout_width="match_parent"
@@ -202,10 +236,10 @@
                 android:background="@drawable/widget_tile_4"
                 android:gravity="center_vertical"
                 android:orientation="vertical"
-                android:paddingLeft="6dp"
-                android:paddingTop="2dp"
-                android:paddingRight="6dp"
-                android:paddingBottom="2dp">
+                android:paddingLeft="12dp"
+                android:paddingTop="3dp"
+                android:paddingRight="7dp"
+                android:paddingBottom="3dp">
                 <TextView
                     android:id="@+id/widget_large_r1_head"
                     android:layout_width="match_parent"
@@ -234,10 +268,10 @@
                 android:background="@drawable/widget_tile_5"
                 android:gravity="center_vertical"
                 android:orientation="vertical"
-                android:paddingLeft="6dp"
-                android:paddingTop="2dp"
-                android:paddingRight="6dp"
-                android:paddingBottom="2dp">
+                android:paddingLeft="12dp"
+                android:paddingTop="3dp"
+                android:paddingRight="7dp"
+                android:paddingBottom="3dp">
                 <TextView
                     android:id="@+id/widget_large_r2_head"
                     android:layout_width="match_parent"

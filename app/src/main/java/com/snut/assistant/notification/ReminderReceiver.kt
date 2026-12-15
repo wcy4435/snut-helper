@@ -1,8 +1,10 @@
 package com.snut.assistant.notification
 
+import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import com.snut.assistant.data.AppDatabase
 import com.snut.assistant.data.SessionStore
 import com.snut.assistant.widget.TodayCourseWidgetProvider
@@ -12,6 +14,12 @@ import kotlinx.coroutines.launch
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val autoMuteAction = intent.getStringExtra(EXTRA_AUTO_MUTE_ACTION)
+        if (!autoMuteAction.isNullOrBlank()) {
+            handleAutoMuteAction(context.applicationContext, autoMuteAction)
+            return
+        }
+
         if (intent.getBooleanExtra(EXTRA_WIDGET_REFRESH, false)) {
             val pending = goAsync()
             val appCtx = context.applicationContext
@@ -101,5 +109,37 @@ class ReminderReceiver : BroadcastReceiver() {
         const val EXTRA_ASSIGNMENT_ID = "extra_assignment_id"
         const val EXTRA_TODO_ID = "extra_todo_id"
         const val EXTRA_WIDGET_REFRESH = "extra_widget_refresh"
+        const val EXTRA_AUTO_MUTE_ACTION = "extra_auto_mute_action"
+        const val ACTION_MUTE = "mute"
+        const val ACTION_RESTORE = "restore"
+    }
+
+    private fun handleAutoMuteAction(context: Context, action: String) {
+        val store = SessionStore(context)
+        if (!store.autoMuteInClass && action == ACTION_MUTE) return
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        val hasDndPolicy = nm == null || nm.isNotificationPolicyAccessGranted
+        try {
+            when (action) {
+                ACTION_MUTE -> {
+                    if (audio.ringerMode == AudioManager.RINGER_MODE_NORMAL) {
+                        store.autoMuteSavedRingerMode = AudioManager.RINGER_MODE_NORMAL
+                        audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE
+                    }
+                }
+                ACTION_RESTORE -> {
+                    val saved = store.autoMuteSavedRingerMode
+                    if (saved == AudioManager.RINGER_MODE_NORMAL) {
+                        if (audio.ringerMode == AudioManager.RINGER_MODE_VIBRATE || hasDndPolicy) {
+                            audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
+                        }
+                        store.autoMuteSavedRingerMode = -1
+                    }
+                }
+            }
+        } catch (_: SecurityException) {
+            // Device policy denied ringer change; ignore safely without crashing
+        }
     }
 }

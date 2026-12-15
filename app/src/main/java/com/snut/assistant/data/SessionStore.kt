@@ -8,49 +8,7 @@ import androidx.security.crypto.MasterKey
 import java.security.KeyStore
 
 class SessionStore(context: Context) {
-    private val prefs: SharedPreferences
-
-    init {
-        prefs = createResilientPrefs(context.applicationContext)
-    }
-
-    private fun createResilientPrefs(appContext: Context): SharedPreferences {
-        // 1. 首选标准硬件 Keystore + AES-256 加密存储
-        runCatching { return openEncryptedPrefs(appContext) }
-            .onFailure { firstErr ->
-                Log.w("SessionStore", "EncryptedSharedPreferences init failed, retrying after key reset", firstErr)
-            }
-
-        // 2. LineageOS / 刷机更新 / 密钥损坏场景：清理受损密钥与加密文件后重建一次
-        runCatching {
-            appContext.deleteSharedPreferences(ENCRYPTED_PREFS_NAME)
-            val ks = KeyStore.getInstance("AndroidKeyStore")
-            ks.load(null)
-            if (ks.containsAlias(MasterKey.DEFAULT_MASTER_KEY_ALIAS)) {
-                ks.deleteEntry(MasterKey.DEFAULT_MASTER_KEY_ALIAS)
-            }
-            return openEncryptedPrefs(appContext)
-        }.onFailure { secondErr ->
-            Log.e("SessionStore", "Keystore unavailable on this ROM, falling back to private SharedPreferences", secondErr)
-        }
-
-        // 3. 最终兜底：仅本应用私有的沙盒 SharedPreferences，彻底避免类原生/解锁 BL 设备启动闪退
-        return appContext.getSharedPreferences(FALLBACK_PREFS_NAME, Context.MODE_PRIVATE)
-    }
-
-    private fun openEncryptedPrefs(appContext: Context): SharedPreferences {
-        val masterKey = MasterKey.Builder(appContext)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-
-        return EncryptedSharedPreferences.create(
-            appContext,
-            ENCRYPTED_PREFS_NAME,
-            masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-        )
-    }
+    private val prefs: SharedPreferences = getOrCreatePrefs(context.applicationContext)
 
     var snutCookies: String
         get() = prefs.getString(KEY_SNUT_COOKIES, "") ?: ""
@@ -358,6 +316,30 @@ class SessionStore(context: Context) {
         get() = prefs.getString(KEY_DISMISSED_FLOATING_NOTICE_ID, "") ?: ""
         set(value) = prefs.edit().putString(KEY_DISMISSED_FLOATING_NOTICE_ID, value).apply()
 
+    var lastFreeRoomCampusId: String
+        get() = prefs.getString(KEY_LAST_FREE_ROOM_CAMPUS, "2") ?: "2"
+        set(value) = prefs.edit().putString(KEY_LAST_FREE_ROOM_CAMPUS, value).apply()
+
+    var lastFreeRoomBuildingId: String
+        get() = prefs.getString(KEY_LAST_FREE_ROOM_BUILDING, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_LAST_FREE_ROOM_BUILDING, value).apply()
+
+    var autoMuteInClass: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_MUTE_IN_CLASS, false)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_MUTE_IN_CLASS, value).apply()
+
+    var autoMuteSavedRingerMode: Int
+        get() = prefs.getInt(KEY_AUTO_MUTE_SAVED_RINGER, -1)
+        set(value) = prefs.edit().putInt(KEY_AUTO_MUTE_SAVED_RINGER, value).apply()
+
+    var activeFriendScheduleId: String
+        get() = prefs.getString(KEY_ACTIVE_FRIEND_ID, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_ACTIVE_FRIEND_ID, value).apply()
+
+    var friendOverlayEnabled: Boolean
+        get() = prefs.getBoolean(KEY_FRIEND_OVERLAY_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_FRIEND_OVERLAY_ENABLED, value).apply()
+
     // Random anonymous install ID (UUID v4, zero PII) for minimal user-count statistics
     val anonymousInstallId: String
         get() {
@@ -433,6 +415,54 @@ class SessionStore(context: Context) {
     }
 
     companion object {
+        @Volatile
+        private var cachedPrefs: SharedPreferences? = null
+
+        private fun getOrCreatePrefs(appContext: Context): SharedPreferences {
+            cachedPrefs?.let { return it }
+            return synchronized(this) {
+                cachedPrefs ?: createResilientPrefs(appContext).also { cachedPrefs = it }
+            }
+        }
+
+        private fun createResilientPrefs(appContext: Context): SharedPreferences {
+            // 1. 首选标准硬件 Keystore + AES-256 加密存储
+            runCatching { return openEncryptedPrefs(appContext) }
+                .onFailure { firstErr ->
+                    Log.w("SessionStore", "EncryptedSharedPreferences init failed, retrying after key reset", firstErr)
+                }
+
+            // 2. LineageOS / 刷机更新 / 密钥损坏场景：清理受损密钥与加密文件后重建一次
+            runCatching {
+                appContext.deleteSharedPreferences(ENCRYPTED_PREFS_NAME)
+                val ks = KeyStore.getInstance("AndroidKeyStore")
+                ks.load(null)
+                if (ks.containsAlias(MasterKey.DEFAULT_MASTER_KEY_ALIAS)) {
+                    ks.deleteEntry(MasterKey.DEFAULT_MASTER_KEY_ALIAS)
+                }
+                return openEncryptedPrefs(appContext)
+            }.onFailure { secondErr ->
+                Log.e("SessionStore", "Keystore unavailable on this ROM, falling back to private SharedPreferences", secondErr)
+            }
+
+            // 3. 最终兜底：仅本应用私有的沙盒 SharedPreferences，彻底避免类原生/解锁 BL 设备启动闪退
+            return appContext.getSharedPreferences(FALLBACK_PREFS_NAME, Context.MODE_PRIVATE)
+        }
+
+        private fun openEncryptedPrefs(appContext: Context): SharedPreferences {
+            val masterKey = MasterKey.Builder(appContext)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+
+            return EncryptedSharedPreferences.create(
+                appContext,
+                ENCRYPTED_PREFS_NAME,
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+        }
+
         private const val KEY_SNUT_COOKIES = "snut_cookies"
         private const val KEY_CAS_COOKIES = "snut_cas_cookies"
         private const val KEY_SNUT_DIRECT_MODE = "snut_direct_mode"
@@ -495,6 +525,12 @@ class SessionStore(context: Context) {
         private const val KEY_CX_MAX_PER_HOUR = "cx_max_per_hour"
         private const val KEY_SNUT_SESSION_EXPIRED = "snut_session_expired"
         private const val KEY_DISMISSED_FLOATING_NOTICE_ID = "dismissed_floating_notice_id"
+        private const val KEY_LAST_FREE_ROOM_CAMPUS = "last_free_room_campus_id"
+        private const val KEY_LAST_FREE_ROOM_BUILDING = "last_free_room_building_id"
+        private const val KEY_AUTO_MUTE_IN_CLASS = "auto_mute_in_class_enabled"
+        private const val KEY_AUTO_MUTE_SAVED_RINGER = "auto_mute_saved_ringer_mode"
+        private const val KEY_ACTIVE_FRIEND_ID = "active_friend_schedule_id"
+        private const val KEY_FRIEND_OVERLAY_ENABLED = "friend_overlay_enabled"
         private const val RATE_WINDOW_MS = 60L * 60L * 1000L
         private const val SNUT_MIN_INTERVAL_MS = 60_000L
         private const val DEFAULT_SNUT_MAX_PER_HOUR = 2

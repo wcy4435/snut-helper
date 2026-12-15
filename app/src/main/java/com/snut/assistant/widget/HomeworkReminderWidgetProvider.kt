@@ -100,22 +100,22 @@ class HomeworkReminderWidgetProvider : AppWidgetProvider() {
 
                 when {
                     data.allAssignmentsEmpty && !data.hasChaoxingSession -> {
-                        WidgetDataHelper.bindNeutralTwoLineSlot(this, slots[0].first, slots[0].second, slots[0].third, "📝 暂未登录学习通", "点此打开 App 同步")
+                        WidgetDataHelper.bindNeutralTwoLineSlot(appCtx, this, slots[0].first, slots[0].second, slots[0].third, "暂未登录学习通", "点此打开 App 同步")
                         for (i in 1 until slots.size) WidgetDataHelper.hideSlot(this, slots[i].first)
                     }
                     data.allAssignmentsEmpty -> {
-                        WidgetDataHelper.bindNeutralTwoLineSlot(this, slots[0].first, slots[0].second, slots[0].third, "📝 暂无作业记录", "点右上角 ↻ 刷新")
+                        WidgetDataHelper.bindNeutralTwoLineSlot(appCtx, this, slots[0].first, slots[0].second, slots[0].third, "暂无作业记录", "点右上角 ↻ 刷新")
                         for (i in 1 until slots.size) WidgetDataHelper.hideSlot(this, slots[i].first)
                     }
                     data.activeAssignments.isEmpty() && data.notStartedCount > 0 -> {
-                        WidgetDataHelper.bindNeutralTwoLineSlot(this, slots[0].first, slots[0].second, slots[0].third, "✨ 暂无进行中作业", "另有 ${data.notStartedCount} 项尚未开始")
+                        WidgetDataHelper.bindNeutralTwoLineSlot(appCtx, this, slots[0].first, slots[0].second, slots[0].third, "暂无进行中作业", "另有 ${data.notStartedCount} 项尚未开始")
                         for (i in 1 until slots.size) WidgetDataHelper.hideSlot(this, slots[i].first)
                     }
                     data.activeAssignments.isEmpty() -> {
                         WidgetDataHelper.bindTwoLineSlot(
-                            this, slots[0].first, slots[0].second, slots[0].third,
-                            R.drawable.widget_tile_6, 0xFF15803D.toInt(),
-                            "🎉 待交作业已全部清零",
+                            appCtx, this, slots[0].first, slots[0].second, slots[0].third,
+                            R.drawable.widget_tile_6, R.color.widget_accent_green,
+                            "待交作业已全部清零 🎉",
                             "继续保持好状态"
                         )
                         for (i in 1 until slots.size) WidgetDataHelper.hideSlot(this, slots[i].first)
@@ -127,14 +127,14 @@ class HomeworkReminderWidgetProvider : AppWidgetProvider() {
                                 WidgetDataHelper.hideSlot(this, slots[i].first)
                             } else {
                                 val rawCourse = hw.courseName.ifBlank { "学习通" }
-                                val courseShort = WidgetDataHelper.cleanShortCourseName(rawCourse, 8)
+                                val courseShort = WidgetDataHelper.cleanShortCourseName(rawCourse, 10)
                                 val (bg, fg) = WidgetDataHelper.tileStyleFor(rawCourse)
                                 val cd = WidgetDataHelper.formatCompactCountdown(hw, data.nowMillis)
                                 val d = WidgetDataHelper.formatShortDate(hw)
                                 val dTail = if (d.isNotBlank()) " · $d" else ""
                                 val hwTitle = hw.title.ifBlank { "待交作业" }
                                 WidgetDataHelper.bindTwoLineSlot(
-                                    this, slots[i].first, slots[i].second, slots[i].third, bg, fg,
+                                    appCtx, this, slots[i].first, slots[i].second, slots[i].third, bg, fg,
                                     "$cd · $courseShort$dTail",
                                     hwTitle
                                 )

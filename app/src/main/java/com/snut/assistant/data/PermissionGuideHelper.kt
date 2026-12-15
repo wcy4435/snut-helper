@@ -1,16 +1,19 @@
 package com.snut.assistant.data
 
+import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.snut.assistant.notification.NotificationHelper
 
 data class PermissionStatusSnapshot(
@@ -18,6 +21,8 @@ data class PermissionStatusSnapshot(
     val floatingNotificationEnabled: Boolean,
     val exactAlarmAllowed: Boolean,
     val batteryOptimizationIgnored: Boolean,
+    val dndPolicyGranted: Boolean,
+    val cameraGranted: Boolean,
     /**
      * Strict desktop shortcut permission state where OEM exposes a reliable check
      * (Xiaomi AppOps 10017 == MODE_ALLOWED, ColorOS launcher_shortcut_permission_settings); null if unknown.
@@ -56,6 +61,9 @@ object PermissionGuideHelper {
         }
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val batteryOk = pm?.isIgnoringBatteryOptimizations(context.packageName) ?: false
+        val nmForDnd = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        val dndOk = nmForDnd?.isNotificationPolicyAccessGranted ?: false
+        val cameraOk = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
         val m = (Build.MANUFACTURER + " " + Build.BRAND).lowercase()
         val oemGuide = when {
@@ -76,10 +84,27 @@ object PermissionGuideHelper {
             floatingNotificationEnabled = floatingOk,
             exactAlarmAllowed = exactOk,
             batteryOptimizationIgnored = batteryOk,
+            dndPolicyGranted = dndOk,
+            cameraGranted = cameraOk,
             desktopShortcutGranted = WidgetPinHelper.checkShortcutPermission(context),
             brandLabel = WidgetPinHelper.detectBrandLabel(),
             oemKeepAliveGuide = oemGuide
         )
+    }
+
+    fun openDndPolicySettings(context: Context) {
+        showJumpHint(context, "👉 请授予「勿扰权限」，用于上课自动静音、下课自动恢复响铃")
+        val intent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (!startSafely(context, intent)) {
+            openAppDetails(context)
+        }
+    }
+
+    fun openCameraSettings(context: Context) {
+        showJumpHint(context, "👉 请开启「相机」权限，仅用于面对面扫描课表二维码")
+        openAppDetails(context)
     }
 
     private fun showJumpHint(context: Context, message: String) {

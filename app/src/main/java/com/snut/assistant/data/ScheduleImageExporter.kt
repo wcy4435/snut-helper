@@ -237,7 +237,7 @@ object ScheduleImageExporter {
             textSize = 24f
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("由「陕理工助手」生成 · 免费开源 · dl.cyw.skin · @github/wcy4435", width / 2f, height - 34f, footPaint)
+        canvas.drawText("由「陕理工助手」生成 · 免费开源 · cyw.skin · @github/wcy4435", width / 2f, height - 34f, footPaint)
 
         // 7. Save to System Gallery via MediaStore
         val fileName = "SnutSchedule_W${displayWeek}_${System.currentTimeMillis()}.png"

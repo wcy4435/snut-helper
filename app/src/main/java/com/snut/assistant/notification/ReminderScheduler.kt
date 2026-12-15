@@ -50,6 +50,7 @@ object ReminderScheduler {
 
         scheduleCourseReminders(context, courses, store.classRemindMinutesBefore)
         scheduleClassEndWidgetRefreshes(context, courses, store)
+        scheduleAutoMuteAlarms(context, courses, store)
         scheduleHomeworkReminders(context, allAssignments, store)
         scheduleExamReminders(context, exams)
         scheduleTodoReminders(context, store)
@@ -163,6 +164,97 @@ object ReminderScheduler {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, ReminderReceiver::class.java).apply {
             putExtra(ReminderReceiver.EXTRA_WIDGET_REFRESH, true)
+            putExtra(ReminderReceiver.EXTRA_ID, requestCode)
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
+        if (canExact) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+        } else {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi)
+        }
+    }
+
+    /**
+     * Schedules automatic vibrate/mute 2 minutes before each active class and automatic ringer restore
+     * when the class ends (next 7 days). Cancels all tracked alarms when disabled.
+     */
+    fun scheduleAutoMuteAlarms(
+        context: Context,
+        courses: List<CourseEntity>,
+        store: SessionStore = SessionStore(context)
+    ) {
+        val newCodes = mutableSetOf<String>()
+        if (store.autoMuteInClass) {
+            val nowMillis = System.currentTimeMillis()
+            val currentWeek = store.currentTeachingWeek
+            val isSummer = store.isSummerSchedule
+            val muteTimes = mutableSetOf<Long>()
+            val restoreTimes = mutableSetOf<Long>()
+
+            for (weekOffset in 0..1) {
+                val week = (currentWeek + weekOffset).coerceIn(1, 25)
+                val weekMondayMillis = store.weekMondayStartMillis(week)
+                for (course in courses) {
+                    if (!WeekUtils.isCourseActiveInWeek(course.weeksText, week)) continue
+                    val startSlot = SnutScheduleClock.slot(course.startSection, isSummer)
+                    val endSlot = SnutScheduleClock.slot(course.endSection, isSummer)
+                    val startCal = Calendar.getInstance().apply {
+                        timeInMillis = weekMondayMillis
+                        add(Calendar.DAY_OF_YEAR, (course.dayOfWeek - 1).coerceIn(0, 6))
+                        set(Calendar.HOUR_OF_DAY, startSlot.startHour)
+                        set(Calendar.MINUTE, startSlot.startMinute)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                        add(Calendar.MINUTE, -2)
+                    }
+                    val endCal = Calendar.getInstance().apply {
+                        timeInMillis = weekMondayMillis
+                        add(Calendar.DAY_OF_YEAR, (course.dayOfWeek - 1).coerceIn(0, 6))
+                        set(Calendar.HOUR_OF_DAY, endSlot.endHour)
+                        set(Calendar.MINUTE, endSlot.endMinute)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }
+                    val muteAt = startCal.timeInMillis
+                    val restoreAt = endCal.timeInMillis
+                    if (muteAt > nowMillis && muteAt - nowMillis <= 8L * 24L * 3600_000L) {
+                        muteTimes.add(muteAt)
+                    }
+                    if (restoreAt > nowMillis && restoreAt - nowMillis <= 8L * 24L * 3600_000L) {
+                        restoreTimes.add(restoreAt)
+                    }
+                }
+            }
+
+            for (t in muteTimes) {
+                val reqCode = ("auto_mute_$t").hashCode()
+                newCodes.add(reqCode.toString())
+                scheduleAutoMuteSingle(context, t, reqCode, ReminderReceiver.ACTION_MUTE)
+            }
+            for (t in restoreTimes) {
+                val reqCode = ("auto_restore_$t").hashCode()
+                newCodes.add(reqCode.toString())
+                scheduleAutoMuteSingle(context, t, reqCode, ReminderReceiver.ACTION_RESTORE)
+            }
+        }
+        reconcileTrackedAlarms(context, "auto_mute_alarm_codes", newCodes)
+    }
+
+    private fun scheduleAutoMuteSingle(
+        context: Context,
+        triggerAtMillis: Long,
+        requestCode: Int,
+        action: String
+    ) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(context, ReminderReceiver::class.java).apply {
+            putExtra(ReminderReceiver.EXTRA_AUTO_MUTE_ACTION, action)
             putExtra(ReminderReceiver.EXTRA_ID, requestCode)
         }
         val pi = PendingIntent.getBroadcast(

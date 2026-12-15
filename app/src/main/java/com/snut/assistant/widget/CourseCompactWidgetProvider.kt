@@ -55,9 +55,9 @@ class CourseCompactWidgetProvider : AppWidgetProvider() {
                 }
                 val badge = if (data.showingTomorrow) "明${data.tomorrowCourses.size}节" else "剩${data.remainingCourses.size}节"
                 val slots = listOf(
-                    R.id.widget_cc_c0_card to R.id.widget_cc_c0_text,
-                    R.id.widget_cc_c1_card to R.id.widget_cc_c1_text,
-                    R.id.widget_cc_c2_card to R.id.widget_cc_c2_text
+                    Triple(R.id.widget_cc_c0_card, R.id.widget_cc_c0_head, R.id.widget_cc_c0_body),
+                    Triple(R.id.widget_cc_c1_card, R.id.widget_cc_c1_head, R.id.widget_cc_c1_body),
+                    Triple(R.id.widget_cc_c2_card, R.id.widget_cc_c2_head, R.id.widget_cc_c2_body)
                 )
 
                 val openPi = PendingIntent.getActivity(
@@ -80,21 +80,22 @@ class CourseCompactWidgetProvider : AppWidgetProvider() {
 
                         when {
                             data.allCoursesEmpty -> {
-                                WidgetDataHelper.bindNeutralSlot(this, slots[0].first, slots[0].second, "暂未导入课表\n点此打开 App 同步")
+                                WidgetDataHelper.bindNeutralTwoLineSlot(appCtx, this, slots[0].first, slots[0].second, slots[0].third, "暂未导入课表", "点此打开 App 同步")
                                 WidgetDataHelper.hideSlot(this, slots[1].first)
                                 WidgetDataHelper.hideSlot(this, slots[2].first)
                             }
                             data.displayCourses.isEmpty() && data.showingTomorrow -> {
-                                WidgetDataHelper.bindSlot(
-                                    this, slots[0].first, slots[0].second,
-                                    R.drawable.widget_tile_6, 0xFF15803D.toInt(),
-                                    "今日课程已上完 🎉\n明日无课 ✨"
+                                WidgetDataHelper.bindTwoLineSlot(
+                                    appCtx, this, slots[0].first, slots[0].second, slots[0].third,
+                                    R.drawable.widget_tile_6, R.color.widget_accent_green,
+                                    "今日课程已上完 🎉",
+                                    "明日无课 ✨"
                                 )
                                 WidgetDataHelper.hideSlot(this, slots[1].first)
                                 WidgetDataHelper.hideSlot(this, slots[2].first)
                             }
                             data.displayCourses.isEmpty() -> {
-                                WidgetDataHelper.bindNeutralSlot(this, slots[0].first, slots[0].second, "今天没有课 ✨\n好好放松或自习吧")
+                                WidgetDataHelper.bindNeutralTwoLineSlot(appCtx, this, slots[0].first, slots[0].second, slots[0].third, "今天没有课 ✨", "好好放松或自习吧")
                                 WidgetDataHelper.hideSlot(this, slots[1].first)
                                 WidgetDataHelper.hideSlot(this, slots[2].first)
                             }
@@ -107,9 +108,10 @@ class CourseCompactWidgetProvider : AppWidgetProvider() {
                                         val (bg, fg) = WidgetDataHelper.tileStyleFor(c.name)
                                         val startStr = SnutScheduleClock.slot(c.startSection, data.isSummer).startText
                                         val loc = c.location.ifBlank { "地点待定" }
-                                        WidgetDataHelper.bindSlot(
-                                            this, slots[i].first, slots[i].second, bg, fg,
-                                            "$startStr ${c.name}\n📍$loc (${c.startSection}-${c.endSection}节)"
+                                        WidgetDataHelper.bindTwoLineSlot(
+                                            appCtx, this, slots[i].first, slots[i].second, slots[i].third, bg, fg,
+                                            "$startStr ${c.name}",
+                                            "$loc · ${c.startSection}-${c.endSection}节"
                                         )
                                     }
                                 }

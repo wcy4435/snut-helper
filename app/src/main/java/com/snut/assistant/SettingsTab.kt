@@ -32,6 +32,10 @@ import com.snut.assistant.data.SnutScheduleClock
 import com.snut.assistant.ui.GpaSimulatorDialog
 import com.snut.assistant.ui.HolidayCountdownRing
 import com.snut.assistant.ui.HolidayPickerDialog
+import com.snut.assistant.ui.SnutPrimaryButton
+import com.snut.assistant.ui.SnutSecondaryButton
+import com.snut.assistant.ui.SnutSheetDialog
+import com.snut.assistant.ui.SnutSheetGroup
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.SideEffect
@@ -510,6 +514,111 @@ internal fun SettingsTab(
             val settingsContext = LocalContext.current
             val settingsScope = rememberCoroutineScope()
             var showFeedbackDialog by remember { mutableStateOf(false) }
+            var showDonateDialog by remember { mutableStateOf(false) }
+            if (showDonateDialog) {
+                com.snut.assistant.ui.SnutSheetDialog(
+                    title = "赞赏与支持",
+                    subtitle = "开源公益 · 感谢每一份鼓励",
+                    onDismiss = { showDonateDialog = false },
+                    footer = {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            com.snut.assistant.ui.SnutSecondaryButton(
+                                text = "关闭",
+                                onClick = { showDonateDialog = false },
+                                modifier = Modifier.weight(0.38f)
+                            )
+                            com.snut.assistant.ui.SnutPrimaryButton(
+                                text = "保存赞赏码到相册",
+                                onClick = {
+                                    runCatching {
+                                        val bmp = android.graphics.BitmapFactory.decodeResource(
+                                            settingsContext.resources,
+                                            R.drawable.donate_wechat_qr
+                                        ) ?: error("读取赞赏码失败")
+                                        val fileName = "SnutHelper_Donate_${System.currentTimeMillis()}.jpg"
+                                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                                            val cv = android.content.ContentValues().apply {
+                                                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                                                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                                                put(
+                                                    android.provider.MediaStore.Images.Media.RELATIVE_PATH,
+                                                    android.os.Environment.DIRECTORY_PICTURES + "/SnutHelper"
+                                                )
+                                                put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+                                            }
+                                            val uri = settingsContext.contentResolver.insert(
+                                                android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                                                cv
+                                            ) ?: error("无法写入相册")
+                                            settingsContext.contentResolver.openOutputStream(uri)?.use { out ->
+                                                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, out)
+                                            }
+                                            cv.clear()
+                                            cv.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
+                                            settingsContext.contentResolver.update(uri, cv, null, null)
+                                        } else {
+                                            @Suppress("DEPRECATION")
+                                            val dir = java.io.File(
+                                                android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES),
+                                                "SnutHelper"
+                                            )
+                                            dir.mkdirs()
+                                            java.io.File(dir, fileName).outputStream().use { out ->
+                                                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, out)
+                                            }
+                                        }
+                                        android.widget.Toast.makeText(
+                                            settingsContext,
+                                            "已保存到相册，打开微信扫一扫即可",
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    }.onFailure { err ->
+                                        android.widget.Toast.makeText(
+                                            settingsContext,
+                                            "保存失败：${err.message ?: "请检查相册权限"}",
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                },
+                                modifier = Modifier.weight(0.62f)
+                            )
+                        }
+                    }
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            color = Color.White,
+                            shape = RoundedCornerShape(18.dp),
+                            border = BorderStroke(0.8.dp, settingsTokens.cardBorder),
+                            shadowElevation = 2.dp
+                        ) {
+                            androidx.compose.foundation.Image(
+                                painter = androidx.compose.ui.res.painterResource(id = R.drawable.donate_wechat_qr),
+                                contentDescription = "微信赞赏码",
+                                modifier = Modifier
+                                    .size(216.dp)
+                                    .padding(10.dp)
+                            )
+                        }
+                    }
+                    com.snut.assistant.ui.SnutSheetGroup(title = "赞赏说明") {
+                        Text(
+                            text = "1. 陕理工助手由在校同学利用课余时间独立开发维护，永久开源免费、无广告、无任何付费门槛或会员限制。\n" +
+                                "2. 如果它让你的日常看课表、交作业和查考场省心了一点点，欢迎随心请作者吃包魔芋爽 🌶️。\n" +
+                                "3. 所有赞赏仅用于官网域名（cyw.skin）续费与日常开发维护；完全自愿，不赞赏也绝不影响任何功能使用。",
+                            fontSize = 11.5.sp,
+                            lineHeight = 17.5.sp,
+                            color = settingsTokens.textSecondary
+                        )
+                    }
+                }
+            }
             var showShareCalDialog by remember { mutableStateOf(false) }
 
             if (showShareCalDialog) {
@@ -697,6 +806,496 @@ internal fun SettingsTab(
                         }
                     }
                 )
+            }
+
+            // Compact Auto-Mute + 2x2 Flagship Settings Grid (replaces 5 long stacked cards!)
+            run {
+                val powerScope = rememberCoroutineScope()
+                val powerStore = remember { SessionStore(settingsContext) }
+                var autoMuteEnabled by remember { mutableStateOf(powerStore.autoMuteInClass) }
+                var showAppearanceSheet by remember { mutableStateOf(false) }
+                var showSyncRateSheet by remember { mutableStateOf(false) }
+                var showSettingsWidgetDialog by remember { mutableStateOf(false) }
+                var showSettingsPermDialog by remember { mutableStateOf(false) }
+                var showSettingsOnboardingDialog by remember { mutableStateOf(false) }
+
+                if (showSettingsWidgetDialog) {
+                    WidgetPinDialog(onDismiss = { showSettingsWidgetDialog = false })
+                }
+                if (showSettingsPermDialog) {
+                    PermissionGuideDialog(onDismiss = { showSettingsPermDialog = false })
+                }
+                if (showSettingsOnboardingDialog) {
+                    OnboardingGuideDialog(
+                        mandatory = false,
+                        onDismiss = { showSettingsOnboardingDialog = false },
+                        onOpenPermissionGuide = {
+                            showSettingsOnboardingDialog = false
+                            showSettingsPermDialog = true
+                        }
+                    )
+                }
+
+                // Sheet 1: Appearance Theme, 6 Skins & Floating Nav Bar Size
+                if (showAppearanceSheet) {
+                    SnutSheetDialog(
+                        title = "外观皮肤与浮岛调节",
+                        subtitle = "深浅模式、6 套精选皮肤与底部浮岛尺寸实时预览",
+                        iconEmoji = "🎨",
+                        onDismiss = { showAppearanceSheet = false }
+                    ) {
+                        SnutSheetGroup(title = "深浅外观模式") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(
+                                    1 to "☀️ 浅色",
+                                    2 to "🌙 暗黑",
+                                    0 to "🔄 跟随系统"
+                                ).forEach { (mode, label) ->
+                                    val active = themeMode == mode
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (active) settingsTokens.accent else settingsTokens.cardBg,
+                                        border = if (active) null else BorderStroke(0.7.dp, settingsTokens.cardBorder),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable { onSetThemeMode(mode) }
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (active) (if (settingsTokens.isDark) Color(0xFF082F49) else Color.White) else settingsTokens.textPrimary,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(vertical = 8.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        SnutSheetGroup(title = "6 套主题皮肤") {
+                            val skinRows = remember { com.snut.assistant.ui.AppSkins.chunked(3) }
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                skinRows.forEach { rowSkins ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        rowSkins.forEach { skin ->
+                                            val selected = appSkin == skin.id
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = if (settingsTokens.isDark) {
+                                                    if (selected) skin.accent.copy(alpha = 0.22f) else settingsTokens.cardBg
+                                                } else {
+                                                    skin.previewBg
+                                                },
+                                                border = BorderStroke(
+                                                    width = if (selected) 1.6.dp else 0.8.dp,
+                                                    color = if (selected) skin.accent else settingsTokens.cardBorder
+                                                ),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clickable { onSetAppSkin(skin.id) }
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally
+                                                ) {
+                                                    Row(
+                                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(12.dp)
+                                                                .clip(CircleShape)
+                                                                .background(skin.accent)
+                                                        )
+                                                        skin.swatchDots.take(3).forEach { dot ->
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(10.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(dot)
+                                                                    .border(0.5.dp, Color(0x28000000), CircleShape)
+                                                            )
+                                                        }
+                                                    }
+                                                    Text(
+                                                        text = if (selected) "✓ ${skin.name}" else skin.name,
+                                                        fontSize = 11.5.sp,
+                                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                                        color = if (selected) skin.accent else settingsTokens.textPrimary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = skin.subtitle,
+                                                        fontSize = 9.5.sp,
+                                                        color = settingsTokens.textSecondary,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        SnutSheetGroup(title = "底部浮岛菜单栏尺寸") {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("主胶囊长度", fontSize = 12.sp, color = settingsTokens.textPrimary)
+                                Text("${navBarWidthDp} dp", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = settingsTokens.accent)
+                            }
+                            Slider(
+                                value = navBarWidthDp.toFloat(),
+                                onValueChange = { onSetNavBarWidthDp(it.roundToInt()) },
+                                valueRange = 180f..280f
+                            )
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("胶囊粗细与圆直径", fontSize = 12.sp, color = settingsTokens.textPrimary)
+                                Text("${navBarHeightDp} dp", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = settingsTokens.accent)
+                            }
+                            Slider(
+                                value = navBarHeightDp.toFloat(),
+                                onValueChange = { onSetNavBarHeightDp(it.roundToInt()) },
+                                valueRange = 44f..64f
+                            )
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("距底浮起高度", fontSize = 12.sp, color = settingsTokens.textPrimary)
+                                Text("${navBarBottomOffsetDp} dp", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = settingsTokens.accent)
+                            }
+                            Slider(
+                                value = navBarBottomOffsetDp.toFloat(),
+                                onValueChange = { onSetNavBarBottomOffsetDp(it.roundToInt()) },
+                                valueRange = 8f..56f
+                            )
+                            SnutSecondaryButton(
+                                text = "恢复默认浮岛尺寸",
+                                onClick = { onResetNavBarLayout() },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+
+                // Sheet 2: Background Auto-Sync, Rate Limits, Test Notify & Clear Sessions
+                if (showSyncRateSheet) {
+                    SnutSheetDialog(
+                        title = "同步频率与安全限流",
+                        subtitle = "自定义后台刷新间隔、防风控限流与会话管理",
+                        iconEmoji = "⚙️",
+                        onDismiss = { showSyncRateSheet = false }
+                    ) {
+                        SnutSheetGroup(title = "立即手动同步") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SnutPrimaryButton(
+                                    text = "🔄 刷新教务",
+                                    onClick = { onSyncSnut(); showSyncRateSheet = false },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                SnutPrimaryButton(
+                                    text = "🔄 刷新学习通",
+                                    containerColor = Color(0xFF15803D),
+                                    onClick = { onSyncChaoxing(); showSyncRateSheet = false },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        SnutSheetGroup(title = "后台自动同步周期") {
+                            val snutFreqText = when {
+                                snutSyncIntervalHours <= 0 -> "仅手动"
+                                snutSyncIntervalHours >= 24 && snutSyncIntervalHours % 24 == 0 -> "每 ${snutSyncIntervalHours / 24} 天"
+                                else -> "每 ${snutSyncIntervalHours} 小时"
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("教务自动同步", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = settingsTokens.textPrimary)
+                                Text(snutFreqText, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = settingsTokens.accent)
+                            }
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                val snutOptions = listOf(0 to "关闭", 24 to "1天", 48 to "2天(默认)", 72 to "3天", 168 to "7天")
+                                items(snutOptions) { (hrs, label) ->
+                                    val sel = snutSyncIntervalHours == hrs
+                                    Surface(
+                                        color = if (sel) settingsTokens.accentSoft else settingsTokens.cardBg,
+                                        shape = RoundedCornerShape(999.dp),
+                                        border = BorderStroke(if (sel) 1.dp else 0.6.dp, if (sel) settingsTokens.accent else settingsTokens.cardBorder),
+                                        modifier = Modifier.clickable { onSetSnutSyncIntervalHours(hrs) }
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (sel) settingsTokens.accent else settingsTokens.textSecondary,
+                                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(settingsTokens.divider))
+
+                            val cxFreqText = when {
+                                chaoxingSyncIntervalHours <= 0 -> "仅手动"
+                                chaoxingSyncIntervalHours >= 24 && chaoxingSyncIntervalHours % 24 == 0 -> "每 ${chaoxingSyncIntervalHours / 24} 天"
+                                else -> "每 ${chaoxingSyncIntervalHours} 小时"
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("学习通自动同步", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = settingsTokens.textPrimary)
+                                Text(cxFreqText, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = settingsTokens.accent)
+                            }
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                val cxOptions = listOf(0 to "关闭", 2 to "2小时", 4 to "4小时", 6 to "6小时", 12 to "12小时", 24 to "1天")
+                                items(cxOptions) { (hrs, label) ->
+                                    val sel = chaoxingSyncIntervalHours == hrs
+                                    Surface(
+                                        color = if (sel) settingsTokens.accentSoft else settingsTokens.cardBg,
+                                        shape = RoundedCornerShape(999.dp),
+                                        border = BorderStroke(if (sel) 1.dp else 0.6.dp, if (sel) settingsTokens.accent else settingsTokens.cardBorder),
+                                        modifier = Modifier.clickable { onSetChaoxingSyncIntervalHours(hrs) }
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (sel) settingsTokens.accent else settingsTokens.textSecondary,
+                                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        SnutSheetGroup(title = "防风控限流上限（每小时）") {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("教务每小时上限", fontSize = 12.sp, color = settingsTokens.textPrimary)
+                                Text(
+                                    text = "${snutMaxPerHour} 次/小时" + if (snutMaxPerHour > 4) "（偏高）" else "",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (snutMaxPerHour > 4) Color(0xFFD97706) else settingsTokens.accent
+                                )
+                            }
+                            Slider(
+                                value = snutMaxPerHour.toFloat(),
+                                onValueChange = { onSetSnutMaxPerHour(it.roundToInt()) },
+                                valueRange = 1f..10f,
+                                steps = 8
+                            )
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("学习通每小时上限", fontSize = 12.sp, color = settingsTokens.textPrimary)
+                                Text(
+                                    text = "${cxMaxPerHour} 次/小时" + if (cxMaxPerHour > 8) "（偏高）" else "",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (cxMaxPerHour > 8) Color(0xFFD97706) else settingsTokens.accent
+                                )
+                            }
+                            Slider(
+                                value = cxMaxPerHour.toFloat(),
+                                onValueChange = { onSetCxMaxPerHour(it.roundToInt()) },
+                                valueRange = 1f..15f,
+                                steps = 13
+                            )
+                            SnutSecondaryButton(
+                                text = "恢复默认安全限流（教务 2 / 学习通 5）",
+                                onClick = { onResetRateLimits() },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            SnutSecondaryButton(
+                                text = "🔔 测试通知",
+                                onClick = onTestNotify,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    showSyncRateSheet = false
+                                    onClearSessions()
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDC2626)),
+                                border = BorderStroke(0.9.dp, Color(0xFFFCA5A5)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 46.dp)
+                            ) {
+                                Text("🗑️ 清除会话", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+
+                // Compact Auto-Mute toggle card
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "🔇 上课自动静音 · 下课自动恢复",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = settingsTokens.textPrimary
+                            )
+                            Text(
+                                text = "课前 2 分钟自动切震动防社死，下课铃响自动恢复响铃",
+                                fontSize = 11.sp,
+                                color = settingsTokens.textSecondary
+                            )
+                        }
+                        Switch(
+                            checked = autoMuteEnabled,
+                            onCheckedChange = { enabled ->
+                                autoMuteEnabled = enabled
+                                powerStore.autoMuteInClass = enabled
+                                powerScope.launch {
+                                    com.snut.assistant.notification.ReminderScheduler.scheduleAutoMuteAlarms(
+                                        settingsContext, courses, powerStore
+                                    )
+                                }
+                                if (enabled) {
+                                    val nm = settingsContext.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+                                    if (nm != null && !nm.isNotificationPolicyAccessGranted) {
+                                        runCatching {
+                                            settingsContext.startActivity(
+                                                Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // 2x2 Flagship Settings Grid (replaces 5 long cards!)
+                val currentSkinName = remember(appSkin) {
+                    com.snut.assistant.ui.AppSkins.firstOrNull { it.id == appSkin }?.name ?: "冰川蓝"
+                }
+                val modeName = when (themeMode) { 1 -> "浅色"; 2 -> "暗黑"; else -> "跟随系统" }
+                val snutFreqShort = if (snutSyncIntervalHours <= 0) "手动" else "${snutSyncIntervalHours / 24}天"
+                val cxFreqShort = if (chaoxingSyncIntervalHours <= 0) "手动" else "${chaoxingSyncIntervalHours}h"
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        SettingsGridTile(
+                            emoji = "🎨",
+                            title = "外观与浮岛",
+                            subtitle = "$currentSkinName · $modeName",
+                            accent = settingsTokens.accent,
+                            onClick = { showAppearanceSheet = true },
+                            modifier = Modifier.weight(1f)
+                        )
+                        SettingsGridTile(
+                            emoji = "⚙️",
+                            title = "同步与限流",
+                            subtitle = "教务$snutFreqShort · 学习通$cxFreqShort",
+                            accent = Color(0xFF059669),
+                            onClick = { showSyncRateSheet = true },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        SettingsGridTile(
+                            emoji = "📌",
+                            title = "桌面小部件",
+                            subtitle = "4 款深浅双模式卡片",
+                            accent = Color(0xFF7C3AED),
+                            onClick = { showSettingsWidgetDialog = true },
+                            modifier = Modifier.weight(1f)
+                        )
+                        SettingsGridTile(
+                            emoji = "🛡️",
+                            title = "权限与保活",
+                            subtitle = "防杀后台 · 准点提醒",
+                            accent = Color(0xFFD97706),
+                            onClick = { showSettingsPermDialog = true },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    // Subtle single-row entry for Onboarding Guide + Quick Sync
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            color = settingsTokens.cardBg,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(0.7.dp, settingsTokens.cardBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { onSyncSnut() }
+                        ) {
+                            Text(
+                                text = "🔄 刷新教务",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = settingsTokens.accent,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(vertical = 9.dp)
+                            )
+                        }
+                        Surface(
+                            color = settingsTokens.cardBg,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(0.7.dp, settingsTokens.cardBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { onSyncChaoxing() }
+                        ) {
+                            Text(
+                                text = "🔄 刷新学习通",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF15803D),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(vertical = 9.dp)
+                            )
+                        }
+                        Surface(
+                            color = settingsTokens.cardBg,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(0.7.dp, settingsTokens.cardBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { showSettingsOnboardingDialog = true }
+                        ) {
+                            Text(
+                                text = "✨ 新手引导",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = settingsTokens.textPrimary,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(vertical = 9.dp)
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
             }
 
             GlassCard(modifier = Modifier.fillMaxWidth()) {
@@ -1080,531 +1679,40 @@ internal fun SettingsTab(
                                     text = "🔥 陕理工校园论坛",
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = Color(0xFF334155),
+                                    color = settingsTokens.textPrimary,
                                     maxLines = 1
                                 )
                             }
                         }
                     }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 4. 后台自动同步设置（与账号管理调换位置）
-        item {
-            var showAdvancedRemindSync by remember { mutableStateOf(false) }
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showAdvancedRemindSync = !showAdvancedRemindSync },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "⚙️ 后台自动同步设置",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "💡 课表、作业与待办的提醒开关已移至各自页面顶部 🔔",
-                                fontSize = 11.sp,
-                                color = settingsTokens.textSecondary
-                            )
-                        }
-                        Text(
-                            text = if (showAdvancedRemindSync) "收起 ▲" else "展开 ▾",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = settingsTokens.accent
-                        )
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = onSyncSnut,
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("刷新教务", fontSize = 12.sp)
-                        }
-                        Button(
-                            onClick = onSyncChaoxing,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF15803D)),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("刷新学习通", fontSize = 12.sp)
-                        }
-                    }
-
-                    AnimatedVisibility(visible = showAdvancedRemindSync) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(settingsTokens.cardBorder))
-
-                    val snutFreqText = when {
-                        snutSyncIntervalHours <= 0 -> "仅手动"
-                        snutSyncIntervalHours >= 24 && snutSyncIntervalHours % 24 == 0 -> "每 ${snutSyncIntervalHours / 24} 天"
-                        else -> "每 ${snutSyncIntervalHours} 小时"
-                    }
-                    Text("教务后台自动同步：$snutFreqText", style = MaterialTheme.typography.bodyMedium)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val snutOptions = listOf(0 to "关闭", 24 to "1天", 48 to "2天(默认)", 72 to "3天", 168 to "7天")
-                        items(snutOptions) { (hrs, label) ->
-                            FilterChip(
-                                selected = snutSyncIntervalHours == hrs,
-                                onClick = { onSetSnutSyncIntervalHours(hrs) },
-                                label = { Text(label, fontSize = 12.sp) }
-                            )
-                        }
-                    }
-
-                    val cxFreqText = when {
-                        chaoxingSyncIntervalHours <= 0 -> "仅手动"
-                        chaoxingSyncIntervalHours >= 24 && chaoxingSyncIntervalHours % 24 == 0 -> "每 ${chaoxingSyncIntervalHours / 24} 天"
-                        else -> "每 ${chaoxingSyncIntervalHours} 小时"
-                    }
-                    Text("学习通后台自动同步：$cxFreqText", style = MaterialTheme.typography.bodyMedium)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val cxOptions = listOf(0 to "关闭", 2 to "2小时", 4 to "4小时", 6 to "6小时", 12 to "12小时", 24 to "1天")
-                        items(cxOptions) { (hrs, label) ->
-                            FilterChip(
-                                selected = chaoxingSyncIntervalHours == hrs,
-                                onClick = { onSetChaoxingSyncIntervalHours(hrs) },
-                                label = { Text(label, fontSize = 12.sp) }
-                            )
-                        }
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = onTestNotify,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("测试通知", fontSize = 12.sp)
-                        }
-                        OutlinedButton(
-                            onClick = onClearSessions,
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDC2626)),
-                            border = BorderStroke(1.dp, Color(0xFFFECACA)),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("清除会话", fontSize = 12.sp)
-                        }
-                    }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Prominent Top Card: 1-Tap Home Widget + OEM Permission Guide + Onboarding Guide
-        item {
-            var showSettingsWidgetDialog by remember { mutableStateOf(false) }
-            var showSettingsPermDialog by remember { mutableStateOf(false) }
-            var showSettingsOnboardingDialog by remember { mutableStateOf(false) }
-
-            if (showSettingsWidgetDialog) {
-                WidgetPinDialog(onDismiss = { showSettingsWidgetDialog = false })
-            }
-            if (showSettingsPermDialog) {
-                PermissionGuideDialog(onDismiss = { showSettingsPermDialog = false })
-            }
-            if (showSettingsOnboardingDialog) {
-                OnboardingGuideDialog(
-                    mandatory = false,
-                    onDismiss = { showSettingsOnboardingDialog = false },
-                    onOpenPermissionGuide = {
-                        showSettingsOnboardingDialog = false
-                        showSettingsPermDialog = true
-                    }
-                )
-            }
-
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        "📌 桌面小部件 · 权限与新手指引",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = { showSettingsWidgetDialog = true },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text("📌 小部件", fontSize = 12.sp, maxLines = 1)
-                        }
-                        OutlinedButton(
-                            onClick = { showSettingsPermDialog = true },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text("🛡️ 权限引导", fontSize = 12.sp, maxLines = 1)
-                        }
-                        OutlinedButton(
-                            onClick = { showSettingsOnboardingDialog = true },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text("✨ 新手指引", fontSize = 12.sp, maxLines = 1)
-                        }
-                    }
-                }
-            }
-        }
-
-        // 主题皮肤选择器（6 套精选配色，支持深浅色模式叠加）
-        item {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "🎨 外观主题与课表皮肤",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = settingsTokens.textPrimary
-                            )
-                            Text(
-                                text = "深浅模式 + 6 套柔雾皮肤色卡自由组合，实时生效",
-                                fontSize = 11.sp,
-                                color = settingsTokens.textSecondary
-                            )
-                        }
-                    }
-                    // Light / Dark / Follow System segmented pills right inside the Theme & Skin card
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(
-                            1 to "☀️ 极简浅色",
-                            2 to "🌙 深空暗黑",
-                            0 to "🔄 跟随系统"
-                        ).forEach { (mode, label) ->
-                            val active = themeMode == mode
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (active) settingsTokens.accent else settingsTokens.surfaceMuted,
-                                border = if (active) null else BorderStroke(0.7.dp, settingsTokens.cardBorder),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable { onSetThemeMode(mode) }
-                            ) {
-                                Text(
-                                    text = label,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (active) Color.White else settingsTokens.textPrimary,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp)
-                                )
-                            }
-                        }
-                    }
-                    val skinRows = remember { com.snut.assistant.ui.AppSkins.chunked(3) }
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        skinRows.forEach { rowSkins ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                rowSkins.forEach { skin ->
-                                    val selected = appSkin == skin.id
-                                    Surface(
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = if (settingsTokens.isDark) {
-                                            if (selected) skin.accent.copy(alpha = 0.20f) else settingsTokens.surfaceMuted
-                                        } else {
-                                            skin.previewBg
-                                        },
-                                        border = BorderStroke(
-                                            width = if (selected) 1.6.dp else 0.8.dp,
-                                            color = if (selected) skin.accent else settingsTokens.cardBorder
-                                        ),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clickable { onSetAppSkin(skin.id) }
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
-                                            verticalArrangement = Arrangement.spacedBy(5.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally
-                                        ) {
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(12.dp)
-                                                        .clip(CircleShape)
-                                                        .background(skin.accent)
-                                                )
-                                                skin.swatchDots.take(3).forEach { dot ->
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(10.dp)
-                                                            .clip(CircleShape)
-                                                            .background(dot)
-                                                            .border(0.5.dp, Color(0x28000000), CircleShape)
-                                                    )
-                                                }
-                                            }
-                                            Text(
-                                                text = if (selected) "✓ ${skin.name}" else skin.name,
-                                                fontSize = 11.5.sp,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                                color = if (selected) skin.accent else settingsTokens.textPrimary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Text(
-                                                text = skin.subtitle,
-                                                fontSize = 9.5.sp,
-                                                color = settingsTokens.textSecondary,
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 最底部：可展开/收起的底部浮岛菜单栏长宽与浮起高度自定义（实时生效）
-        item {
-            var showNavBarCustomize by remember { mutableStateOf(false) }
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showNavBarCustomize = !showNavBarCustomize },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "🏝️ 底部浮岛菜单栏尺寸",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = settingsTokens.textPrimary
-                            )
-                            Text(
-                                text = "长 ${navBarWidthDp}dp · 高 ${navBarHeightDp}dp · 浮起 ${navBarBottomOffsetDp}dp",
-                                fontSize = 11.sp,
-                                color = settingsTokens.textSecondary
-                            )
-                        }
-                        Text(
-                            text = if (showNavBarCustomize) "收起 ▲" else "展开 ▾",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = settingsTokens.accent
-                        )
-                    }
-
-                    AnimatedVisibility(visible = showNavBarCustomize) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("主胶囊长度", fontSize = 12.sp, color = settingsTokens.textPrimary)
-                                Text("${navBarWidthDp} dp", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = settingsTokens.accent)
-                            }
-                            Slider(
-                                value = navBarWidthDp.toFloat(),
-                                onValueChange = { onSetNavBarWidthDp(it.roundToInt()) },
-                                valueRange = 180f..280f
-                            )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("胶囊粗细与设置圆直径", fontSize = 12.sp, color = settingsTokens.textPrimary)
-                                Text("${navBarHeightDp} dp", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = settingsTokens.accent)
-                            }
-                            Slider(
-                                value = navBarHeightDp.toFloat(),
-                                onValueChange = { onSetNavBarHeightDp(it.roundToInt()) },
-                                valueRange = 44f..64f
-                            )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("距屏幕底部浮起高度", fontSize = 12.sp, color = settingsTokens.textPrimary)
-                                Text("${navBarBottomOffsetDp} dp", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = settingsTokens.accent)
-                            }
-                            Slider(
-                                value = navBarBottomOffsetDp.toFloat(),
-                                onValueChange = { onSetNavBarBottomOffsetDp(it.roundToInt()) },
-                                valueRange = 8f..56f
-                            )
-
-                            OutlinedButton(
-                                onClick = { onResetNavBarLayout() },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("恢复默认尺寸", fontSize = 12.sp)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Collapsible Rate-Limit Customization card at the very bottom of Settings
-        item {
-            var rateLimitExpanded by remember { mutableStateOf(false) }
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { rateLimitExpanded = !rateLimitExpanded },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "🛡️ 同步频率限流自定义",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = settingsTokens.textPrimary
-                            )
-                            Text(
-                                text = "教务 ${snutMaxPerHour}次/小时 · 学习通 ${cxMaxPerHour}次/小时",
-                                fontSize = 11.sp,
-                                color = settingsTokens.textSecondary
-                            )
-                        }
                         Surface(
                             color = settingsTokens.surfaceMuted,
-                            shape = RoundedCornerShape(999.dp)
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(0.6.dp, settingsTokens.cardBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showDonateDialog = true }
                         ) {
-                            Text(
-                                text = if (rateLimitExpanded) "收起 ▲" else "展开 ▼",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = settingsTokens.accent,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-
-                    AnimatedVisibility(visible = rateLimitExpanded) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Surface(
-                                color = Color(0xFFFFFBEB),
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(0.8.dp, Color(0xFFF59E0B).copy(alpha = 0.55f)),
-                                modifier = Modifier.fillMaxWidth()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "⚠️ 风险说明：默认限流（教务 2 次/小时、学习通 5 次/小时）可最大程度保护你的校园账号安全。调高每小时上限虽方便期末查分或频繁刷新，但短时间内高频请求教务系统或超星学习通可能触发平台验证码、临时限制访问或账号风控，请按需适度调整并自行承担频繁刷新带来的风险。",
+                                    text = "🌶️ 赞赏支持 · 请作者吃包魔芋爽",
                                     fontSize = 11.sp,
-                                    lineHeight = 15.5.sp,
-                                    color = Color(0xFF92400E),
-                                    modifier = Modifier.padding(9.dp)
+                                    fontWeight = FontWeight.Medium,
+                                    color = settingsTokens.textSecondary
                                 )
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("教务系统每小时上限", fontSize = 12.sp, color = settingsTokens.textPrimary)
                                 Text(
-                                    text = "${snutMaxPerHour} 次/小时" + if (snutMaxPerHour > 4) "（偏高）" else "",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (snutMaxPerHour > 4) Color(0xFFD97706) else settingsTokens.accent
+                                    text = "完全自愿 ▸",
+                                    fontSize = 10.sp,
+                                    color = settingsTokens.textSecondary.copy(alpha = 0.75f)
                                 )
                             }
-                            Slider(
-                                value = snutMaxPerHour.toFloat(),
-                                onValueChange = { onSetSnutMaxPerHour(it.roundToInt()) },
-                                valueRange = 1f..10f,
-                                steps = 8
-                            )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("超星学习通每小时上限", fontSize = 12.sp, color = settingsTokens.textPrimary)
-                                Text(
-                                    text = "${cxMaxPerHour} 次/小时" + if (cxMaxPerHour > 8) "（偏高）" else "",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (cxMaxPerHour > 8) Color(0xFFD97706) else settingsTokens.accent
-                                )
-                            }
-                            Slider(
-                                value = cxMaxPerHour.toFloat(),
-                                onValueChange = { onSetCxMaxPerHour(it.roundToInt()) },
-                                valueRange = 1f..15f,
-                                steps = 13
-                            )
-
-                            OutlinedButton(
-                                onClick = { onResetRateLimits() },
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("恢复默认安全限流（教务 2 / 学习通 5）", fontSize = 12.sp)
-                            }
+                        }
                         }
                     }
                 }
@@ -1617,6 +1725,69 @@ internal fun SettingsTab(
         bottomPadding = dynamicBottomPad,
         modifier = Modifier.align(Alignment.TopEnd)
     )
+    }
+}
+
+@Composable
+private fun SettingsGridTile(
+    emoji: String,
+    title: String,
+    subtitle: String,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val snut = LocalSnutColors.current
+    GlassCard(
+        shape = RoundedCornerShape(18.dp),
+        modifier = modifier.clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 13.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(accent.copy(alpha = if (snut.isDark) 0.22f else 0.13f))
+                        .border(0.7.dp, accent.copy(alpha = 0.3f), RoundedCornerShape(11.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = emoji, fontSize = 18.sp)
+                }
+                Text(
+                    text = "›",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = snut.textSecondary.copy(alpha = 0.65f)
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = snut.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    fontSize = 10.5.sp,
+                    color = snut.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 

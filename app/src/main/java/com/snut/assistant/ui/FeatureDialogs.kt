@@ -21,9 +21,12 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -168,6 +171,7 @@ fun WidgetPinDialog(
         }
     }
 
+    val snut = LocalSnutColors.current
     val scope = rememberCoroutineScope()
     var viewportHeightPx by remember { mutableIntStateOf(0) }
 
@@ -175,34 +179,79 @@ fun WidgetPinDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
+        Box(
             modifier = Modifier
-                .fillMaxWidth(0.94f)
-                .widthIn(max = 430.dp)
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                ),
+            contentAlignment = Alignment.BottomCenter
         ) {
-            Column(modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 16.dp, bottom = 10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(end = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            Surface(
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                color = snut.cardBg,
+                shadowElevation = 24.dp,
+                border = if (snut.isDark) BorderStroke(0.8.dp, snut.cardBorder) else null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(start = 18.dp, end = 16.dp, top = 10.dp, bottom = 12.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            if (isManualFirstOem) "🧩 添加桌面小部件" else "📌 一键添加桌面小部件",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 17.5.sp
-                        )
-                        Text(
-                            "共 4 款样式可选 · 机型：$brandLabel",
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Surface(
-                        color = Color(0xFFEFF6FF),
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .width(40.dp)
+                            .height(4.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(snut.divider)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(snut.accentSoft),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(if (isManualFirstOem) "🧩" else "📌", fontSize = 18.sp)
+                            }
+                            Column {
+                                Text(
+                                    if (isManualFirstOem) "添加桌面小部件" else "一键添加桌面小部件",
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 17.sp,
+                                    color = snut.textPrimary
+                                )
+                                Text(
+                                    "共 4 款样式可选 · 机型：$brandLabel",
+                                    fontSize = 11.5.sp,
+                                    color = snut.textSecondary
+                                )
+                            }
+                        }
+                        Surface(
+                            color = snut.accentSoft,
                         shape = RoundedCornerShape(999.dp),
                         border = BorderStroke(0.8.dp, Color(0xFFBFDBFE))
                     ) {
@@ -491,13 +540,14 @@ fun WidgetPinDialog(
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(onClick = onDismiss) { Text("完成") }
-                }
+                Spacer(modifier = Modifier.height(10.dp))
+                SnutPrimaryButton(
+                    text = "完成",
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
+        }
         }
     }
 }
@@ -1153,15 +1203,21 @@ private fun CompactPermissionRow(
     neutralStyle: Boolean = false,
     onClick: () -> Unit
 ) {
+    val snut = LocalSnutColors.current
     val bg = when {
-        neutralStyle -> Color(0xFFF8FAFC)
-        granted -> Color(0xFFF0FDF4)
-        else -> Color(0xFFFFFBEB)
+        neutralStyle -> snut.surfaceSubtle
+        granted -> Color(0xFF10B981).copy(alpha = if (snut.isDark) 0.16f else 0.10f)
+        else -> Color(0xFFF59E0B).copy(alpha = if (snut.isDark) 0.16f else 0.10f)
     }
     val titleColor = when {
-        neutralStyle -> Color(0xFF0F172A)
-        granted -> Color(0xFF15803D)
-        else -> Color(0xFFB45309)
+        neutralStyle -> snut.textPrimary
+        granted -> if (snut.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+        else -> if (snut.isDark) Color(0xFFFCD34D) else Color(0xFFB45309)
+    }
+    val borderColor = when {
+        neutralStyle -> snut.cardBorder
+        granted -> Color(0xFF10B981).copy(alpha = 0.35f)
+        else -> Color(0xFFF59E0B).copy(alpha = 0.35f)
     }
     val prefix = when {
         neutralStyle -> "⚙️ "
@@ -1170,44 +1226,45 @@ private fun CompactPermissionRow(
     }
     Surface(
         color = bg,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(0.7.dp, borderColor),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 9.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = prefix + title,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
+                    fontSize = 12.5.sp,
                     color = titleColor,
                     maxLines = 1
                 )
                 Text(
                     text = subtitle,
-                    fontSize = 10.sp,
-                    color = Color(0xFF64748B),
+                    fontSize = 10.5.sp,
+                    color = snut.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             Surface(
-                color = if (granted || neutralStyle) Color(0xFFE2E8F0) else Color(0xFF2563EB),
-                shape = RoundedCornerShape(8.dp),
+                color = if (granted || neutralStyle) snut.surfaceMuted else snut.accent,
+                shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.clickable(onClick = onClick)
             ) {
                 Text(
                     text = btnText,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (granted || neutralStyle) Color(0xFF334155) else Color.White,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    color = if (granted || neutralStyle) snut.textPrimary else (if (snut.isDark) Color(0xFF082F49) else Color.White),
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
                 )
             }
         }
@@ -1236,134 +1293,103 @@ fun ScheduleAppearanceDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val snut = LocalSnutColors.current
     var sliderVal by remember(cardAlpha) { mutableFloatStateOf(cardAlpha) }
     var exporting by remember { mutableStateOf(false) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("🎨 课表外观与长图导出", fontWeight = FontWeight.Bold, fontSize = 17.sp) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // Custom Wallpaper Section
-                Surface(
-                    color = Color(0xFFF8FAFC),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("🖼️ 自定义课表背景图", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text(
-                            if (bgImagePath.isNotBlank()) "当前已设置自定义壁纸，可随时更换或恢复素雅默认背景。"
-                            else "从手机相册选一张壁纸作为课表底图，搭配半透明课程卡片更好看。",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            Button(
-                                onClick = onPickBackgroundImage,
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Text(if (bgImagePath.isNotBlank()) "更换壁纸" else "从相册选图", fontSize = 12.5.sp)
-                            }
-                            if (bgImagePath.isNotBlank()) {
-                                OutlinedButton(
-                                    onClick = onClearBackgroundImage,
-                                    shape = RoundedCornerShape(10.dp)
-                                ) {
-                                    Text("恢复默认", fontSize = 12.5.sp)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Card Alpha Slider
-                Surface(
-                    color = Color(0xFFF8FAFC),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("🫧 课程卡片不透明度", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("${(sliderVal * 100).roundToInt()}%", fontWeight = FontWeight.Bold, color = Color(0xFF2563EB))
-                        }
-                        Slider(
-                            value = sliderVal,
-                            onValueChange = {
-                                sliderVal = it
-                                onCardAlphaChange(it)
-                            },
-                            valueRange = 0.40f..1.0f
-                        )
-                        Text(
-                            "设了背景图后可调低至 65%~80%，让底图透出来更通透。",
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                // Export HD Poster to Gallery
-                Surface(
-                    color = Color(0xFFEFF6FF),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("📸 一键生成高清课表长图", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF1D4ED8))
-                        Text(
-                            "将当前第 $displayWeek 周课表渲染为 1440px 超清 PNG 长图并保存到系统相册，方便设锁屏或发给室友。",
-                            fontSize = 12.sp,
-                            color = Color(0xFF334155)
-                        )
-                        Button(
-                            enabled = !exporting,
-                            onClick = {
-                                exporting = true
-                                scope.launch {
-                                    val res = withContext(Dispatchers.IO) {
-                                        ScheduleImageExporter.exportWeekScheduleToGallery(
-                                            context = context,
-                                            courses = courses,
-                                            displayWeek = displayWeek,
-                                            currentTeachingWeek = currentTeachingWeek,
-                                            isSummerSchedule = isSummerSchedule,
-                                            showWeekend = showWeekend,
-                                            bgImagePath = bgImagePath,
-                                            cardAlpha = sliderVal
-                                        )
-                                    }
-                                    exporting = false
-                                    res.onSuccess { msg ->
-                                        Toast.makeText(context, "✅ $msg", Toast.LENGTH_LONG).show()
-                                    }.onFailure { err ->
-                                        Toast.makeText(context, "保存失败：${err.message}", Toast.LENGTH_LONG).show()
-                                    }
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text(if (exporting) "正在渲染超清长图..." else "保存第 $displayWeek 周课表长图到相册")
-                        }
-                    }
+    SnutSheetDialog(
+        title = "课表外观与长图导出",
+        subtitle = "自定义壁纸底图、课程卡片透明度与高清 PNG 长图",
+        iconEmoji = "🎨",
+        onDismiss = onDismiss
+    ) {
+        SnutSheetGroup(title = "自定义背景壁纸") {
+            Text(
+                if (bgImagePath.isNotBlank()) "当前已设置自定义壁纸，可随时更换或恢复素雅默认背景。"
+                else "从手机相册选一张壁纸作为课表底图，搭配半透明课程卡片更通透。",
+                fontSize = 12.sp,
+                color = snut.textSecondary
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                SnutPrimaryButton(
+                    text = if (bgImagePath.isNotBlank()) "🖼️ 更换壁纸" else "🖼️ 从相册选图",
+                    onClick = onPickBackgroundImage,
+                    modifier = Modifier.weight(1f)
+                )
+                if (bgImagePath.isNotBlank()) {
+                    SnutSecondaryButton(
+                        text = "恢复默认",
+                        onClick = onClearBackgroundImage
+                    )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("关闭") }
         }
-    )
+
+        SnutSheetGroup(title = "课程卡片不透明度") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("当前不透明度", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = snut.textPrimary)
+                Text(
+                    text = "${(sliderVal * 100).roundToInt()}%",
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 14.sp,
+                    color = snut.accent
+                )
+            }
+            Slider(
+                value = sliderVal,
+                onValueChange = {
+                    sliderVal = it
+                    onCardAlphaChange(it)
+                },
+                valueRange = 0.40f..1.0f
+            )
+            Text(
+                "设了背景图后建议调低至 65%~80%，让底图透出来更通透。",
+                fontSize = 11.5.sp,
+                color = snut.textSecondary
+            )
+        }
+
+        SnutSheetGroup(title = "高清课表长图") {
+            Text(
+                "将当前第 $displayWeek 周课表渲染为 1440px 超清 PNG 长图并保存到系统相册，适合设锁屏或发给室友。",
+                fontSize = 12.sp,
+                color = snut.textSecondary
+            )
+            SnutPrimaryButton(
+                text = if (exporting) "正在渲染超清长图..." else "📸 保存第 $displayWeek 周课表长图",
+                enabled = !exporting,
+                onClick = {
+                    exporting = true
+                    scope.launch {
+                        val res = withContext(Dispatchers.IO) {
+                            ScheduleImageExporter.exportWeekScheduleToGallery(
+                                context = context,
+                                courses = courses,
+                                displayWeek = displayWeek,
+                                currentTeachingWeek = currentTeachingWeek,
+                                isSummerSchedule = isSummerSchedule,
+                                showWeekend = showWeekend,
+                                bgImagePath = bgImagePath,
+                                cardAlpha = sliderVal
+                            )
+                        }
+                        exporting = false
+                        res.onSuccess { msg ->
+                            Toast.makeText(context, "✅ $msg", Toast.LENGTH_LONG).show()
+                        }.onFailure { err ->
+                            Toast.makeText(context, "保存失败：${err.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
 }
 
 private data class SimCourseItem(

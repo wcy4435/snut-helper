@@ -46,6 +46,10 @@ import com.snut.assistant.ui.RefractiveLiquidBottomBar
 import com.snut.assistant.ui.ScheduleAppearanceDialog
 import com.snut.assistant.ui.ScheduleShareAndCalendarDialog
 import com.snut.assistant.ui.VerticalScrollStateBar
+import com.snut.assistant.ui.SnutPrimaryButton
+import com.snut.assistant.ui.SnutSecondaryButton
+import com.snut.assistant.ui.SnutSheetDialog
+import com.snut.assistant.ui.SnutSheetGroup
 import com.snut.assistant.ui.WidgetPinDialog
 import com.snut.assistant.ui.copyApkDownloadLink
 import com.snut.assistant.network.AppStatsService
@@ -1084,85 +1088,110 @@ internal fun LunchPickerDialog(onDismiss: () -> Unit) {
         isRolling = false
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = "今天中午吃什么？",
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    items(categories) { cat ->
-                        FilterChip(
-                            selected = selectedCategory == cat,
-                            onClick = {
-                                selectedCategory = cat
-                                rollTrigger++
-                            },
-                            label = { Text(cat, fontSize = 11.sp) }
-                        )
-                    }
-                }
+    val snut = LocalSnutColors.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
 
-                Surface(
-                    color = Color(0xFFEFF6FF),
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, Color(0xFFBFDBFE)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            scaleX = popScale
-                            scaleY = popScale
-                        }
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(text = currentDish.emoji, fontSize = 40.sp)
-                        Text(
-                            text = currentDish.name,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color(0xFF1E3A8A)
-                        )
-                        Text(
-                            text = if (isRolling) "正在帮你纠结..." else currentDish.tip,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF475569)
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = !isRolling,
-                onClick = { rollTrigger++ }
+    SnutSheetDialog(
+        title = "今天吃什么？",
+        subtitle = "陕理工食堂 & 周边美食随机灵感",
+        iconEmoji = "🍜",
+        iconTint = Color(0xFFF59E0B),
+        onDismiss = onDismiss,
+        footer = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("换一个 🎲")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("就吃这个！")
+                SnutSecondaryButton(
+                    text = "就吃这个",
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f)
+                )
+                SnutPrimaryButton(
+                    text = if (isRolling) "抽选中..." else "🎲 换一个",
+                    enabled = !isRolling,
+                    onClick = {
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                        rollTrigger++
+                    },
+                    modifier = Modifier.weight(1.4f)
+                )
             }
         }
-    )
+    ) {
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            items(categories) { cat ->
+                val sel = selectedCategory == cat
+                Surface(
+                    color = if (sel) snut.accentSoft else snut.surfaceMuted,
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(if (sel) 1.dp else 0.6.dp, if (sel) snut.accent else snut.cardBorder),
+                    modifier = Modifier.clickable {
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                        selectedCategory = cat
+                        rollTrigger++
+                    }
+                ) {
+                    Text(
+                        text = cat,
+                        fontSize = 12.sp,
+                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                        color = if (sel) snut.accent else snut.textSecondary,
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+
+        Surface(
+            color = snut.surfaceSubtle,
+            shape = RoundedCornerShape(22.dp),
+            border = BorderStroke(1.dp, snut.accent.copy(alpha = 0.35f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    scaleX = popScale
+                    scaleY = popScale
+                }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 26.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(text = currentDish.emoji, fontSize = 52.sp)
+                Text(
+                    text = currentDish.name,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = snut.textPrimary
+                )
+                Surface(
+                    color = snut.accentSoft,
+                    shape = RoundedCornerShape(999.dp)
+                ) {
+                    Text(
+                        text = if (isRolling) "正在帮你纠结..." else currentDish.tip,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = snut.accent,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
 internal fun CoinFlipDialog(onDismiss: () -> Unit) {
+    val snut = LocalSnutColors.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     var flipTrigger by remember { mutableIntStateOf(1) }
     var isFlipping by remember { mutableStateOf(false) }
     var isHeads by remember { mutableStateOf(kotlin.random.Random.nextBoolean()) }
@@ -1195,58 +1224,73 @@ internal fun CoinFlipDialog(onDismiss: () -> Unit) {
         isFlipping = false
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = "🪙 命运掷硬币",
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = "纠结做决定？抛一枚硬币交给运气！",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+    val coinAccent = if (isFlipping) snut.textSecondary else if (isHeads) Color(0xFFF59E0B) else Color(0xFF6366F1)
 
+    SnutSheetDialog(
+        title = "命运掷硬币",
+        subtitle = "纠结做决定？抛一枚硬币交给运气",
+        iconEmoji = "🪙",
+        iconTint = Color(0xFF8B5CF6),
+        onDismiss = onDismiss,
+        footer = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SnutSecondaryButton(
+                    text = "完成",
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f)
+                )
+                SnutPrimaryButton(
+                    text = if (isFlipping) "飞旋中..." else "🪙 再抛一次",
+                    enabled = !isFlipping,
+                    onClick = {
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                        flipTrigger++
+                    },
+                    modifier = Modifier.weight(1.4f)
+                )
+            }
+        }
+    ) {
+        SnutSheetGroup {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
                 Surface(
-                    color = if (isFlipping) Color(0xFFF8FAFC)
-                    else if (isHeads) Color(0xFFFFFBEB) else Color(0xFFEEF2FF),
+                    color = coinAccent.copy(alpha = if (snut.isDark) 0.18f else 0.12f),
                     shape = CircleShape,
-                    border = BorderStroke(
-                        3.dp,
-                        if (isFlipping) Color(0xFFCBD5E1)
-                        else if (isHeads) Color(0xFFF59E0B) else Color(0xFF6366F1)
-                    ),
-                    shadowElevation = 6.dp,
+                    border = BorderStroke(3.dp, coinAccent.copy(alpha = 0.75f)),
+                    shadowElevation = 8.dp,
                     modifier = Modifier
-                        .size(116.dp)
+                        .size(126.dp)
                         .graphicsLayer {
                             rotationY = animAngle
                             scaleX = popScale
                             scaleY = popScale
                             cameraDistance = 12f * density
                         }
-                        .clickable(enabled = !isFlipping) { flipTrigger++ }
+                        .clickable(enabled = !isFlipping) {
+                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                            flipTrigger++
+                        }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 text = if (isFlipping) "🪙" else if (isHeads) "☀️" else "🌙",
-                                fontSize = 34.sp
+                                fontSize = 38.sp
                             )
                             Text(
                                 text = if (isFlipping) "旋转中" else if (isHeads) "正面" else "反面",
-                                fontSize = 16.sp,
+                                fontSize = 17.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = if (isFlipping) Color(0xFF64748B)
-                                else if (isHeads) Color(0xFFB45309) else Color(0xFF4338CA)
+                                color = coinAccent
                             )
                         }
                     }
@@ -1254,39 +1298,26 @@ internal fun CoinFlipDialog(onDismiss: () -> Unit) {
 
                 Text(
                     text = if (isFlipping) "硬币在空中飞旋..." else if (isHeads) "正面：就这么办 / 冲！" else "反面：再想想 / 歇一会",
-                    fontSize = 13.5.sp,
+                    fontSize = 14.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (isFlipping) Color(0xFF64748B)
-                    else if (isHeads) Color(0xFFB45309) else Color(0xFF4338CA)
+                    color = coinAccent
                 )
 
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    color = snut.surfaceMuted,
                     shape = RoundedCornerShape(999.dp)
                 ) {
                     Text(
-                        text = "本轮统计：正面 $headsCount 次 · 反面 $tailsCount 次",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        text = "本轮统计 · 正面 $headsCount 次 · 反面 $tailsCount 次",
+                        fontSize = 11.5.sp,
+                        color = snut.textSecondary,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
                     )
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                enabled = !isFlipping,
-                onClick = { flipTrigger++ }
-            ) {
-                Text("再抛一次 🪙")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("完成")
-            }
         }
-    )
+    }
 }
 
 

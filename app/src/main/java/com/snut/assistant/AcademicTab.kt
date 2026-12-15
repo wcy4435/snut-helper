@@ -240,31 +240,49 @@ internal fun AcademicTab(
     val academicScope = rememberCoroutineScope()
     val academicBoundaryConn = rememberInnerPagerBoundaryConnection(parentPagerState, academicPagerState)
     val mode = academicPagerState.targetPage
+    val tokens = LocalSnutColors.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
 
     Column(modifier = Modifier.fillMaxSize()) {
+        // Flagship iOS/HyperOS Segmented Pill Switcher
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(tokens.surfaceMuted)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            FilterChip(
-                selected = mode == 0,
-                onClick = { academicScope.launch { academicPagerState.animateScrollToPage(0) } },
-                label = { Text("本学期考试 (${exams.size})") }
-            )
-            FilterChip(
-                selected = mode == 1,
-                onClick = { academicScope.launch { academicPagerState.animateScrollToPage(1) } },
-                label = { Text("期末成绩 (${grades.size})") }
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            Text(
-                text = "左右滑切换",
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
-            )
+            listOf(
+                0 to "本学期考试 (${exams.size})",
+                1 to "历年成绩 (${grades.size})"
+            ).forEach { (idx, label) ->
+                val selected = mode == idx
+                Surface(
+                    color = if (selected) tokens.cardBg else Color.Transparent,
+                    shape = RoundedCornerShape(10.dp),
+                    shadowElevation = if (selected) 2.dp else 0.dp,
+                    border = if (selected && tokens.isDark) BorderStroke(0.6.dp, tokens.cardBorder) else null,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable {
+                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            academicScope.launch { academicPagerState.animateScrollToPage(idx) }
+                        }
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 13.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) tokens.accent else tokens.textSecondary,
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                }
+            }
         }
 
         @Suppress("DEPRECATION")
@@ -272,7 +290,7 @@ internal fun AcademicTab(
         CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
         HorizontalPager(
             state = academicPagerState,
-            beyondViewportPageCount = 1,
+            beyondViewportPageCount = 0,
             verticalAlignment = Alignment.Top,
             modifier = Modifier
                 .fillMaxSize()
@@ -377,16 +395,17 @@ internal fun AcademicTab(
                                 }
                             }
                             Surface(
-                                color = Color(0xFFEFF6FF),
-                                shape = RoundedCornerShape(9.dp),
+                                color = tokens.accentSoft,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(0.6.dp, tokens.accent.copy(alpha = 0.28f)),
                                 modifier = Modifier.clickable { showSetDateDialog = true }
                             ) {
                                 Text(
                                     text = if (lastExamRing != null) "修改日期" else "设置日期",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF1D4ED8),
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                    color = tokens.accent,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
                             }
                         }
@@ -532,38 +551,69 @@ internal fun AcademicTab(
                             }
                         }
 
-                        // Compact sort & reorder toolbar above exam cards
+                        // Refined Pill Sort & Reorder Toolbar above exam cards
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 14.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             listOf(
-                                0 to "默认/自定义",
+                                0 to "按时间(默认)",
                                 1 to "学分 ↓",
                                 2 to "学分 ↑"
                             ).forEach { (m, label) ->
-                                FilterChip(
-                                    selected = examSortMode == m && !reorderMode,
-                                    onClick = {
+                                val selected = examSortMode == m && !reorderMode
+                                Surface(
+                                    color = if (selected) tokens.accentSoft else tokens.cardBg,
+                                    shape = RoundedCornerShape(999.dp),
+                                    border = BorderStroke(
+                                        if (selected) 1.dp else 0.6.dp,
+                                        if (selected) tokens.accent.copy(alpha = 0.55f) else tokens.cardBorder
+                                    ),
+                                    modifier = Modifier.clickable {
+                                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                                         reorderMode = false
                                         examSortMode = m
                                         academicStore.examSortMode = m
-                                    },
-                                    label = { Text(label, fontSize = 11.5.sp) }
+                                    }
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) tokens.accent else tokens.textSecondary,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                            Surface(
+                                color = if (reorderMode) tokens.accent else tokens.cardBg,
+                                shape = RoundedCornerShape(999.dp),
+                                border = BorderStroke(
+                                    if (reorderMode) 1.dp else 0.6.dp,
+                                    if (reorderMode) tokens.accent else tokens.cardBorder
+                                ),
+                                modifier = Modifier.clickable {
+                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                    reorderMode = !reorderMode
+                                }
+                            ) {
+                                Text(
+                                    text = if (reorderMode) "✓ 完成排序" else "↕ 调整顺序",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (reorderMode) (if (tokens.isDark) Color(0xFF082F49) else Color.White) else tokens.textSecondary,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
                             }
-                            FilterChip(
-                                selected = reorderMode,
-                                onClick = { reorderMode = !reorderMode },
-                                label = { Text(if (reorderMode) "✓ 完成排序" else "↕ 调整顺序", fontSize = 11.5.sp) }
-                            )
                             if (pinnedIds.isNotEmpty() || customOrderIds.isNotEmpty()) {
-                                TextButton(
-                                    onClick = {
+                                Surface(
+                                    color = tokens.surfaceMuted,
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier.clickable {
                                         pinnedIds = emptySet()
                                         customOrderIds = emptyList()
                                         examSortMode = 0
@@ -571,10 +621,14 @@ internal fun AcademicTab(
                                         academicStore.pinnedExamIds = emptySet()
                                         academicStore.examOrderIds = emptyList()
                                         academicStore.examSortMode = 0
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                    }
                                 ) {
-                                    Text("重置", fontSize = 11.5.sp, color = Color(0xFF64748B))
+                                    Text(
+                                        text = "重置",
+                                        fontSize = 11.5.sp,
+                                        color = tokens.textSecondary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
                                 }
                             }
                         }
