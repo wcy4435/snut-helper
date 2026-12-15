@@ -766,7 +766,7 @@
         <div class="hero-center">
           <div class="hero-eyebrow">
             <span class="pulse-dot"></span>
-            <span><span id="heroVerBadge">v2.3</span> · <strong id="userCount">92+</strong> 同学在用 · 今日活跃 <strong id="activeToday">27</strong> 人</span>
+            <span><span id="heroVerBadge">v2.3</span> · <strong id="userCount">92</strong> 同学在用 · 今日活跃 <strong id="activeToday">27</strong> 人</span>
           </div>
           <h1>
             把整个陕理工，<br />
@@ -1314,7 +1314,7 @@
         ]);
         if (sResp.status === "fulfilled" && sResp.value.ok) {
           const st = await sResp.value.json();
-          if (st.totalUsers) document.getElementById("userCount").textContent = st.totalUsers + "+";
+          if (st.totalUsers != null) document.getElementById("userCount").textContent = String(st.totalUsers);
           if (st.activeToday != null) document.getElementById("activeToday").textContent = st.activeToday;
         }
         if (vResp.status === "fulfilled" && vResp.value.ok) {
