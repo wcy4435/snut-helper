@@ -10,7 +10,7 @@
     "enabled": true,
     "level": "warn",
     "brief": "今天下午计划发布版本更新，优化体验",
-    "title": "版本发布通知",
+    "title": "版本发布通知（应该是本学期最后一个了，祝大家不挂科）",
     "content": "计划优化一下同步逻辑，加快考试同步速度以及其他优化",
     "actionText": "",
     "actionUrl": ""
