@@ -1,17 +1,24 @@
 package com.snut.assistant.notification
 
+import android.app.AlarmManager
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.snut.assistant.MainActivity
 import com.snut.assistant.R
 import com.snut.assistant.data.AppDatabase
 import com.snut.assistant.data.CourseEntity
+import com.snut.assistant.data.PickupCodeHelper
 import com.snut.assistant.data.SessionStore
 import com.snut.assistant.data.SnutScheduleClock
 import com.snut.assistant.data.TodoStore
@@ -22,16 +29,57 @@ import kotlinx.coroutines.launch
 import java.util.Calendar
 
 /**
- * Optional low-priority silent ongoing notification showing the next class + pending todo summary in the status bar.
+ * Silent ongoing notification / Android 16+ Live Updates capsule.
+ * - Calm collapsed chip: "上课剩X分" / "X分后上课" / "HH:mm有课" / "待取快递X" (no rapid flickering).
+ * - Rich expanded view: full class details + all pending express pickup codes + pending todo summary,
+ *   with one-tap "✓ 已取" and "关闭实况" actions.
+ * - Auto-hides when today has no remaining classes AND no pending pickups; wakes up next morning at 07:00.
  */
 object PersistentNextClassNotifier {
-    private const val CHANNEL_ID = "snut_ongoing_next_class"
+    private const val CHANNEL_ID_LEGACY = "snut_ongoing_next_class"
+    private const val CHANNEL_ID_LIVE = "snut_live_updates_v2"
     private const val NOTIF_ID = 9527
+    private const val LIVE_TICK_REQ_CODE = 9528
+
+    fun isLiveUpdatesSupported(): Boolean = Build.VERSION.SDK_INT >= 36
+
+    fun canPostLiveUpdates(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 36) return false
+        val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
+        return runCatching { mgr.canPostPromotedNotifications() }.getOrDefault(false)
+    }
+
+    fun openLiveUpdatesSettings(context: Context) {
+        if (Build.VERSION.SDK_INT >= 36) {
+            runCatching {
+                Toast.makeText(
+                    context.applicationContext,
+                    "👉 请开启「实况更新 / 实时通知」，上课进度与取件码将直接上岛展示",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (runCatching { context.startActivity(intent); true }.getOrDefault(false)) return
+        }
+        val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:${context.packageName}")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(fallback) }
+    }
+
+    fun advancePickupCycle(context: Context) {
+        // Kept as no-op for broadcast receiver compatibility (collapsed chip stays calm & steady)
+    }
 
     fun syncFromDb(context: Context) {
         val appCtx = context.applicationContext
         val store = SessionStore(appCtx)
-        if (!store.persistentNextClassNotice) {
+        val anyEnabled = store.persistentNextClassNotice || (isLiveUpdatesSupported() && store.liveIslandEnabled)
+        if (!anyEnabled) {
             cancel(appCtx)
             return
         }
@@ -44,14 +92,17 @@ object PersistentNextClassNotifier {
     }
 
     fun sync(context: Context, courses: List<CourseEntity>) {
-        val store = SessionStore(context)
-        if (!store.persistentNextClassNotice) {
-            cancel(context)
+        val appCtx = context.applicationContext
+        val store = SessionStore(appCtx)
+        val useLiveIsland = isLiveUpdatesSupported() && store.liveIslandEnabled
+        val useOngoingShade = store.persistentNextClassNotice
+        if (!useLiveIsland && !useOngoingShade) {
+            cancel(appCtx)
             return
         }
-        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        if (!NotificationManagerCompat.from(appCtx).areNotificationsEnabled()) return
 
-        ensureChannel(context)
+        ensureChannels(appCtx)
         val cal = Calendar.getInstance()
         val todayIso = when (cal.get(Calendar.DAY_OF_WEEK)) {
             Calendar.MONDAY -> 1
@@ -71,71 +122,248 @@ object PersistentNextClassNotifier {
             .sortedBy { it.startSection }
             .filter { SnutScheduleClock.slot(it.endSection, isSummer).endMinutesOfDay > nowMin }
 
-        val (baseTitle, baseText) = if (todayRemaining.isNotEmpty()) {
+        val pendingTodos = TodoStore.getPending(appCtx)
+        val pendingPickups = runCatching { PickupCodeHelper.loadPendingPickups(appCtx) }.getOrDefault(emptyList())
+
+        // Hide quietly when today has no remaining classes AND no pending express pickups
+        if (todayRemaining.isEmpty() && pendingPickups.isEmpty()) {
+            runCatching { NotificationManagerCompat.from(appCtx).cancel(NOTIF_ID) }
+            scheduleNextLiveTick(appCtx, delayUntilNextMidnightMs())
+            return
+        }
+
+        var shortChip: String
+        var title: String
+        var compactText: String
+        var liveProgressPct: Int? = null
+        var nextTickDelayMs: Long? = null
+        val expandedLines = mutableListOf<String>()
+
+        if (todayRemaining.isNotEmpty()) {
             val next = todayRemaining.first()
             val startSlot = SnutScheduleClock.slot(next.startSection, isSummer)
             val endSlot = SnutScheduleClock.slot(next.endSection, isSummer)
+            val startMin = startSlot.startMinutesOfDay
+            val endMin = endSlot.endMinutesOfDay
             val loc = next.location.ifBlank { "地点待定" }
-            val teacher = if (next.teacher.isNotBlank()) " · ${next.teacher}" else ""
-            "下一节：${next.name}" to "${startSlot.startText}-${endSlot.endText} · @$loc$teacher（今日剩${todayRemaining.size}节）"
-        } else {
-            val tomorrowIso = if (todayIso == 7) 1 else todayIso + 1
-            val tomorrowWeek = if (todayIso == 7) (week + 1).coerceAtMost(25) else week
-            val tomorrowFirst = courses
-                .filter { it.dayOfWeek == tomorrowIso && WeekUtils.isCourseActiveInWeek(it.weeksText, tomorrowWeek) }
-                .minByOrNull { it.startSection }
-            if (tomorrowFirst != null) {
-                val startSlot = SnutScheduleClock.slot(tomorrowFirst.startSection, isSummer)
-                "今日课程已结束 🎉" to "明日首节：${startSlot.startText} ${tomorrowFirst.name} @${tomorrowFirst.location.ifBlank { "待定" }}"
+            val pickupBadge = if (pendingPickups.isNotEmpty()) " · 快递${pendingPickups.size}件" else ""
+
+            val pickupCount = pendingPickups.size
+            if (nowMin in startMin until endMin) {
+                val total = (endMin - startMin).coerceAtLeast(1)
+                val elapsed = (nowMin - startMin).coerceIn(0, total)
+                val remain = (endMin - nowMin).coerceAtLeast(1)
+                liveProgressPct = ((elapsed * 100f) / total).toInt().coerceIn(5, 99)
+                shortChip = if (pickupCount > 0) "${remain}m下·${pickupCount}件" else "${remain}m下"
+                title = "上课中：${next.name}$pickupBadge"
+                compactText = "@$loc · ${endSlot.endText}下课（剩${remain}分）"
+                expandedLines.add("📍 @$loc · ${startSlot.startText}-${endSlot.endText}（剩${remain}分钟，今日剩${todayRemaining.size}节）")
+                nextTickDelayMs = 60_000L
             } else {
-                "今日与明日均无课 ✨" to "第 $week 周 · 好好休息或安排自习吧"
+                val minsUntil = (startMin - nowMin).coerceAtLeast(1)
+                if (minsUntil <= 60) {
+                    liveProgressPct = (((60 - minsUntil) * 100f) / 60f).toInt().coerceIn(5, 95)
+                    shortChip = if (pickupCount > 0) "${minsUntil}m上·${pickupCount}件" else "${minsUntil}m上"
+                    nextTickDelayMs = 60_000L
+                } else {
+                    shortChip = if (pickupCount > 0) "${startSlot.startText}上·${pickupCount}件" else "${startSlot.startText}上"
+                    nextTickDelayMs = ((minsUntil - 60).coerceAtLeast(1)) * 60_000L
+                }
+                title = "下节：${next.name}$pickupBadge"
+                compactText = "${startSlot.startText}-${endSlot.endText} · @$loc（今日剩${todayRemaining.size}节）"
+                expandedLines.add("📚 ${startSlot.startText}-${endSlot.endText} · @$loc（今日剩${todayRemaining.size}节）")
             }
+
+            // Append all pending pickup codes into expanded view
+            if (pendingPickups.isNotEmpty()) {
+                val pickupInline = pendingPickups.joinToString(" · ") { "${it.code}(${it.station})" }
+                compactText = "$compactText ｜ 📦 $pickupInline"
+                pendingPickups.forEach { pkg ->
+                    val locHint = if (pkg.locationHint.isNotBlank()) " · ${pkg.locationHint}" else ""
+                    expandedLines.add("📦 ${pkg.code} · ${pkg.station}$locHint")
+                }
+            }
+        } else {
+            // No remaining classes today, resident express pickups only; wake at 00:00 tomorrow to pick up next day's classes immediately
+            shortChip = "${pendingPickups.size}件快递"
+            title = "📦 待取快递（共 ${pendingPickups.size} 件）"
+            compactText = pendingPickups.joinToString(" ｜ ") { "${it.code} (${it.station})" }
+            pendingPickups.forEach { pkg ->
+                val locHint = if (pkg.locationHint.isNotBlank()) " · ${pkg.locationHint}" else ""
+                expandedLines.add("📦 ${pkg.code} · ${pkg.station}$locHint")
+            }
+            nextTickDelayMs = delayUntilNextMidnightMs()
         }
 
-        // Append pending Todo count to title and first Todo item right after course info
-        val pendingTodos = TodoStore.getPending(context)
-        val title = if (pendingTodos.isNotEmpty()) {
-            "$baseTitle · 待办${pendingTodos.size}"
-        } else {
-            baseTitle
-        }
-        val text = if (pendingTodos.isNotEmpty()) {
+        if (pendingTodos.isNotEmpty()) {
             val firstTodo = pendingTodos.first()
             val notePart = if (firstTodo.note.isNotBlank()) "（${firstTodo.note}）" else ""
-            "$baseText ｜ 待办：${firstTodo.title}$notePart"
-        } else {
-            baseText
+            expandedLines.add("✅ 待办(${pendingTodos.size})：${firstTodo.title}$notePart")
         }
 
+        val expandedBody = expandedLines.joinToString("\n")
+
         val pi = PendingIntent.getActivity(
-            context, 9527, Intent(context, MainActivity::class.java),
+            appCtx, 9527, Intent(appCtx, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notif = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setOngoing(true)
-            .setSilent(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setContentIntent(pi)
-            .build()
+        val firstPickup = pendingPickups.firstOrNull()
+        val markPickedPi = firstPickup?.let { pkg ->
+            PendingIntent.getBroadcast(
+                appCtx,
+                9531,
+                Intent(appCtx, ReminderReceiver::class.java).apply {
+                    action = "com.snut.assistant.ACTION_MARK_PICKED_${pkg.id.hashCode()}"
+                    putExtra(ReminderReceiver.EXTRA_MARK_PICKED_ID, pkg.id)
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
 
-        runCatching { NotificationManagerCompat.from(context).notify(NOTIF_ID, notif) }
+        val dismissPi = PendingIntent.getBroadcast(
+            appCtx,
+            9530,
+            Intent(appCtx, ReminderReceiver::class.java).apply {
+                action = if (useLiveIsland) "com.snut.assistant.ACTION_DISABLE_LIVE" else "com.snut.assistant.ACTION_DISABLE_ONGOING"
+                putExtra(ReminderReceiver.EXTRA_DISABLE_LIVE, true)
+                putExtra(ReminderReceiver.EXTRA_DISABLE_ISLAND_ONLY, useLiveIsland)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notif = if (useLiveIsland && Build.VERSION.SDK_INT >= 36) {
+            val builder = Notification.Builder(appCtx, CHANNEL_ID_LIVE)
+                .setSmallIcon(R.drawable.ic_stat_snut)
+                .setColor(0xFF2563EB.toInt())
+                .setContentTitle(title)
+                .setContentText(compactText)
+                .setShortCriticalText(shortChip)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setCategory(Notification.CATEGORY_STATUS)
+                .setContentIntent(pi)
+                .setExtras(Bundle().apply {
+                    putBoolean("android.requestPromotedOngoing", true)
+                })
+
+            if (markPickedPi != null && firstPickup != null) {
+                builder.addAction(
+                    Notification.Action.Builder(null, "✓ 已取 ${firstPickup.code.take(8)}", markPickedPi).build()
+                )
+            }
+            builder.addAction(Notification.Action.Builder(null, "关闭实况", dismissPi).build())
+
+            if (liveProgressPct != null && pendingPickups.isEmpty()) {
+                val progressStyle = Notification.ProgressStyle()
+                    .setStyledByProgress(true)
+                    .setProgress(liveProgressPct)
+                    .addProgressSegment(
+                        Notification.ProgressStyle.Segment(100).setColor(0xFF2563EB.toInt())
+                    )
+                builder.setStyle(progressStyle)
+            } else {
+                builder.setStyle(Notification.BigTextStyle().bigText(expandedBody))
+            }
+            builder.build()
+        } else {
+            val compatBuilder = NotificationCompat.Builder(appCtx, CHANNEL_ID_LEGACY)
+                .setSmallIcon(R.drawable.ic_stat_snut)
+                .setColor(0xFF2563EB.toInt())
+                .setContentTitle(title)
+                .setContentText(compactText)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(expandedBody))
+                .setOngoing(true)
+                .setSilent(true)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setContentIntent(pi)
+            if (markPickedPi != null && firstPickup != null) {
+                compatBuilder.addAction(0, "✓ 已取 ${firstPickup.code.take(8)}", markPickedPi)
+            }
+            compatBuilder.addAction(0, "关闭常驻", dismissPi)
+            compatBuilder.build()
+        }
+
+        runCatching { NotificationManagerCompat.from(appCtx).notify(NOTIF_ID, notif) }
+
+        if (nextTickDelayMs != null) {
+            scheduleNextLiveTick(appCtx, nextTickDelayMs)
+        } else {
+            cancelLiveTick(appCtx)
+        }
     }
 
     fun cancel(context: Context) {
+        cancelLiveTick(context)
         runCatching { NotificationManagerCompat.from(context).cancel(NOTIF_ID) }
     }
 
-    private fun ensureChannel(context: Context) {
+    private fun delayUntilNextMidnightMs(): Long {
+        val nextMidnight = Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 5)
+            set(Calendar.MILLISECOND, 0)
+        }
+        return (nextMidnight.timeInMillis - System.currentTimeMillis()).coerceAtLeast(60_000L)
+    }
+
+    private fun scheduleNextLiveTick(context: Context, delayMs: Long) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val pi = PendingIntent.getBroadcast(
+            context,
+            LIVE_TICK_REQ_CODE,
+            Intent(context, ReminderReceiver::class.java).apply {
+                action = "com.snut.assistant.ACTION_LIVE_UPDATE_TICK"
+                putExtra(ReminderReceiver.EXTRA_LIVE_TICK, true)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val triggerAt = System.currentTimeMillis() + delayMs.coerceAtLeast(30_000L)
+        runCatching {
+            val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) am.canScheduleExactAlarms() else true
+            if (canExact) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+            } else {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+            }
+        }
+    }
+
+    private fun cancelLiveTick(context: Context) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val pi = PendingIntent.getBroadcast(
+            context,
+            LIVE_TICK_REQ_CODE,
+            Intent(context, ReminderReceiver::class.java).apply {
+                action = "com.snut.assistant.ACTION_LIVE_UPDATE_TICK"
+                putExtra(ReminderReceiver.EXTRA_LIVE_TICK, true)
+            },
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        ) ?: return
+        runCatching { am.cancel(pi) }
+    }
+
+    private fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-            if (mgr.getNotificationChannel(CHANNEL_ID) == null) {
+            if (Build.VERSION.SDK_INT >= 36 && mgr.getNotificationChannel(CHANNEL_ID_LIVE) == null) {
+                val liveCh = NotificationChannel(
+                    CHANNEL_ID_LIVE,
+                    "实况胶囊 / 下一节课（静音）",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = "在状态栏实况胶囊与锁屏静音展示当前上课进度、下节教室与待取快递"
+                    setSound(null, null)
+                    enableVibration(false)
+                    setShowBadge(false)
+                }
+                mgr.createNotificationChannel(liveCh)
+            }
+            if (mgr.getNotificationChannel(CHANNEL_ID_LEGACY) == null) {
                 val ch = NotificationChannel(
-                    CHANNEL_ID,
+                    CHANNEL_ID_LEGACY,
                     "常驻下一节课（静音）",
                     NotificationManager.IMPORTANCE_LOW
                 ).apply {

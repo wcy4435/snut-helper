@@ -69,10 +69,10 @@
             android:background="@drawable/widget_tile_0"
             android:gravity="center_vertical"
             android:orientation="vertical"
-            android:paddingLeft="9.5dp"
-            android:paddingTop="5dp"
-            android:paddingRight="5dp"
-            android:paddingBottom="5dp">
+            android:paddingLeft="8.5dp"
+            android:paddingTop="4dp"
+            android:paddingRight="4dp"
+            android:paddingBottom="4dp">
             <TextView
                 android:id="@+id/widget_combo_c0_head"
                 android:layout_width="match_parent"
@@ -81,7 +81,7 @@
                 android:includeFontPadding="false"
                 android:singleLine="true"
                 android:text="📚 课程"
-                android:textSize="8.8sp"
+                android:textSize="8.6sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/widget_combo_c0_body"
@@ -93,10 +93,11 @@
                 android:lineSpacingExtra="1dp"
                 android:maxLines="2"
                 android:text="暂无课程"
-                android:textSize="9sp" />
+                android:textSize="8.8sp" />
         </LinearLayout>
 
         <TextView
+            android:id="@+id/widget_combo_c_gap"
             android:layout_width="4dp"
             android:layout_height="match_parent" />
 
@@ -108,10 +109,10 @@
             android:background="@drawable/widget_tile_1"
             android:gravity="center_vertical"
             android:orientation="vertical"
-            android:paddingLeft="9.5dp"
-            android:paddingTop="5dp"
-            android:paddingRight="5dp"
-            android:paddingBottom="5dp">
+            android:paddingLeft="8.5dp"
+            android:paddingTop="4dp"
+            android:paddingRight="4dp"
+            android:paddingBottom="4dp">
             <TextView
                 android:id="@+id/widget_combo_c1_head"
                 android:layout_width="match_parent"
@@ -120,7 +121,7 @@
                 android:includeFontPadding="false"
                 android:singleLine="true"
                 android:text="📚 课程"
-                android:textSize="8.8sp"
+                android:textSize="8.6sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/widget_combo_c1_body"
@@ -132,7 +133,7 @@
                 android:lineSpacingExtra="1dp"
                 android:maxLines="2"
                 android:text="暂无下节"
-                android:textSize="9sp" />
+                android:textSize="8.8sp" />
         </LinearLayout>
     </LinearLayout>
 
@@ -158,10 +159,10 @@
             android:background="@drawable/widget_tile_3"
             android:gravity="center_vertical"
             android:orientation="vertical"
-            android:paddingLeft="9.5dp"
-            android:paddingTop="5dp"
-            android:paddingRight="5dp"
-            android:paddingBottom="5dp">
+            android:paddingLeft="8.5dp"
+            android:paddingTop="4dp"
+            android:paddingRight="4dp"
+            android:paddingBottom="4dp">
             <TextView
                 android:id="@+id/widget_combo_h0_head"
                 android:layout_width="match_parent"
@@ -170,7 +171,7 @@
                 android:includeFontPadding="false"
                 android:singleLine="true"
                 android:text="📝 作业"
-                android:textSize="8.8sp"
+                android:textSize="8.6sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/widget_combo_h0_body"
@@ -182,10 +183,11 @@
                 android:lineSpacingExtra="1dp"
                 android:maxLines="2"
                 android:text="暂无作业"
-                android:textSize="9sp" />
+                android:textSize="8.8sp" />
         </LinearLayout>
 
         <TextView
+            android:id="@+id/widget_combo_h_gap"
             android:layout_width="4dp"
             android:layout_height="match_parent" />
 
@@ -197,10 +199,10 @@
             android:background="@drawable/widget_tile_4"
             android:gravity="center_vertical"
             android:orientation="vertical"
-            android:paddingLeft="9.5dp"
-            android:paddingTop="5dp"
-            android:paddingRight="5dp"
-            android:paddingBottom="5dp">
+            android:paddingLeft="8.5dp"
+            android:paddingTop="4dp"
+            android:paddingRight="4dp"
+            android:paddingBottom="4dp">
             <TextView
                 android:id="@+id/widget_combo_h1_head"
                 android:layout_width="match_parent"
@@ -209,7 +211,7 @@
                 android:includeFontPadding="false"
                 android:singleLine="true"
                 android:text="📝 作业"
-                android:textSize="8.8sp"
+                android:textSize="8.6sp"
                 android:textStyle="bold" />
             <TextView
                 android:id="@+id/widget_combo_h1_body"
@@ -221,7 +223,7 @@
                 android:lineSpacingExtra="1dp"
                 android:maxLines="2"
                 android:text="暂无更多"
-                android:textSize="9sp" />
+                android:textSize="8.8sp" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

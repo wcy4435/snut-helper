@@ -450,7 +450,7 @@ internal fun ToolsTab(
                         Surface(
                             color = Color(0xFFF1F5F9),
                             shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.clickable {
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
                                 if (snutLoggedIn) onRefreshProfile() else onGoLogin()
                             }
                         ) {
@@ -566,7 +566,7 @@ internal fun ToolsTab(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .clickable { showToolsWidgetDialog = true }
+                            .clip(RoundedCornerShape(12.dp)).clickable { showToolsWidgetDialog = true }
                     ) {
                         Column(
                             modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
@@ -581,7 +581,7 @@ internal fun ToolsTab(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .clickable { showToolsPermDialog = true }
+                            .clip(RoundedCornerShape(12.dp)).clickable { showToolsPermDialog = true }
                     ) {
                         Column(
                             modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
@@ -709,7 +709,7 @@ internal fun ToolsTab(
                             Surface(
                                 color = cnTokens.surfaceMuted,
                                 shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.clickable(enabled = !isCampusBusy) {
+                                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = !isCampusBusy) {
                                     campusActionMsg = null
                                     refreshCampusNet()
                                 }
@@ -796,7 +796,7 @@ internal fun ToolsTab(
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clickable { showCampusPwdDialog = true }
+                                        .clip(RoundedCornerShape(12.dp)).clickable { showCampusPwdDialog = true }
                                 ) {
                                     Column(modifier = Modifier.padding(10.dp)) {
                                         Text("剩余有效期", fontSize = 11.sp, color = cnOnTokens.textSecondary)
@@ -958,7 +958,7 @@ internal fun ToolsTab(
                                                 Surface(
                                                     color = Color(0xFFFEF2F2),
                                                     shape = RoundedCornerShape(8.dp),
-                                                    modifier = Modifier.clickable(enabled = kickingSessionId == null) {
+                                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = kickingSessionId == null) {
                                                         kickConfirmDevice = dev
                                                     }
                                                 ) {
@@ -1129,7 +1129,7 @@ internal fun LunchPickerDialog(onDismiss: () -> Unit) {
                     color = if (sel) snut.accentSoft else snut.surfaceMuted,
                     shape = RoundedCornerShape(999.dp),
                     border = BorderStroke(if (sel) 1.dp else 0.6.dp, if (sel) snut.accent else snut.cardBorder),
-                    modifier = Modifier.clickable {
+                    modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable {
                         haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                         selectedCategory = cat
                         rollTrigger++
@@ -1382,7 +1382,7 @@ private fun CampusToolItemCard(
         border = BorderStroke(0.7.dp, Color(0xFFE2E8F0)),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick)
     ) {
         Row(
             modifier = Modifier
@@ -1493,8 +1493,13 @@ private fun InAppWebBrowserDialog(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        IconButton(onClick = { webViewRef?.reload() }) {
-                            Icon(Icons.Default.Refresh, contentDescription = "刷新")
+                        TextButton(
+                            onClick = { webViewRef?.reload() },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = "刷新", modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Text("刷新", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                         TextButton(
                             onClick = {

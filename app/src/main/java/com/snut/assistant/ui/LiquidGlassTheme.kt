@@ -41,6 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Settings
@@ -528,13 +529,16 @@ fun RefractiveLiquidBottomBar(
     val primaryItems = remember {
         listOf(
             "课表" to Icons.Default.CalendarMonth,
-            "作业与待办" to Icons.AutoMirrored.Filled.Assignment,
+            "作业" to Icons.AutoMirrored.Filled.Assignment,
+            "待办/快递" to Icons.Default.Checklist,
             "考试" to Icons.Default.School,
             "工具" to Icons.Default.Build
         )
     }
+    val maxPrimaryIdx = primaryItems.lastIndex
+    val settingsTabIdx = primaryItems.size
     val safeHeight = pillHeightDp.coerceIn(44, 64)
-    val safeWidth = pillWidthDp.coerceIn(180, 280)
+    val safeWidth = pillWidthDp.coerceIn(252, 296)
     val safeBottom = bottomOffsetDp.coerceIn(8, 56)
     val capsuleShape = remember(safeHeight) { RoundedCornerShape((safeHeight / 2f).dp) }
     val glassBg = remember(tokens.isDark) {
@@ -639,7 +643,7 @@ fun RefractiveLiquidBottomBar(
     }
 
     var isDraggingPill by remember { mutableStateOf(false) }
-    var dragFraction by remember { mutableFloatStateOf(selectedTab.coerceAtMost(3).toFloat()) }
+    var dragFraction by remember { mutableFloatStateOf(selectedTab.coerceAtMost(maxPrimaryIdx).toFloat()) }
 
     Box(
         modifier = modifier
@@ -649,10 +653,10 @@ fun RefractiveLiquidBottomBar(
         contentAlignment = Alignment.Center
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left: 4-tab Primary Liquid Glass Pill
+            // Left: 5-tab Primary Liquid Glass Pill
             BoxWithConstraints(
                 modifier = applyGlassSurface(
                     Modifier
@@ -663,8 +667,8 @@ fun RefractiveLiquidBottomBar(
             ) {
                 val tabWidth = maxWidth / primaryItems.size
                 val tabWidthPx = with(density) { tabWidth.toPx() }
-                val activeFraction = (if (isDraggingPill) dragFraction else tabProgress.coerceIn(0f, 3f))
-                val pillFade = if (isDraggingPill) 1f else (1f - (tabProgress - 3f).coerceIn(0f, 1f))
+                val activeFraction = (if (isDraggingPill) dragFraction else tabProgress.coerceIn(0f, maxPrimaryIdx.toFloat()))
+                val pillFade = if (isDraggingPill) 1f else (1f - (tabProgress - maxPrimaryIdx.toFloat()).coerceIn(0f, 1f))
                 val pillScale by animateFloatAsState(
                     targetValue = if (isDraggingPill) 1.08f else 1f,
                     animationSpec = spring(
@@ -786,8 +790,8 @@ fun RefractiveLiquidBottomBar(
             }
 
             // Right: Detached Circular Settings Island
-            val isSettingsSelected = selectedTab == 4
-            val settingsActiveFrac = if (isDraggingPill) 0f else (tabProgress - 3f).coerceIn(0f, 1f)
+            val isSettingsSelected = selectedTab == settingsTabIdx
+            val settingsActiveFrac = if (isDraggingPill) 0f else (tabProgress - maxPrimaryIdx.toFloat()).coerceIn(0f, 1f)
             val circleScale by animateFloatAsState(
                 targetValue = if (isSettingsSelected) 1.07f else 1f,
                 animationSpec = spring(
@@ -811,7 +815,7 @@ fun RefractiveLiquidBottomBar(
                 ).clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
-                ) { onSelect(4) },
+                ) { onSelect(settingsTabIdx) },
                 contentAlignment = Alignment.Center
             ) {
                 if (settingsActiveFrac > 0.02f) {

@@ -111,7 +111,7 @@ fun ScheduleShareAndCalendarDialog(
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { showQrDialog = true }
+                .clip(RoundedCornerShape(16.dp)).clickable { showQrDialog = true }
         ) {
             Row(
                 modifier = Modifier
@@ -260,7 +260,7 @@ fun ScheduleShareAndCalendarDialog(
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { showTokenSection = !showTokenSection }
+                .clip(RoundedCornerShape(12.dp)).clickable { showTokenSection = !showTokenSection }
         ) {
             Row(
                 modifier = Modifier
@@ -293,7 +293,12 @@ fun ScheduleShareAndCalendarDialog(
                     ) {
                         OutlinedButton(
                             onClick = {
-                                val shareMsg = ScheduleShareCodec.encodeToShareMessage(courses)
+                                val st = com.snut.assistant.data.SessionStore(context)
+                        val shareMsg = ScheduleShareCodec.encodeToShareMessage(
+                            courses = courses,
+                            currentTeachingWeek = st.currentTeachingWeek,
+                            semesterStartMondayMillis = st.semesterStartMondayMillis
+                        )
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 cm?.setPrimaryClip(ClipData.newPlainText("陕理工助手课表口令", shareMsg))
                                 isError = false
@@ -352,9 +357,10 @@ fun ScheduleShareAndCalendarDialog(
                     OutlinedButton(
                         enabled = tokenInput.isNotBlank(),
                         onClick = {
-                            ScheduleShareCodec.decodeFromText(tokenInput).fold(
-                                onSuccess = { list ->
-                                    onImportCourses(list, false)
+                            ScheduleShareCodec.decodePayloadFromText(tokenInput).fold(
+                                onSuccess = { payload ->
+                                    ScheduleShareCodec.applyTeachingWeekIfPresent(context, payload, forceOverwrite = false)
+                                    onImportCourses(payload.courses, false)
                                     onDismiss()
                                 },
                                 onFailure = {
@@ -371,9 +377,10 @@ fun ScheduleShareAndCalendarDialog(
                     Button(
                         enabled = tokenInput.isNotBlank(),
                         onClick = {
-                            ScheduleShareCodec.decodeFromText(tokenInput).fold(
-                                onSuccess = { list ->
-                                    onImportCourses(list, true)
+                            ScheduleShareCodec.decodePayloadFromText(tokenInput).fold(
+                                onSuccess = { payload ->
+                                    ScheduleShareCodec.applyTeachingWeekIfPresent(context, payload, forceOverwrite = true)
+                                    onImportCourses(payload.courses, true)
                                     onDismiss()
                                 },
                                 onFailure = {
@@ -393,8 +400,10 @@ fun ScheduleShareAndCalendarDialog(
                         enabled = tokenInput.isNotBlank(),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
                         onClick = {
-                            ScheduleShareCodec.decodeFromText(tokenInput).fold(
-                                onSuccess = { list ->
+                            ScheduleShareCodec.decodePayloadFromText(tokenInput).fold(
+                                onSuccess = { payload ->
+                                    ScheduleShareCodec.applyTeachingWeekIfPresent(context, payload, forceOverwrite = false)
+                                    val list = payload.courses
                                     isError = false
                                     feedbackMsg = null
                                     friendCoursesForCompare = list
@@ -487,7 +496,7 @@ private fun CommonFreeSlotsDialog(
                     Surface(
                         color = Color(0xFFF1F5F9),
                         shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.clickable { if (week > 1) week-- }
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { if (week > 1) week-- }
                     ) {
                         Text(" ‹ ", fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
                     }
@@ -495,7 +504,7 @@ private fun CommonFreeSlotsDialog(
                     Surface(
                         color = Color(0xFFF1F5F9),
                         shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.clickable { if (week < 20) week++ }
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { if (week < 20) week++ }
                     ) {
                         Text(" › ", fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
                     }
@@ -668,7 +677,7 @@ fun HolidayPickerDialog(
                             color = if (sel) snut.accent else snut.cardBg,
                             shape = RoundedCornerShape(999.dp),
                             border = BorderStroke(0.7.dp, if (sel) snut.accent else snut.cardBorder),
-                            modifier = Modifier.clickable { customTitle = preset }
+                            modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable { customTitle = preset }
                         ) {
                             Text(
                                 text = preset,
@@ -746,7 +755,7 @@ fun HolidayPickerDialog(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable {
+                        .clip(RoundedCornerShape(10.dp)).clickable {
                             onSelectHoliday("")
                             onDismiss()
                         }
@@ -780,7 +789,7 @@ fun HolidayPickerDialog(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
+                            .clip(RoundedCornerShape(14.dp)).clickable {
                                 onSelectHoliday(item.key)
                                 onDismiss()
                             }

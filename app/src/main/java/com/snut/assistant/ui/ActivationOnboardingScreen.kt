@@ -271,7 +271,7 @@ fun OnboardingGuideDialog(
                             color = if (isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.72f),
                             shape = RoundedCornerShape(999.dp),
                             border = BorderStroke(0.7.dp, if (isDark) Color.White.copy(alpha = 0.16f) else Color(0xFFE2E8F0)),
-                            modifier = Modifier.clickable { onDismiss() }
+                            modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable { onDismiss() }
                         ) {
                             Text(
                                 text = "关闭",
@@ -386,7 +386,7 @@ fun OnboardingGuideDialog(
                                 border = BorderStroke(0.8.dp, if (isDark) Color.White.copy(alpha = 0.16f) else Color(0xFFE2E8F0)),
                                 modifier = Modifier
                                     .height(50.dp)
-                                    .clickable {
+                                    .clip(RoundedCornerShape(999.dp)).clickable {
                                         scope.launch { pagerState.animateScrollToPage(currentPage - 1) }
                                     }
                             ) {
@@ -893,9 +893,20 @@ private fun OobeExperiencePage(
             }
             OobeStaggeredReveal(isActive = isActive, delayMillis = 380) {
                 OobeGlassFeatureRow(
+                    icon = "🏝️",
+                    title = "实况灵动胶囊 · 快递取件码识别",
+                    subtitle = "适配 Android 16+ 原生实况胶囊，顶部一眼看上下课倒计时与待取件数；独立「待办/快递」页本机离线识别近 5 天取件码并同步桌面小部件。",
+                    accent = accent,
+                    isDark = isDark,
+                    textPrimary = textPrimary,
+                    textSecondary = textSecondary
+                )
+            }
+            OobeStaggeredReveal(isActive = isActive, delayMillis = 450) {
+                OobeGlassFeatureRow(
                     icon = "📱",
-                    title = "学习通红点联动 · 4 款桌面小部件",
-                    subtitle = "课程右上角红点直看学习通未交作业；多款桌面小部件每节课下课自动静默刷新。",
+                    title = "学习通红点联动 · 5 款桌面小部件",
+                    subtitle = "课程右上角红点直看学习通未交作业；5 款深浅色桌面小部件自动静默刷新，支持一键核销待办与快递。",
                     accent = accent,
                     isDark = isDark,
                     textPrimary = textPrimary,
@@ -1148,7 +1159,7 @@ private fun OobePermissionItem(
             Surface(
                 shape = RoundedCornerShape(999.dp),
                 color = if (granted) Color(0xFF10B981).copy(alpha = 0.16f) else accent.copy(alpha = 0.14f),
-                modifier = Modifier.clickable { onAction() }
+                modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable { onAction() }
             ) {
                 Text(
                     text = if (granted) "✓ 已开启" else "去开启",
@@ -1222,7 +1233,7 @@ private fun OobeReadyAgreementPage(
                 Text(
                     text = "1. 本软件为学生个人开源学习作品，未获得陕西理工大学或超星学习通官方授权，仅供个人学习研究使用。\n" +
                         "2. 为保护学校服务器与你的个人账号，软件内置教务（默认 2 次/小时）与学习通（默认 5 次/小时）限流保护，请勿短时间高频刷新。\n" +
-                        "3. 所有账号与学习数据均加密保存在本机，不上传任何个人隐私；仅上传匿名随机 ID 与版本号用于统计装机量。",
+                        "3. 所有账号与学习数据均加密保存在本机，不上传任何个人隐私；可选的短信读取权限仅在本机离线识别近 5 天快递取件码，绝不上传短信内容；仅上传匿名随机 ID 与版本号用于统计装机量。",
                     fontSize = 12.sp,
                     lineHeight = 19.sp,
                     color = textSecondary

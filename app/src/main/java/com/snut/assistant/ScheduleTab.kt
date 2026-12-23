@@ -442,7 +442,7 @@ internal fun ScheduleTab(
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clickable {
+                                    .clip(RoundedCornerShape(12.dp)).clickable {
                                         haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                                         showWeekPickerDialog = false
                                         pagerScope.launch { pagerState.animateScrollToPage((w - 1).coerceIn(0, 24)) }
@@ -737,6 +737,7 @@ internal fun ScheduleTab(
         val remTokens = LocalSnutColors.current
         var classMin by remember { mutableIntStateOf(remStore.classRemindMinutesBefore) }
         var persistentOn by remember { mutableStateOf(remStore.persistentNextClassNotice) }
+        var liveIslandOn by remember { mutableStateOf(remStore.liveIslandEnabled) }
         var autoMuteOn by remember { mutableStateOf(remStore.autoMuteInClass) }
         var showCustomMin by remember { mutableStateOf(false) }
         var customMinText by remember { mutableStateOf(classMin.toString()) }
@@ -772,7 +773,7 @@ internal fun ScheduleTab(
                             border = BorderStroke(if (sel) 1.dp else 0.6.dp, if (sel) remTokens.accent else remTokens.cardBorder),
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable {
+                                .clip(RoundedCornerShape(999.dp)).clickable {
                                     classMin = mins
                                     remStore.classRemindMinutesBefore = mins
                                     remScope.launch { com.snut.assistant.notification.ReminderScheduler.rescheduleAll(scheduleContext) }
@@ -817,25 +818,85 @@ internal fun ScheduleTab(
             }
 
             SnutSheetGroup(title = "智能辅助") {
+                if (com.snut.assistant.notification.PersistentNextClassNotifier.isLiveUpdatesSupported()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "🏝️ 实况胶囊 / 灵动岛",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = remTokens.textPrimary
+                            )
+                            Text(
+                                text = "今日有课或待取快递时自动上岛（12m下·2件），次日0点刷新",
+                                fontSize = 11.sp,
+                                color = remTokens.textSecondary
+                            )
+                        }
+                        Switch(
+                            checked = liveIslandOn,
+                            onCheckedChange = { enabled ->
+                                liveIslandOn = enabled
+                                remStore.liveIslandEnabled = enabled
+                                com.snut.assistant.notification.PersistentNextClassNotifier.sync(scheduleContext, courses)
+                            }
+                        )
+                    }
+                    if (liveIslandOn) {
+                        val liveAllowed = com.snut.assistant.notification.PersistentNextClassNotifier.canPostLiveUpdates(scheduleContext)
+                        Surface(
+                            color = if (liveAllowed) Color(0x1A16A34A) else remTokens.accentSoft,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    com.snut.assistant.notification.PersistentNextClassNotifier.openLiveUpdatesSettings(scheduleContext)
+                                }
+                        ) {
+                            Text(
+                                text = if (liveAllowed) {
+                                    "🏝️ 实况胶囊（Live Updates）权限已就绪 · 点击管理 ›"
+                                } else {
+                                    "🏝️ 点此开启「实况更新 / 灵动胶囊」权限，让课程与快递直接上岛 ›"
+                                },
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (liveAllowed) Color(0xFF15803D) else remTokens.accent,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                    Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(remTokens.divider))
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("通知栏常驻「下一节课 + 待办」", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = remTokens.textPrimary)
-                        Text("下拉通知栏随时看下节教室与首条待办（静音）", fontSize = 11.sp, color = remTokens.textSecondary)
+                        Text(
+                            text = "📌 通知栏常驻「下一节课 + 快递」",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = remTokens.textPrimary
+                        )
+                        Text(
+                            text = "下拉通知栏静音常驻查看下节教室、待办与取件码（不上岛）",
+                            fontSize = 11.sp,
+                            color = remTokens.textSecondary
+                        )
                     }
                     Switch(
                         checked = persistentOn,
                         onCheckedChange = { enabled ->
                             persistentOn = enabled
                             remStore.persistentNextClassNotice = enabled
-                            if (enabled) {
-                                com.snut.assistant.notification.PersistentNextClassNotifier.sync(scheduleContext, courses)
-                            } else {
-                                com.snut.assistant.notification.PersistentNextClassNotifier.cancel(scheduleContext)
-                            }
+                            com.snut.assistant.notification.PersistentNextClassNotifier.sync(scheduleContext, courses)
                         }
                     )
                 }
@@ -878,6 +939,173 @@ internal fun ScheduleTab(
     val shortDays = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
     val tileTextColors = tokens.courseAccentPalette
     val tileBgColors = tokens.courseBgPalette
+    var showQuickActionsSheet by remember { mutableStateOf(false) }
+    var scheduleCompactMode by remember { mutableStateOf(SessionStore(scheduleContext).scheduleCompactMode) }
+    // Aggregate total & completed class sessions (节/次) across all rooms/time slots sharing the same course name
+    val unifiedCourseSessionsByName = remember(displayCourses, currentTeachingWeek, todayIso, nowMinutes, isSummerSchedule) {
+        displayCourses.groupBy { it.name.trim() }.mapValues { (_, list) ->
+            // Deduplicate by (week, dayOfWeek, startSection) -> endMinutes
+            val sessions = linkedMapOf<Triple<Int, Int, Int>, Int>()
+            for (c in list) {
+                val endMin = SnutScheduleClock.slot(c.endSection, isSummerSchedule).endMinutesOfDay
+                for (w in 1..25) {
+                    if (WeekUtils.isCourseActiveInWeek(c.weeksText, w)) {
+                        val key = Triple(w, c.dayOfWeek, c.startSection)
+                        val prev = sessions[key]
+                        if (prev == null || endMin > prev) sessions[key] = endMin
+                    }
+                }
+            }
+            val total = sessions.size
+            val done = sessions.entries.count { (k, endMin) ->
+                val (w, d, _) = k
+                w < currentTeachingWeek ||
+                    (w == currentTeachingWeek && (d < todayIso || (d == todayIso && nowMinutes >= endMin)))
+            }
+            done to total
+        }
+    }
+
+    if (showQuickActionsSheet) {
+        val friendLiveForSheet = remember(activeFriend, currentTeachingWeek, isSummerSchedule, nowMinutes) {
+            activeFriend?.let { FriendScheduleStore.computeLiveStatus(it, currentTeachingWeek, isSummerSchedule) }
+        }
+        com.snut.assistant.ui.SnutSheetDialog(
+            title = "课表菜单",
+            subtitle = "切换页面布局模式与常用课表工具",
+            onDismiss = { showQuickActionsSheet = false }
+        ) {
+            // Mode Switcher: Compact Mode vs Classic Mode
+            com.snut.assistant.ui.SnutSheetGroup(title = "课表界面模式") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        color = if (scheduleCompactMode) tokens.accent else tokens.cardBg,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(0.8.dp, if (scheduleCompactMode) tokens.accent else tokens.cardBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp)).clickable {
+                                scheduleCompactMode = true
+                                SessionStore(scheduleContext).scheduleCompactMode = true
+                            }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "✨ 简洁模式",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (scheduleCompactMode) Color.White else tokens.textPrimary
+                            )
+                            Text(
+                                text = "功能折叠，视野最大",
+                                fontSize = 10.sp,
+                                color = if (scheduleCompactMode) Color.White.copy(alpha = 0.85f) else tokens.textSecondary
+                            )
+                        }
+                    }
+                    Surface(
+                        color = if (!scheduleCompactMode) tokens.accent else tokens.cardBg,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(0.8.dp, if (!scheduleCompactMode) tokens.accent else tokens.cardBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp)).clickable {
+                                scheduleCompactMode = false
+                                SessionStore(scheduleContext).scheduleCompactMode = false
+                            }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "📋 原模式",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (!scheduleCompactMode) Color.White else tokens.textPrimary
+                            )
+                            Text(
+                                text = "常驻快捷栏与悬浮按钮",
+                                fontSize = 10.sp,
+                                color = if (!scheduleCompactMode) Color.White.copy(alpha = 0.85f) else tokens.textSecondary
+                            )
+                        }
+                    }
+                }
+            }
+
+            val quickItems = listOf(
+                Triple("💕", "TA 课表", when {
+                    activeFriend == null -> "扫码互传 · 同屏叠加"
+                    friendLiveForSheet?.isFreeNow == true -> "${activeFriend.emoji}${activeFriend.name} 此刻没课"
+                    else -> "${activeFriend.emoji}${activeFriend.name} 正在上课"
+                }) to { showQuickActionsSheet = false; showFriendSheet = true },
+                Triple("🔔", "提醒与静音", "课前提醒 · 上课自动静音") to { showQuickActionsSheet = false; showScheduleRemindDialog = true },
+                Triple("🎨", "壁纸与外观", "自定义背景 · 透明度") to { showQuickActionsSheet = false; showAppearanceDialog = true },
+                Triple("📤", "导入/出", "二维码 · 高清长图 · 日历") to { showQuickActionsSheet = false; showShareCalendarDialog = true },
+                Triple("📌", "桌面小部件", "5 款深浅色小部件一键加") to { showQuickActionsSheet = false; showWidgetPinDialog = true },
+                Triple("🍜", "今天吃什么", "随机转盘解决选择困难") to { showQuickActionsSheet = false; showLunchPickerDialog = true },
+                Triple("🪙", "幸运硬币", "犹豫不决抛一枚硬币") to { showQuickActionsSheet = false; showCoinFlipDialog = true }
+            )
+            quickItems.chunked(2).forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    rowItems.forEach { (meta, action) ->
+                        val (emoji, title, sub) = meta
+                        Surface(
+                            color = tokens.surfaceMuted,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(0.7.dp, tokens.cardBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp)).clickable {
+                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                    action()
+                                }
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(emoji, fontSize = 15.sp)
+                                    Text(
+                                        text = title,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = tokens.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = sub,
+                                    fontSize = 10.5.sp,
+                                    color = tokens.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    if (rowItems.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
 
     editingCourse?.let { target ->
         val matchingPendingHw = remember(assignments, target.name) {
@@ -891,6 +1119,7 @@ internal fun ScheduleTab(
         CourseEditorDialog(
             initial = target,
             pendingAssignments = matchingPendingHw,
+            unifiedSessionProgress = unifiedCourseSessionsByName[target.name.trim()],
             onDismiss = { editingCourse = null },
             onSave = {
                 editingCourse = null
@@ -971,7 +1200,7 @@ internal fun ScheduleTab(
                     Surface(
                         color = tokens.accentSoft,
                         shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.clickable { onSetTeachingWeek(viewWeek) }
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onSetTeachingWeek(viewWeek) }
                     ) {
                         Text(
                             text = "设为本周",
@@ -993,7 +1222,7 @@ internal fun ScheduleTab(
                     color = tokens.cardBg,
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(0.7.dp, tokens.cardBorder),
-                    modifier = Modifier.clickable {
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
                         onRefreshWeather()
                         showWeatherDialog = true
                     }
@@ -1017,7 +1246,7 @@ internal fun ScheduleTab(
                     color = tokens.accentSoft,
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(0.7.dp, if (tokens.isDark) Color(0x4438BDF8) else Color(0xFFBFDBFE)),
-                    modifier = Modifier.clickable { showWeekPickerDialog = true }
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { showWeekPickerDialog = true }
                 ) {
                     Text(
                         text = "📅 选周",
@@ -1045,12 +1274,30 @@ internal fun ScheduleTab(
                 ) {
                     Icon(Icons.Default.Add, contentDescription = "添课", modifier = Modifier.size(19.dp), tint = tokens.textPrimary)
                 }
-                IconButton(
-                    onClick = onSyncNow,
-                    enabled = !isSyncing,
-                    modifier = Modifier.size(30.dp)
+                Surface(
+                    color = tokens.accentSoft,
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(0.7.dp, tokens.accent.copy(alpha = 0.4f)),
+                    modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable(enabled = !isSyncing) { onSyncNow() }
                 ) {
-                    Icon(Icons.Default.Refresh, contentDescription = "同步", modifier = Modifier.size(18.dp), tint = tokens.accent)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = "刷新课表",
+                            modifier = Modifier.size(13.dp),
+                            tint = tokens.accent
+                        )
+                        Text(
+                            text = if (isSyncing) "刷新中" else "刷新",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = tokens.accent
+                        )
+                    }
                 }
             }
         }
@@ -1070,7 +1317,7 @@ internal fun ScheduleTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 4.dp)
-                .clickable {
+                .clip(RoundedCornerShape(14.dp)).clickable {
                     if (inProgressCourse == null && todayRemaining.isEmpty() && upcomingExamWithin14Days != null) {
                         showExamSeatDialog = upcomingExamWithin14Days.first
                     } else {
@@ -1249,7 +1496,7 @@ internal fun ScheduleTab(
                     Surface(
                         color = if (filterByWeek) tokens.surfaceMuted else tokens.accentSoft,
                         shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.clickable {
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
                             haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                             filterByWeek = !filterByWeek
                         }
@@ -1282,106 +1529,137 @@ internal fun ScheduleTab(
             }
         }
 
-        // Prominent Quick-Action Row: TA Schedule Live Capsule, Widget Pin, Lunch Picker & Coin Flip
+        // Classic mode: show 4-button top quick-action row; Compact mode: only show thin TA live strip if a friend is saved
         val friendLive = remember(activeFriend, currentTeachingWeek, isSummerSchedule, nowMinutes) {
             activeFriend?.let { FriendScheduleStore.computeLiveStatus(it, currentTeachingWeek, isSummerSchedule) }
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            val isFree = activeFriend != null && friendLive?.isFreeNow == true
+        if (!scheduleCompactMode) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                val isFree = activeFriend != null && friendLive?.isFreeNow == true
+                Surface(
+                    color = if (isFree) {
+                        if (tokens.isDark) Color(0x2810B981) else Color(0xFFECFDF5)
+                    } else {
+                        if (tokens.isDark) Color(0x28F43F5E) else Color(0xFFFFF1F2)
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(
+                        0.8.dp,
+                        if (isFree) Color(0xFF10B981).copy(alpha = 0.45f) else Color(0xFFF43F5E).copy(alpha = 0.4f)
+                    ),
+                    modifier = Modifier
+                        .weight(1.25f)
+                        .clip(RoundedCornerShape(10.dp)).clickable {
+                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            showFriendSheet = true
+                        }
+                ) {
+                    val label = when {
+                        activeFriend == null -> "💕 TA课表"
+                        friendLive?.isFreeNow == true -> "${activeFriend.emoji}${activeFriend.name} 没课"
+                        else -> "${activeFriend.emoji}${activeFriend.name} 上课中"
+                    }
+                    Text(
+                        text = label,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isFree) Color(0xFF059669) else Color(0xFFE11D48),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(vertical = 5.dp, horizontal = 4.dp)
+                    )
+                }
+                Surface(
+                    color = if (tokens.isDark) Color(0x2838BDF8) else Color(0xFFEFF6FF),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(0.8.dp, if (tokens.isDark) Color(0x5538BDF8) else Color(0xFFBFDBFE)),
+                    modifier = Modifier
+                        .weight(0.95f)
+                        .clip(RoundedCornerShape(10.dp)).clickable { showWidgetPinDialog = true }
+                ) {
+                    Text(
+                        text = "📌 小部件",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (tokens.isDark) Color(0xFF7DD3FC) else Color(0xFF1D4ED8),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(vertical = 5.dp, horizontal = 4.dp)
+                    )
+                }
+                Surface(
+                    color = if (tokens.isDark) Color(0x28F59E0B) else Color(0xFFFFFBEB),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(0.8.dp, if (tokens.isDark) Color(0x55FBBF24) else Color(0xFFFDE68A)),
+                    modifier = Modifier
+                        .weight(1.0f)
+                        .clip(RoundedCornerShape(10.dp)).clickable { showLunchPickerDialog = true }
+                ) {
+                    Text(
+                        text = "🍜 吃什么",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (tokens.isDark) Color(0xFFFCD34D) else Color(0xFFB45309),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(vertical = 5.dp, horizontal = 4.dp)
+                    )
+                }
+                Surface(
+                    color = if (tokens.isDark) Color(0x288B5CF6) else Color(0xFFF5F3FF),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(0.8.dp, if (tokens.isDark) Color(0x55A78BFA) else Color(0xFFDDD6FE)),
+                    modifier = Modifier
+                        .weight(0.85f)
+                        .clip(RoundedCornerShape(10.dp)).clickable { showCoinFlipDialog = true }
+                ) {
+                    Text(
+                        text = "🪙 硬币",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (tokens.isDark) Color(0xFFC4B5FD) else Color(0xFF6D28D9),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(vertical = 5.dp, horizontal = 4.dp)
+                    )
+                }
+            }
+        } else if (activeFriend != null && !viewingFriendOnly) {
+            val isFree = friendLive?.isFreeNow == true
             Surface(
                 color = if (isFree) {
-                    if (tokens.isDark) Color(0x2810B981) else Color(0xFFECFDF5)
+                    if (tokens.isDark) Color(0x2410B981) else Color(0xFFECFDF5)
                 } else {
-                    if (tokens.isDark) Color(0x28F43F5E) else Color(0xFFFFF1F2)
+                    if (tokens.isDark) Color(0x24F43F5E) else Color(0xFFFFF1F2)
                 },
                 shape = RoundedCornerShape(10.dp),
                 border = BorderStroke(
-                    0.8.dp,
-                    if (isFree) Color(0xFF10B981).copy(alpha = 0.45f) else Color(0xFFF43F5E).copy(alpha = 0.4f)
+                    0.7.dp,
+                    if (isFree) Color(0xFF10B981).copy(alpha = 0.4f) else Color(0xFFF43F5E).copy(alpha = 0.35f)
                 ),
                 modifier = Modifier
-                    .weight(1.25f)
-                    .clickable {
-                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                        showFriendSheet = true
-                    }
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 2.dp)
+                    .clip(RoundedCornerShape(10.dp)).clickable { showFriendSheet = true }
             ) {
-                val label = when {
-                    activeFriend == null -> "💕 TA课表"
-                    friendLive?.isFreeNow == true -> "${activeFriend.emoji}${activeFriend.name} 没课"
-                    else -> "${activeFriend.emoji}${activeFriend.name} 上课中"
-                }
                 Text(
-                    text = label,
+                    text = if (isFree) "${activeFriend.emoji} ${activeFriend.name} 此刻没课 · 点此查看共同空档或叠加" else "${activeFriend.emoji} ${activeFriend.name} 正在上课 · 点此查看 TA 课表",
                     fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     color = if (isFree) Color(0xFF059669) else Color(0xFFE11D48),
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(vertical = 5.dp, horizontal = 4.dp)
-                )
-            }
-            Surface(
-                color = if (tokens.isDark) Color(0x2838BDF8) else Color(0xFFEFF6FF),
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(0.8.dp, if (tokens.isDark) Color(0x5538BDF8) else Color(0xFFBFDBFE)),
-                modifier = Modifier
-                    .weight(0.95f)
-                    .clickable { showWidgetPinDialog = true }
-            ) {
-                Text(
-                    text = "📌 小部件",
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (tokens.isDark) Color(0xFF7DD3FC) else Color(0xFF1D4ED8),
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(vertical = 5.dp, horizontal = 4.dp)
-                )
-            }
-            Surface(
-                color = if (tokens.isDark) Color(0x28F59E0B) else Color(0xFFFFFBEB),
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(0.8.dp, if (tokens.isDark) Color(0x55FBBF24) else Color(0xFFFDE68A)),
-                modifier = Modifier
-                    .weight(1.0f)
-                    .clickable { showLunchPickerDialog = true }
-            ) {
-                Text(
-                    text = "🍜 吃什么",
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (tokens.isDark) Color(0xFFFCD34D) else Color(0xFFB45309),
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(vertical = 5.dp, horizontal = 4.dp)
-                )
-            }
-            Surface(
-                color = if (tokens.isDark) Color(0x288B5CF6) else Color(0xFFF5F3FF),
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(0.8.dp, if (tokens.isDark) Color(0x55A78BFA) else Color(0xFFDDD6FE)),
-                modifier = Modifier
-                    .weight(0.85f)
-                    .clickable { showCoinFlipDialog = true }
-            ) {
-                Text(
-                    text = "🪙 硬币",
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (tokens.isDark) Color(0xFFC4B5FD) else Color(0xFF6D28D9),
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(vertical = 5.dp, horizontal = 4.dp)
+                    modifier = Modifier.padding(vertical = 4.5.dp, horizontal = 8.dp)
                 )
             }
         }
@@ -1393,7 +1671,7 @@ internal fun ScheduleTab(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 10.dp, vertical = 2.dp)
-                    .clickable { viewingFriendOnly = false }
+                    .clip(RoundedCornerShape(10.dp)).clickable { viewingFriendOnly = false }
             ) {
                 Text(
                     text = "👀 正在浏览 ${activeFriend.emoji} ${activeFriend.name} 的课表 · 点此切回我的课表",
@@ -1402,40 +1680,6 @@ internal fun ScheduleTab(
                     color = Color(0xFFE11D48),
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(vertical = 5.dp, horizontal = 8.dp)
-                )
-            }
-        }
-
-        if (pendingHwByCourse.isNotEmpty()) {
-            val totalPendingHw = pendingHwByCourse.values.sum()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .background(Color(0xFFEF4444), CircleShape)
-                        .padding(horizontal = 5.dp, vertical = 1.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (totalPendingHw > 9) "9+" else "$totalPendingHw",
-                        fontSize = 8.sp,
-                        lineHeight = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                }
-                Text(
-                    text = "课程右上角红点 = 该课程未交学习通作业数，点击课程可查看",
-                    fontSize = 10.5.sp,
-                    color = tokens.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -1921,12 +2165,7 @@ internal fun ScheduleTab(
                                         if (hwCourse.isNotBlank() && (hwCourse.contains(cNorm) || cNorm.contains(hwCourse))) cnt else 0
                                     }
                                 }
-                                val (weekDone, weekTotal) = remember(course.weeksText, currentTeachingWeek) {
-                                    val activeW = (1..25).filter { w -> WeekUtils.isCourseActiveInWeek(course.weeksText, w) }
-                                    val doneW = activeW.count { it < currentTeachingWeek }
-                                    doneW to activeW.size
-                                }
-                                val weekPct = if (weekTotal > 0) (weekDone.toFloat() / weekTotal.toFloat()).coerceIn(0f, 1f) else 0f
+                                val (sessionsDone, sessionsTotal) = unifiedCourseSessionsByName[course.name.trim()] ?: (0 to 0)
                                 // Sleek left accent bar (micro-gloss card depth, zero blur cost)
                                 Box(
                                     modifier = Modifier
@@ -1935,7 +2174,7 @@ internal fun ScheduleTab(
                                         .width(2.5.dp)
                                         .background(accent.copy(alpha = if (isLiveNow) 0.95f else 0.55f))
                                 )
-                                // Bottom progress indicator: live class progress when in session, else semester completion progress
+                                // Bottom progress bar ONLY for the live class currently in session (semester progress shown as text inside card)
                                 if (isLiveNow) {
                                     Box(
                                         modifier = Modifier
@@ -1944,30 +2183,11 @@ internal fun ScheduleTab(
                                             .height(2.5.dp)
                                             .background(tokens.accent)
                                     )
-                                } else if (weekTotal > 0) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.BottomStart)
-                                            .fillMaxWidth()
-                                            .height(2.dp)
-                                            .background(accent.copy(alpha = 0.14f))
-                                    ) {
-                                        if (weekPct > 0f) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxHeight()
-                                                    .fillMaxWidth(weekPct)
-                                                    .background(
-                                                        if (weekDone >= weekTotal) Color(0xFF10B981) else accent.copy(alpha = 0.65f)
-                                                    )
-                                            )
-                                        }
-                                    }
                                 }
                                 Column(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .padding(start = 5.dp, end = 3.dp, top = 3.dp, bottom = 4.dp),
+                                        .padding(start = 5.dp, end = 3.dp, top = 3.dp, bottom = 3.dp),
                                     verticalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -1981,30 +2201,30 @@ internal fun ScheduleTab(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = if (hwBadgeCount > 0) Modifier.padding(end = 13.dp) else Modifier
                                         )
-                                        if (span >= 2) {
-                                            val metaText = buildString {
-                                                if (course.teacher.isNotBlank()) append(course.teacher)
-                                                if (weekTotal > 0) {
-                                                    if (isNotEmpty()) append(" · ")
-                                                    append(if (weekDone >= weekTotal) "已结课" else "$weekDone/${weekTotal}周")
-                                                }
-                                            }
-                                            if (metaText.isNotBlank()) {
-                                                Text(
-                                                    text = metaText,
-                                                    fontSize = 7.8.sp,
-                                                    lineHeight = 9.5.sp,
-                                                    color = if (weekTotal > 0 && weekDone >= weekTotal) {
-                                                        if (tokens.isDark) Color(0xFF6EE7B7) else Color(0xFF059669)
-                                                    } else if (tokens.isDark) {
-                                                        Color(0xFFCBD5E1)
-                                                    } else {
-                                                        Color(0xFF475569)
-                                                    },
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
+                                        if (course.teacher.isNotBlank() && span >= 2) {
+                                            Text(
+                                                text = course.teacher,
+                                                fontSize = 7.8.sp,
+                                                lineHeight = 9.5.sp,
+                                                color = if (tokens.isDark) Color(0xFFCBD5E1) else Color(0xFF475569),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        if (sessionsTotal > 0 && span >= 2) {
+                                            Text(
+                                                text = if (sessionsDone >= sessionsTotal) "已结课" else "已上$sessionsDone/${sessionsTotal}节",
+                                                fontSize = 7.6.sp,
+                                                lineHeight = 9.0.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (sessionsDone >= sessionsTotal) {
+                                                    if (tokens.isDark) Color(0xFF6EE7B7) else Color(0xFF059669)
+                                                } else {
+                                                    accent.copy(alpha = 0.88f)
+                                                },
+                                                maxLines = 2,
+                                                softWrap = true
+                                            )
                                         }
                                     }
                                     if (course.location.isNotBlank() || extraCount > 0) {
@@ -2162,80 +2382,110 @@ internal fun ScheduleTab(
                 targetValue = if (snutSessionExpired) 156.dp else 94.dp,
                 label = "scheduleFabOffset"
             )
+            // Floating bottom-right controls: Compact mode shows single "☰ 菜单", Classic mode shows 提醒/壁纸/导出 + 菜单
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 22.dp, bottom = fabBottomOffset),
+                    .padding(end = 20.dp, bottom = fabBottomOffset),
                 verticalArrangement = Arrangement.spacedBy(9.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                if (!scheduleCompactMode) {
+                    Surface(
+                        color = if (tokens.isDark) Color(0xE61A2640) else Color.White.copy(alpha = 0.94f),
+                        shape = CircleShape,
+                        shadowElevation = 6.dp,
+                        border = BorderStroke(1.dp, if (tokens.isDark) Color(0x55F59E0B) else Color(0xFFFDE68A)),
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape).clickable { showScheduleRemindDialog = true }
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text("🔔", fontSize = 14.sp, lineHeight = 15.sp)
+                            Text(
+                                text = "提醒设置",
+                                fontSize = 7.5.sp,
+                                lineHeight = 8.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (tokens.isDark) Color(0xFFFCD34D) else Color(0xFFD97706),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                    Surface(
+                        color = if (tokens.isDark) Color(0xE61A2640) else Color.White.copy(alpha = 0.94f),
+                        shape = CircleShape,
+                        shadowElevation = 6.dp,
+                        border = BorderStroke(1.dp, if (tokens.isDark) Color(0x55A78BFA) else Color(0xFFDDD6FE)),
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape).clickable { showAppearanceDialog = true }
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text("🎨", fontSize = 14.sp, lineHeight = 15.sp)
+                            Text(
+                                text = "壁纸",
+                                fontSize = 8.5.sp,
+                                lineHeight = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (tokens.isDark) Color(0xFFC4B5FD) else Color(0xFF6D28D9)
+                            )
+                        }
+                    }
+                    Surface(
+                        color = if (tokens.isDark) Color(0xE61A2640) else Color.White.copy(alpha = 0.94f),
+                        shape = CircleShape,
+                        shadowElevation = 6.dp,
+                        border = BorderStroke(1.dp, if (tokens.isDark) Color(0x5538BDF8) else Color(0xFFBFDBFE)),
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape).clickable { showShareCalendarDialog = true }
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text("📤", fontSize = 15.sp, lineHeight = 16.sp)
+                            Text(
+                                text = "导入/出",
+                                fontSize = 8.sp,
+                                lineHeight = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = tokens.accent
+                            )
+                        }
+                    }
+                }
                 Surface(
-                    color = if (tokens.isDark) Color(0xE61A2640) else Color.White.copy(alpha = 0.94f),
+                    color = if (tokens.isDark) Color(0xEB1A2640) else Color.White.copy(alpha = 0.95f),
                     shape = CircleShape,
                     shadowElevation = 6.dp,
-                    border = BorderStroke(1.dp, if (tokens.isDark) Color(0x55F59E0B) else Color(0xFFFDE68A)),
+                    border = BorderStroke(1.dp, tokens.accent.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .size(46.dp)
-                        .clickable { showScheduleRemindDialog = true }
+                        .clip(CircleShape).clickable {
+                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            showQuickActionsSheet = true
+                        }
                 ) {
                     Column(
                         modifier = Modifier.fillMaxSize(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Text("🔔", fontSize = 14.sp, lineHeight = 15.sp)
+                        Text("☰", fontSize = 14.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, color = tokens.accent)
                         Text(
-                            text = "提醒设置",
-                            fontSize = 7.5.sp,
-                            lineHeight = 8.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (tokens.isDark) Color(0xFFFCD34D) else Color(0xFFD97706),
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-                Surface(
-                    color = if (tokens.isDark) Color(0xE61A2640) else Color.White.copy(alpha = 0.94f),
-                    shape = CircleShape,
-                    shadowElevation = 6.dp,
-                    border = BorderStroke(1.dp, if (tokens.isDark) Color(0x55A78BFA) else Color(0xFFDDD6FE)),
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clickable { showAppearanceDialog = true }
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text("🎨", fontSize = 14.sp, lineHeight = 15.sp)
-                        Text(
-                            text = "壁纸",
-                            fontSize = 8.5.sp,
-                            lineHeight = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (tokens.isDark) Color(0xFFC4B5FD) else Color(0xFF6D28D9)
-                        )
-                    }
-                }
-                Surface(
-                    color = if (tokens.isDark) Color(0xE61A2640) else Color.White.copy(alpha = 0.94f),
-                    shape = CircleShape,
-                    shadowElevation = 6.dp,
-                    border = BorderStroke(1.dp, if (tokens.isDark) Color(0x5538BDF8) else Color(0xFFBFDBFE)),
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clickable { showShareCalendarDialog = true }
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text("📤", fontSize = 15.sp, lineHeight = 16.sp)
-                        Text(
-                            text = "导出",
+                            text = "菜单",
                             fontSize = 8.5.sp,
                             lineHeight = 9.sp,
                             fontWeight = FontWeight.Bold,
@@ -2404,6 +2654,7 @@ private fun HomeHeroDashboard(
 internal fun CourseEditorDialog(
     initial: CourseEntity,
     pendingAssignments: List<AssignmentEntity> = emptyList(),
+    unifiedSessionProgress: Pair<Int, Int>? = null,
     onDismiss: () -> Unit,
     onSave: (CourseEntity) -> Unit,
     onDelete: (() -> Unit)?,
@@ -2426,7 +2677,13 @@ internal fun CourseEditorDialog(
     val formattedWeeksText = remember(selectedWeeks) {
         formatWeeksSetCompact(selectedWeeks)
     }
-    val activeWeeks = remember(selectedWeeks) { selectedWeeks.sorted() }
+    val (doneSessions, totalSessions) = remember(selectedWeeks, unifiedSessionProgress, initial.id, currentWeek) {
+        if (initial.id > 0L && unifiedSessionProgress != null && unifiedSessionProgress.second > 0) {
+            unifiedSessionProgress
+        } else {
+            selectedWeeks.count { it < currentWeek } to selectedWeeks.size
+        }
+    }
 
     com.snut.assistant.ui.SnutSheetDialog(
         title = if (initial.id > 0L) "编辑课程" else "添加课程",
@@ -2444,7 +2701,7 @@ internal fun CourseEditorDialog(
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .height(44.dp)
-                            .clickable { onDelete() }
+                            .clip(RoundedCornerShape(14.dp)).clickable { onDelete() }
                     ) {
                         Box(
                             modifier = Modifier.padding(horizontal = 14.dp),
@@ -2466,7 +2723,7 @@ internal fun CourseEditorDialog(
                         border = BorderStroke(0.7.dp, editorTokens.cardBorder),
                         modifier = Modifier
                             .height(44.dp)
-                            .clickable { onAddToCalendar() }
+                            .clip(RoundedCornerShape(14.dp)).clickable { onAddToCalendar() }
                     ) {
                         Box(
                             modifier = Modifier.padding(horizontal = 12.dp),
@@ -2504,13 +2761,11 @@ internal fun CourseEditorDialog(
             }
         }
     ) {
-        if (initial.id > 0L && activeWeeks.isNotEmpty()) {
-            val totalW = activeWeeks.size
-            val doneW = activeWeeks.count { it < currentWeek }
-            val remainW = activeWeeks.count { it >= currentWeek }
-            val pct = (doneW.toFloat() / totalW.toFloat()).coerceIn(0f, 1f)
+        if (initial.id > 0L && totalSessions > 0) {
+            val remainS = (totalSessions - doneSessions).coerceAtLeast(0)
+            val pct = (doneSessions.toFloat() / totalSessions.toFloat()).coerceIn(0f, 1f)
             Surface(
-                color = if (remainW == 0) {
+                color = if (remainS == 0) {
                     if (editorTokens.isDark) Color(0x2810B981) else Color(0xFFECFDF5)
                 } else {
                     editorTokens.accentSoft
@@ -2518,7 +2773,7 @@ internal fun CourseEditorDialog(
                 shape = RoundedCornerShape(14.dp),
                 border = BorderStroke(
                     0.7.dp,
-                    if (remainW == 0) Color(0xFF10B981).copy(alpha = 0.45f) else editorTokens.accent.copy(alpha = 0.3f)
+                    if (remainS == 0) Color(0xFF10B981).copy(alpha = 0.45f) else editorTokens.accent.copy(alpha = 0.3f)
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -2532,16 +2787,16 @@ internal fun CourseEditorDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "结课进度：已上 $doneW / 共 $totalW 周",
+                            text = "结课进度：已上 $doneSessions / 共 $totalSessions 节",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = editorTokens.textPrimary
                         )
                         Text(
-                            text = if (remainW == 0) "🎉 已结课" else "剩 $remainW 周",
+                            text = if (remainS == 0) "🎉 已结课" else "剩 $remainS 节",
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (remainW == 0) {
+                            color = if (remainS == 0) {
                                 if (editorTokens.isDark) Color(0xFF6EE7B7) else Color(0xFF059669)
                             } else {
                                 editorTokens.accent
@@ -2554,7 +2809,7 @@ internal fun CourseEditorDialog(
                             .fillMaxWidth()
                             .height(5.dp)
                             .clip(RoundedCornerShape(3.dp)),
-                        color = if (remainW == 0) Color(0xFF10B981) else editorTokens.accent,
+                        color = if (remainS == 0) Color(0xFF10B981) else editorTokens.accent,
                         trackColor = if (editorTokens.isDark) Color(0x33FFFFFF) else Color(0x22000000)
                     )
                 }
@@ -2636,7 +2891,7 @@ internal fun CourseEditorDialog(
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .clickable { dayOfWeek = day }
+                            .clip(RoundedCornerShape(10.dp)).clickable { dayOfWeek = day }
                     ) {
                         Box(
                             modifier = Modifier.padding(vertical = 8.dp),
@@ -2665,7 +2920,7 @@ internal fun CourseEditorDialog(
                         border = BorderStroke(0.7.dp, if (active) editorTokens.accent else editorTokens.cardBorder),
                         modifier = Modifier
                             .weight(1f)
-                            .clickable {
+                            .clip(RoundedCornerShape(9.dp)).clickable {
                                 startSec = s
                                 endSec = e
                             }
@@ -2706,7 +2961,7 @@ internal fun CourseEditorDialog(
                                 shape = CircleShape,
                                 modifier = Modifier
                                     .size(26.dp)
-                                    .clickable {
+                                    .clip(CircleShape).clickable {
                                         if (startSec > 1) startSec -= 1
                                     }
                             ) { Box(contentAlignment = Alignment.Center) { Text("−", fontWeight = FontWeight.Bold) } }
@@ -2716,7 +2971,7 @@ internal fun CourseEditorDialog(
                                 shape = CircleShape,
                                 modifier = Modifier
                                     .size(26.dp)
-                                    .clickable {
+                                    .clip(CircleShape).clickable {
                                         if (startSec < 12) {
                                             startSec += 1
                                             if (endSec < startSec) endSec = startSec
@@ -2743,7 +2998,7 @@ internal fun CourseEditorDialog(
                                 shape = CircleShape,
                                 modifier = Modifier
                                     .size(26.dp)
-                                    .clickable {
+                                    .clip(CircleShape).clickable {
                                         if (endSec > startSec) endSec -= 1
                                     }
                             ) { Box(contentAlignment = Alignment.Center) { Text("−", fontWeight = FontWeight.Bold) } }
@@ -2753,7 +3008,7 @@ internal fun CourseEditorDialog(
                                 shape = CircleShape,
                                 modifier = Modifier
                                     .size(26.dp)
-                                    .clickable {
+                                    .clip(CircleShape).clickable {
                                         if (endSec < 12) endSec += 1
                                     }
                             ) { Box(contentAlignment = Alignment.Center) { Text("+", fontWeight = FontWeight.Bold) } }
@@ -2788,7 +3043,7 @@ internal fun CourseEditorDialog(
                         color = if (matched) editorTokens.accent else editorTokens.surfaceMuted,
                         shape = RoundedCornerShape(999.dp),
                         border = BorderStroke(0.7.dp, if (matched) editorTokens.accent else editorTokens.cardBorder),
-                        modifier = Modifier.clickable { selectedWeeks = set }
+                        modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable { selectedWeeks = set }
                     ) {
                         Text(
                             text = label,
@@ -2818,7 +3073,7 @@ internal fun CourseEditorDialog(
                             ),
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable {
+                                .clip(RoundedCornerShape(10.dp)).clickable {
                                     selectedWeeks = if (picked) selectedWeeks - w else selectedWeeks + w
                                 }
                         ) {

@@ -14,6 +14,7 @@ class BootReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 ReminderScheduler.rescheduleAll(context.applicationContext)
+                PersistentNextClassNotifier.syncFromDb(context.applicationContext)
             } finally {
                 pending.finish()
             }

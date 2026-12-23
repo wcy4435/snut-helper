@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.snut.assistant.MainActivity
+import com.snut.assistant.R
 
 object NotificationHelper {
     const val CHANNEL_COURSE = "channel_course_reminder"
@@ -74,7 +75,8 @@ object NotificationHelper {
         )
 
         val notification = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_snut)
+            .setColor(0xFF2563EB.toInt())
             .setContentTitle(title)
             .setContentText(content)
             .setStyle(NotificationCompat.BigTextStyle().bigText(content))

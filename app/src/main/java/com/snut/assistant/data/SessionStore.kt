@@ -216,6 +216,10 @@ class SessionStore(context: Context) {
         get() = prefs.getBoolean(KEY_PERSISTENT_NEXT_CLASS, false)
         set(value) = prefs.edit().putBoolean(KEY_PERSISTENT_NEXT_CLASS, value).apply()
 
+    var liveIslandEnabled: Boolean
+        get() = prefs.getBoolean(KEY_LIVE_ISLAND_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_LIVE_ISLAND_ENABLED, value).apply()
+
     var customVacationDate: String
         get() = prefs.getString(KEY_CUSTOM_VACATION_DATE, "") ?: ""
         set(value) = prefs.edit().putString(KEY_CUSTOM_VACATION_DATE, value).apply()
@@ -339,6 +343,89 @@ class SessionStore(context: Context) {
     var friendOverlayEnabled: Boolean
         get() = prefs.getBoolean(KEY_FRIEND_OVERLAY_ENABLED, false)
         set(value) = prefs.edit().putBoolean(KEY_FRIEND_OVERLAY_ENABLED, value).apply()
+
+    /** true = 简洁模式（收纳至「菜单」悬浮按钮），false = 原模式（顶部4快捷按钮 + 右侧悬浮按钮） */
+    var scheduleCompactMode: Boolean
+        get() = prefs.getBoolean(KEY_SCHEDULE_COMPACT_MODE, true)
+        set(value) = prefs.edit().putBoolean(KEY_SCHEDULE_COMPACT_MODE, value).apply()
+
+    var ignoredExamIds: Set<String>
+        get() = prefs.getStringSet(KEY_IGNORED_EXAM_IDS, emptySet())?.toSet() ?: emptySet()
+        set(value) = prefs.edit().putStringSet(KEY_IGNORED_EXAM_IDS, value.toSet()).apply()
+
+    /** Per-exam local overrides (time, location, seat) keyed by ExamEntity.id — preserved across EAMS syncs. */
+    var examOverrides: Map<String, Triple<String, String, String>>
+        get() {
+            val raw = prefs.getString(KEY_EXAM_OVERRIDES_JSON, "").orEmpty()
+            if (raw.isBlank()) return emptyMap()
+            return runCatching {
+                val obj = org.json.JSONObject(raw)
+                buildMap {
+                    val keys = obj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val item = obj.optJSONObject(k) ?: continue
+                        put(k, Triple(item.optString("time"), item.optString("loc"), item.optString("seat")))
+                    }
+                }
+            }.getOrDefault(emptyMap())
+        }
+        set(value) {
+            val obj = org.json.JSONObject()
+            for ((k, v) in value) {
+                obj.put(
+                    k,
+                    org.json.JSONObject().apply {
+                        put("time", v.first)
+                        put("loc", v.second)
+                        put("seat", v.third)
+                    }
+                )
+            }
+            prefs.edit().putString(KEY_EXAM_OVERRIDES_JSON, obj.toString()).apply()
+        }
+
+    var customExams: List<ExamEntity>
+        get() {
+            val raw = prefs.getString(KEY_CUSTOM_EXAMS_JSON, "").orEmpty()
+            if (raw.isBlank()) return emptyList()
+            return runCatching {
+                val arr = org.json.JSONArray(raw)
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val id = o.optString("id").takeIf { it.isNotBlank() } ?: continue
+                        val name = o.optString("name").takeIf { it.isNotBlank() } ?: continue
+                        add(
+                            ExamEntity(
+                                id = id,
+                                courseName = name,
+                                examTime = o.optString("time"),
+                                location = o.optString("loc"),
+                                seatNumber = o.optString("seat"),
+                                examType = o.optString("type").ifBlank { "自定义" }
+                            )
+                        )
+                    }
+                }
+            }.getOrDefault(emptyList())
+        }
+        set(value) {
+            val arr = org.json.JSONArray()
+            for (e in value) {
+                arr.put(
+                    org.json.JSONObject().apply {
+                        put("id", e.id)
+                        put("name", e.courseName)
+                        put("time", e.examTime)
+                        put("loc", e.location)
+                        put("seat", e.seatNumber)
+                        put("type", e.examType.ifBlank { "自定义" })
+                    }
+                )
+            }
+            prefs.edit().putString(KEY_CUSTOM_EXAMS_JSON, arr.toString()).apply()
+        }
 
     // Random anonymous install ID (UUID v4, zero PII) for minimal user-count statistics
     val anonymousInstallId: String
@@ -502,6 +589,7 @@ class SessionStore(context: Context) {
         private const val KEY_SCHEDULE_BG_IMAGE = "schedule_bg_image_path"
         private const val KEY_SCHEDULE_CARD_ALPHA = "schedule_card_alpha"
         private const val KEY_PERSISTENT_NEXT_CLASS = "persistent_next_class_notice"
+        private const val KEY_LIVE_ISLAND_ENABLED = "live_island_enabled"
         private const val KEY_NOTIFY_TODO_REMINDERS = "notify_todo_reminders"
         private const val KEY_TODO_REMIND_MIN_BEFORE = "todo_remind_minutes_before"
         private const val KEY_CUSTOM_VACATION_DATE = "custom_vacation_date"
@@ -531,6 +619,10 @@ class SessionStore(context: Context) {
         private const val KEY_AUTO_MUTE_SAVED_RINGER = "auto_mute_saved_ringer_mode"
         private const val KEY_ACTIVE_FRIEND_ID = "active_friend_schedule_id"
         private const val KEY_FRIEND_OVERLAY_ENABLED = "friend_overlay_enabled"
+        private const val KEY_SCHEDULE_COMPACT_MODE = "schedule_compact_mode"
+        private const val KEY_IGNORED_EXAM_IDS = "ignored_exam_ids"
+        private const val KEY_CUSTOM_EXAMS_JSON = "custom_exams_json"
+        private const val KEY_EXAM_OVERRIDES_JSON = "exam_overrides_json"
         private const val RATE_WINDOW_MS = 60L * 60L * 1000L
         private const val SNUT_MIN_INTERVAL_MS = 60_000L
         private const val DEFAULT_SNUT_MAX_PER_HOUR = 2

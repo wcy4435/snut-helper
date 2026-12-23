@@ -109,19 +109,25 @@ fun QrScheduleTransferDialog(
     val myQrBitmap = remember(myCourses) {
         if (myCourses.isEmpty()) null
         else runCatching {
-            val token = ScheduleShareCodec.encodeToken(myCourses)
+            val st = com.snut.assistant.data.SessionStore(context)
+            val token = ScheduleShareCodec.encodeToken(
+                courses = myCourses,
+                currentTeachingWeek = st.currentTeachingWeek,
+                semesterStartMondayMillis = st.semesterStartMondayMillis
+            )
             generateQrBitmap(token, 720)
         }.getOrNull()
     }
 
     fun handleDecodedText(raw: String) {
-        val decoded = ScheduleShareCodec.decodeFromText(raw)
-        decoded.onSuccess { list ->
-            if (list.isEmpty()) {
+        val decoded = ScheduleShareCodec.decodePayloadFromText(raw)
+        decoded.onSuccess { payload ->
+            if (payload.courses.isEmpty()) {
                 scanError = "二维码中未包含有效课程"
             } else {
+                ScheduleShareCodec.applyTeachingWeekIfPresent(context, payload, forceOverwrite = false)
                 scanError = null
-                scannedCourses = list
+                scannedCourses = payload.courses
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             }
         }.onFailure { err ->
@@ -172,7 +178,7 @@ fun QrScheduleTransferDialog(
                 border = if (snut.isDark) BorderStroke(0.6.dp, snut.cardBorder) else null,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(
+                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = {}
@@ -234,7 +240,7 @@ fun QrScheduleTransferDialog(
                                 shadowElevation = if (selected) 2.dp else 0.dp,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clickable {
+                                    .clip(RoundedCornerShape(10.dp)).clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         mode = idx
                                     }
@@ -380,7 +386,7 @@ fun QrScheduleTransferDialog(
                                                 border = BorderStroke(if (sel) 1.2.dp else 0.6.dp, if (sel) snut.accent else snut.cardBorder),
                                                 modifier = Modifier
                                                     .size(34.dp)
-                                                    .clickable { friendEmoji = emo }
+                                                    .clip(CircleShape).clickable { friendEmoji = emo }
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     Text(emo, fontSize = 16.sp)

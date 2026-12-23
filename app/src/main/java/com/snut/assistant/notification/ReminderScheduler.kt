@@ -197,7 +197,7 @@ object ReminderScheduler {
             val muteTimes = mutableSetOf<Long>()
             val restoreTimes = mutableSetOf<Long>()
 
-            for (weekOffset in 0..1) {
+            for (weekOffset in 0..2) {
                 val week = (currentWeek + weekOffset).coerceIn(1, 25)
                 val weekMondayMillis = store.weekMondayStartMillis(week)
                 for (course in courses) {
@@ -223,13 +223,17 @@ object ReminderScheduler {
                     }
                     val muteAt = startCal.timeInMillis
                     val restoreAt = endCal.timeInMillis
-                    if (muteAt > nowMillis && muteAt - nowMillis <= 8L * 24L * 3600_000L) {
+                    if (muteAt > nowMillis && muteAt - nowMillis <= 15L * 24L * 3600_000L) {
                         muteTimes.add(muteAt)
                     }
-                    if (restoreAt > nowMillis && restoreAt - nowMillis <= 8L * 24L * 3600_000L) {
+                    if (restoreAt > nowMillis && restoreAt - nowMillis <= 15L * 24L * 3600_000L) {
                         restoreTimes.add(restoreAt)
                     }
                 }
+            }
+            // Drop restore alarms if another class starts within 5 minutes of that restore time
+            val filteredRestores = restoreTimes.filter { r ->
+                muteTimes.none { m -> kotlin.math.abs(m - r) <= 5L * 60_000L }
             }
 
             for (t in muteTimes) {
@@ -237,7 +241,7 @@ object ReminderScheduler {
                 newCodes.add(reqCode.toString())
                 scheduleAutoMuteSingle(context, t, reqCode, ReminderReceiver.ACTION_MUTE)
             }
-            for (t in restoreTimes) {
+            for (t in filteredRestores) {
                 val reqCode = ("auto_restore_$t").hashCode()
                 newCodes.add(reqCode.toString())
                 scheduleAutoMuteSingle(context, t, reqCode, ReminderReceiver.ACTION_RESTORE)
@@ -254,6 +258,7 @@ object ReminderScheduler {
     ) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, ReminderReceiver::class.java).apply {
+            this.action = "com.snut.assistant.AUTO_MUTE_${action}_$requestCode"
             putExtra(ReminderReceiver.EXTRA_AUTO_MUTE_ACTION, action)
             putExtra(ReminderReceiver.EXTRA_ID, requestCode)
         }
@@ -315,7 +320,10 @@ object ReminderScheduler {
                     requestCode = reqCode,
                     channelId = NotificationHelper.CHANNEL_COURSE,
                     title = "上课提醒：${course.name}",
-                    content = "第${course.startSection}-${course.endSection}节 | 地点：${course.location.ifBlank { "待定" }} | ${minutesBefore}分钟后开始"
+                    content = "第${course.startSection}-${course.endSection}节 | 地点：${course.location.ifBlank { "待定" }} | ${minutesBefore}分钟后开始",
+                    courseName = course.name.trim(),
+                    courseDay = course.dayOfWeek,
+                    courseStartSection = course.startSection
                 )
             }
         }
@@ -487,7 +495,10 @@ object ReminderScheduler {
         title: String,
         content: String,
         assignmentId: String? = null,
-        todoId: String? = null
+        todoId: String? = null,
+        courseName: String? = null,
+        courseDay: Int = 0,
+        courseStartSection: Int = 0
     ) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, ReminderReceiver::class.java).apply {
@@ -500,6 +511,11 @@ object ReminderScheduler {
             }
             if (!todoId.isNullOrBlank()) {
                 putExtra(ReminderReceiver.EXTRA_TODO_ID, todoId)
+            }
+            if (!courseName.isNullOrBlank()) {
+                putExtra(ReminderReceiver.EXTRA_COURSE_NAME, courseName)
+                putExtra(ReminderReceiver.EXTRA_COURSE_DAY, courseDay)
+                putExtra(ReminderReceiver.EXTRA_COURSE_START_SECTION, courseStartSection)
             }
         }
         val pi = PendingIntent.getBroadcast(

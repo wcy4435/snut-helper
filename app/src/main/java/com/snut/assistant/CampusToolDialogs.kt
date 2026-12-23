@@ -382,7 +382,7 @@ internal fun FreeRoomDialog(onDismiss: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .fillMaxHeight(0.91f)
-                    .clickable(
+                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = {}
@@ -427,7 +427,7 @@ internal fun FreeRoomDialog(onDismiss: () -> Unit) {
                         Surface(
                             color = if (showAdvanced) Color(0xFFDBEAFE) else Color(0xFFF1F5F9),
                             shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.clickable { showAdvanced = !showAdvanced }
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { showAdvanced = !showAdvanced }
                         ) {
                             Text(
                                 text = if (showAdvanced) "收起高级" else "日期/周期/容量",
@@ -454,7 +454,7 @@ internal fun FreeRoomDialog(onDismiss: () -> Unit) {
                         Surface(
                             color = if (selected) Color(0xFF1E5EFF) else Color(0xFFF1F5F9),
                             shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.clickable {
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
                                 selectedDateIdx = idx
                                 dateBegin = ymd
                                 dateEnd = ymd
@@ -476,7 +476,7 @@ internal fun FreeRoomDialog(onDismiss: () -> Unit) {
                             color = if (selected) Color(0xFFDCFCE7) else Color(0xFFF8FAFC),
                             shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(0.6.dp, if (selected) Color(0xFF86EFAC) else Color(0xFFE2E8F0)),
-                            modifier = Modifier.clickable {
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
                                 selectedCampusId = cid
                                 if (selectedBuildingId.isNotEmpty() &&
                                     FreeRoomService.buildingOptions.none { it.id == selectedBuildingId && (cid.isEmpty() || it.campusId == cid) }
@@ -504,7 +504,7 @@ internal fun FreeRoomDialog(onDismiss: () -> Unit) {
                             color = if (selected) Color(0xFFFEF3C7) else Color(0xFFF8FAFC),
                             shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(0.8.dp, if (selected) Color(0xFFF59E0B) else Color(0xFFE2E8F0)),
-                            modifier = Modifier.clickable { selectedBuildingId = b.id }
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { selectedBuildingId = b.id }
                         ) {
                             Text(
                                 text = b.label,
@@ -525,7 +525,7 @@ internal fun FreeRoomDialog(onDismiss: () -> Unit) {
                             color = if (selected) Color(0xFFEDE9FE) else Color(0xFFF8FAFC),
                             shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(0.8.dp, if (selected) Color(0xFF7C3AED) else Color(0xFFE2E8F0)),
-                            modifier = Modifier.clickable { selectedRoomTypeId = tid }
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { selectedRoomTypeId = tid }
                         ) {
                             Text(
                                 text = tname,
@@ -547,7 +547,7 @@ internal fun FreeRoomDialog(onDismiss: () -> Unit) {
                     Surface(
                         color = if (timeMode == "0") Color(0xFF1E5EFF) else Color(0xFFF1F5F9),
                         shape = RoundedCornerShape(7.dp),
-                        modifier = Modifier.clickable { timeMode = "0" }
+                        modifier = Modifier.clip(RoundedCornerShape(7.dp)).clickable { timeMode = "0" }
                     ) {
                         Text(
                             text = "按小节",
@@ -560,7 +560,7 @@ internal fun FreeRoomDialog(onDismiss: () -> Unit) {
                     Surface(
                         color = if (timeMode == "1") Color(0xFF1E5EFF) else Color(0xFFF1F5F9),
                         shape = RoundedCornerShape(7.dp),
-                        modifier = Modifier.clickable { timeMode = "1" }
+                        modifier = Modifier.clip(RoundedCornerShape(7.dp)).clickable { timeMode = "1" }
                     ) {
                         Text(
                             text = "按时间",
@@ -583,7 +583,7 @@ internal fun FreeRoomDialog(onDismiss: () -> Unit) {
                                     color = if (selected) Color(0xFFEFF6FF) else Color(0xFFF8FAFC),
                                     shape = RoundedCornerShape(8.dp),
                                     border = BorderStroke(0.8.dp, if (selected) Color(0xFF1E5EFF) else Color(0xFFE2E8F0)),
-                                    modifier = Modifier.clickable {
+                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
                                         selectedPeriodIdx = idx
                                         customStartSec = s.toString()
                                         customEndSec = e.toString()
@@ -610,7 +610,7 @@ internal fun FreeRoomDialog(onDismiss: () -> Unit) {
                                     color = if (selected) Color(0xFFEFF6FF) else Color(0xFFF8FAFC),
                                     shape = RoundedCornerShape(8.dp),
                                     border = BorderStroke(0.8.dp, if (selected) Color(0xFF1E5EFF) else Color(0xFFE2E8F0)),
-                                    modifier = Modifier.clickable {
+                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
                                         timeBeginStr = tb
                                         timeEndStr = te
                                     }
@@ -679,7 +679,7 @@ internal fun FreeRoomDialog(onDismiss: () -> Unit) {
                                         color = if (cycleType == ct) Color(0xFF1E5EFF) else Color.White,
                                         shape = RoundedCornerShape(8.dp),
                                         border = BorderStroke(0.7.dp, if (cycleType == ct) Color(0xFF1E5EFF) else Color(0xFFCBD5E1)),
-                                        modifier = Modifier.clickable { cycleType = ct }
+                                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { cycleType = ct }
                                     ) {
                                         Text(
                                             text = label,
@@ -1219,7 +1219,7 @@ internal fun ElectricMeterDialog(onDismiss: () -> Unit) {
                                                     Surface(
                                                         color = Color(0xFFEFF6FF),
                                                         shape = RoundedCornerShape(8.dp),
-                                                        modifier = Modifier.clickable(enabled = !isLoading) {
+                                                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = !isLoading) {
                                                             scope.launch {
                                                                 isLoading = true
                                                                 val updated = ElectricMeterService.querySingleMeter(savedOpenId, m)

@@ -146,7 +146,7 @@ fun FriendScheduleSheet(
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable {
+                .clip(RoundedCornerShape(16.dp)).clickable {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     showQrDialog = true
                 }
@@ -205,7 +205,7 @@ fun FriendScheduleSheet(
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
                     .weight(1f)
-                    .clickable {
+                    .clip(RoundedCornerShape(10.dp)).clickable {
                         if (myCourses.isEmpty()) {
                             Toast.makeText(context, "你还没有导入自己的课表哦", Toast.LENGTH_SHORT).show()
                         } else {
@@ -230,7 +230,7 @@ fun FriendScheduleSheet(
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier
                     .weight(1f)
-                    .clickable { showImportForm = !showImportForm }
+                    .clip(RoundedCornerShape(10.dp)).clickable { showImportForm = !showImportForm }
             ) {
                 Text(
                     text = if (showImportForm) "收起口令导入 ▲" else "📥 用口令导入 ▾",
@@ -276,7 +276,7 @@ fun FriendScheduleSheet(
                                                     border = BorderStroke(if (sel) 1.2.dp else 0.6.dp, if (sel) snut.accent else snut.cardBorder),
                                                     modifier = Modifier
                                                         .size(32.dp)
-                                                        .clickable { friendEmoji = emo }
+                                                        .clip(CircleShape).clickable { friendEmoji = emo }
                                                 ) {
                                                     Box(contentAlignment = Alignment.Center) {
                                                         Text(emo, fontSize = 15.sp)
@@ -465,7 +465,7 @@ fun FriendScheduleSheet(
                                                 shape = RoundedCornerShape(10.dp),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .clickable {
+                                                    .clip(RoundedCornerShape(10.dp)).clickable {
                                                         onDismiss()
                                                         onOpenLunchPicker()
                                                     }
@@ -507,7 +507,7 @@ fun FriendScheduleSheet(
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable {
+                                        .clip(RoundedCornerShape(14.dp)).clickable {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             onSelectFriend(friend.id)
                                         }

@@ -206,7 +206,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ReminderScheduler.rescheduleAll(getApplication())
             TodayCourseWidgetProvider.updateAllWidgets(getApplication())
             _uiState.value = _uiState.value.copy(
-                statusMessage = if (replaceAll) "已通过口令替换导入 ${incoming.size} 门课程" else "已通过口令追加导入 ${incoming.size} 门课程"
+                currentTeachingWeek = store.currentTeachingWeek,
+                statusMessage = if (replaceAll) "已导入 ${incoming.size} 门课程（当前第 ${store.currentTeachingWeek} 周）" else "已追加导入 ${incoming.size} 门课程"
             )
         }
     }
@@ -748,6 +749,142 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 studentEnrollDate = store.studentEnrollDate,
                 studentExpectedGradDate = store.studentExpectedGradDate,
                 snutSyncStatus = if (msgs.isNotEmpty()) msgs.joinToString(" · ") else "教务同步完成"
+            )
+        }
+    }
+
+    /**
+     * Fast schedule-only sync for the Schedule tab: ONLY refreshes courses + teaching week + weather,
+     * skipping exams, grades, and student profile for faster response.
+     */
+    fun syncScheduleOnly() {
+        if (_uiState.value.isSyncingSnut) return
+        viewModelScope.launch {
+            if (!store.hasSnutSession() && !store.hasSnutCredentials()) {
+                _uiState.value = _uiState.value.copy(snutSyncStatus = "尚未登录教务系统")
+                return@launch
+            }
+            val limitMsg = store.checkSnutRateLimit()
+            if (limitMsg != null) {
+                _uiState.value = _uiState.value.copy(
+                    snutSyncStatus = limitMsg,
+                    statusMessage = limitMsg
+                )
+                return@launch
+            }
+            store.recordSnutSyncAttempt()
+            refreshWeather()
+            _uiState.value = _uiState.value.copy(
+                isSyncing = true,
+                isSyncingSnut = true,
+                snutSyncStatus = "正在快速刷新课表..."
+            )
+            var snutExpired = false
+            val summary = when (val r = snutService.fetchSchedule()) {
+                is SnutSyncService.SyncResult.Success -> {
+                    store.snutSessionExpired = false
+                    db.courseDao().replaceAll(r.courses)
+                    ReminderScheduler.rescheduleAll(getApplication())
+                    TodayCourseWidgetProvider.updateAllWidgets(getApplication())
+                    "课表已更新 · 共 ${r.courses.size} 节"
+                }
+                is SnutSyncService.SyncResult.AuthExpired -> {
+                    snutExpired = true
+                    store.snutSessionExpired = true
+                    r.reason
+                }
+                is SnutSyncService.SyncResult.Error -> r.message
+            }
+            _uiState.value = _uiState.value.copy(
+                isSyncing = _uiState.value.isSyncingChaoxing,
+                isSyncingSnut = false,
+                snutLoggedIn = store.hasSnutSession(),
+                snutDirectMode = store.snutDirectMode,
+                snutHasCasSession = store.hasCasSession(),
+                snutHasSavedPassword = store.hasCasCredentials(),
+                snutSessionExpired = snutExpired,
+                snutReauthPromptTrigger = if (snutExpired) _uiState.value.snutReauthPromptTrigger + 1 else _uiState.value.snutReauthPromptTrigger,
+                currentTeachingWeek = store.currentTeachingWeek,
+                snutSyncStatus = summary,
+                statusMessage = summary
+            )
+        }
+    }
+
+    /**
+     * Fast academic-only sync for the Exams & Grades tab: skips timetable/profile/weather
+     * and ONLY refreshes exam schedules and final grades.
+     */
+    fun syncAcademicOnly() {
+        if (_uiState.value.isSyncingSnut) return
+        viewModelScope.launch {
+            if (!store.hasSnutSession() && !store.hasSnutCredentials()) {
+                _uiState.value = _uiState.value.copy(snutSyncStatus = "尚未登录教务系统")
+                return@launch
+            }
+            val limitMsg = store.checkSnutRateLimit()
+            if (limitMsg != null) {
+                _uiState.value = _uiState.value.copy(
+                    snutSyncStatus = limitMsg,
+                    statusMessage = limitMsg
+                )
+                return@launch
+            }
+            store.recordSnutSyncAttempt()
+            _uiState.value = _uiState.value.copy(
+                isSyncing = true,
+                isSyncingSnut = true,
+                snutSyncStatus = "正在快速刷新考试与成绩..."
+            )
+            var (ex, gr) = snutService.fetchExamsAndGrades()
+            var snutExpired = false
+            if (ex.isEmpty() && gr.isEmpty()) {
+                // Attempt silent auto-relogin in direct mode if credentials are saved
+                if (store.snutDirectMode && store.hasSnutCredentials()) {
+                    val relogin = snutService.loginWithPassword(store.snutUsername, store.snutPassword)
+                    if (relogin is SnutSyncService.LoginResult.Success) {
+                        val retry = snutService.fetchExamsAndGrades()
+                        ex = retry.first
+                        gr = retry.second
+                    }
+                }
+                if (ex.isEmpty() && gr.isEmpty()) {
+                    snutExpired = true
+                    store.snutSessionExpired = true
+                }
+            }
+            val msgs = mutableListOf<String>()
+            if (ex.isNotEmpty()) {
+                store.snutSessionExpired = false
+                db.examDao().replaceAll(ex)
+                msgs.add("考试 ${ex.size} 门")
+            }
+            if (gr.isNotEmpty()) {
+                store.snutSessionExpired = false
+                val oldGrades = db.gradeDao().getAll()
+                db.gradeDao().replaceAll(gr)
+                NotificationHelper.notifyNewGradesIfAny(getApplication(), oldGrades, gr)
+                msgs.add("成绩 ${gr.size} 门")
+            }
+            if (ex.isNotEmpty()) {
+                ReminderScheduler.rescheduleAll(getApplication())
+            }
+            val summary = when {
+                msgs.isNotEmpty() -> msgs.joinToString(" · ")
+                snutExpired -> "教务登录态已过期，请续登后刷新"
+                else -> "考试与成绩已是最新"
+            }
+            _uiState.value = _uiState.value.copy(
+                isSyncing = _uiState.value.isSyncingChaoxing,
+                isSyncingSnut = false,
+                snutLoggedIn = store.hasSnutSession(),
+                snutDirectMode = store.snutDirectMode,
+                snutHasCasSession = store.hasCasSession(),
+                snutHasSavedPassword = store.hasCasCredentials(),
+                snutSessionExpired = snutExpired,
+                snutReauthPromptTrigger = if (snutExpired) _uiState.value.snutReauthPromptTrigger + 1 else _uiState.value.snutReauthPromptTrigger,
+                snutSyncStatus = summary,
+                statusMessage = summary
             )
         }
     }

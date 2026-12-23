@@ -254,6 +254,7 @@ private val AppDarkColorScheme = darkColorScheme(
 )
 
 private val DailyQuotes = listOf(
+    "明德、砺志、博学、笃行。" to "陕理工校训",
     "知止而后有定，定而后能静，静而后能安，安而后能虑，虑而后能得。" to "《大学》",
     "未经省察的人生不值得过。" to "苏格拉底",
     "知行合一，致良知。" to "王阳明",
@@ -269,7 +270,50 @@ private val DailyQuotes = listOf(
     "念念不忘，必有回响。" to "李叔同",
     "决定我们成为什么样的人的，不是我们的能力，而是我们的选择。" to "邓布利多",
     "种一棵树最好的时间是十年前，其次是现在。" to "丹比萨·莫约",
-    "心如止水，行稳致远。" to "每日寄语"
+    "心如止水，行稳致远。" to "每日寄语",
+    "追风赶月莫停留，平芜尽处是春山。" to "田锡",
+    "且将新火试新茶，诗酒趁年华。" to "苏轼",
+    "竹杖芒鞋轻胜马，谁怕？一蓑烟雨任平生。" to "苏轼",
+    "行到水穷处，坐看云起时。" to "王维",
+    "长风破浪会有时，直挂云帆济沧海。" to "李白",
+    "天生我材必有用，千金散尽还复来。" to "李白",
+    "千磨万击还坚劲，任尔东西南北风。" to "郑燮",
+    "纸上得来终觉浅，绝知此事要躬行。" to "陆游",
+    "山重水复疑无路，柳暗花明又一村。" to "陆游",
+    "非淡泊无以明志，非宁静无以致远。" to "诸葛亮",
+    "天行健，君子以自强不息。" to "《周易》",
+    "路漫漫其修远兮，吾将上下而求索。" to "屈原",
+    "君子藏器于身，待时而动。" to "《周易》",
+    "业精于勤，荒于嬉；行成于思，毁于随。" to "韩愈",
+    "书山有路勤为径，学海无涯苦作舟。" to "韩愈",
+    "盛年不重来，一日难再晨。" to "陶渊明",
+    "流水不争先，争的是滔滔不绝。" to "《道德经》",
+    "合抱之木，生于毫末；九层之台，起于累土。" to "《道德经》",
+    "知人者智，自知者明；胜人者有力，自胜者强。" to "《道德经》",
+    "万物皆有裂痕，那是光照进来的地方。" to "莱昂纳德·科恩",
+    "在隆冬，我终于知道，我身上有一个不可战胜的夏天。" to "加缪",
+    "你所热爱的，就是你的生活。" to "每日寄语",
+    "把简单的事做到极致，就是不简单。" to "每日寄语",
+    "保持饥饿，保持愚蠢。" to "史蒂夫·乔布斯",
+    "预测未来的最好方式，就是去创造未来。" to "艾伦·凯",
+    "自律给我自由。" to "每日寄语",
+    "不要温和地走进那个良夜。" to "狄兰·托马斯",
+    "一个人知道自己为什么而活，就可以忍受任何一种生活。" to "尼采",
+    "生活不是等待暴风雨过去，而是学会在雨中起舞。" to "维维安·格林",
+    "星光不问赶路人，时光不负有心人。" to "大冰",
+    "凡是过往，皆为序章。" to "莎士比亚",
+    "心之所向，素履以往。" to "七堇年",
+    "慢慢来，比较快。" to "每日寄语",
+    "但行好事，莫问前程。" to "《增广贤文》",
+    "愿你出走半生，归来仍是少年。" to "每日寄语",
+    "没有一个冬天不可逾越，没有一个春天不会来临。" to "每日寄语",
+    "与其焦虑明天，不如把今天这节课上好。" to "校园寄语",
+    "所有看似突然的幸运，都是日复一日的伏笔。" to "校园寄语",
+    "你只管努力，时间会给你答案。" to "校园寄语",
+    "清醒、自律、知进退、明得失。" to "每日寄语",
+    "山高路远，看世界，也找自己。" to "每日寄语",
+    "既见君子，云胡不喜。" to "《诗经》",
+    "保持热爱，奔赴下一场山海。" to "每日寄语"
 )
 
 class MainActivity : ComponentActivity() {
@@ -460,16 +504,16 @@ private fun SnutAssistantRootContent(
     openTodoAddTrigger: Int = 0
 ) {
 
-    val mainPagerState = rememberPagerState(initialPage = if (openTodoTabTrigger > 0) 1 else 0, pageCount = { 5 })
+    val mainPagerState = rememberPagerState(initialPage = if (openTodoTabTrigger > 0) 2 else 0, pageCount = { 6 })
     val mainTabScope = rememberCoroutineScope()
     val selectedTab by remember { androidx.compose.runtime.derivedStateOf { mainPagerState.targetPage } }
     LaunchedEffect(openTodoTabTrigger, openTodoAddTrigger) {
         if (openTodoTabTrigger > 0 || openTodoAddTrigger > 0) {
-            mainPagerState.scrollToPage(1)
+            mainPagerState.scrollToPage(2)
         }
     }
     val switchToTab: (Int) -> Unit = { idx ->
-        val target = idx.coerceIn(0, 4)
+        val target = idx.coerceIn(0, 5)
         if (mainPagerState.currentPage != target) {
             mainTabScope.launch { mainPagerState.animateScrollToPage(target) }
         }
@@ -521,7 +565,7 @@ private fun SnutAssistantRootContent(
         return
     }
 
-    val tabTitles = listOf("课程表", "作业与待办", "考试与成绩", "校园工具", "设置")
+    val tabTitles = listOf("课程表", "学习通作业", "待办 / 快递", "考试与成绩", "校园工具", "设置")
     val rootContext = LocalContext.current
 
     val activeNotices = if (uiState.activeNoticeList.isNotEmpty()) uiState.activeNoticeList
@@ -911,7 +955,7 @@ private fun SnutAssistantRootContent(
                                         shadowElevation = 2.dp,
                                         modifier = Modifier
                                             .widthIn(max = 360.dp)
-                                            .clickable { showFloatingNoticeDetail = true }
+                                            .clip(RoundedCornerShape(999.dp)).clickable { showFloatingNoticeDetail = true }
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
@@ -968,14 +1012,14 @@ private fun SnutAssistantRootContent(
                                     )
                                 },
                             actions = {
-                                if (selectedTab == 4) {
+                                if (selectedTab == 5) {
                                     Surface(
                                         color = tokens.accentSoft,
                                         shape = RoundedCornerShape(999.dp),
                                         border = BorderStroke(0.7.dp, tokens.accent.copy(alpha = 0.35f)),
                                         modifier = Modifier
                                             .padding(end = 10.dp)
-                                            .clickable {
+                                            .clip(RoundedCornerShape(999.dp)).clickable {
                                                 runCatching {
                                                     rootContext.startActivity(
                                                         Intent(Intent.ACTION_VIEW, Uri.parse("https://cyw.skin"))
@@ -1001,7 +1045,7 @@ private fun SnutAssistantRootContent(
                                         Surface(
                                             color = if (uiState.customCourseFilterActive) tokens.accent else tokens.accentSoft,
                                             shape = RoundedCornerShape(999.dp),
-                                            modifier = Modifier.clickable { showHwCourseFilterDialog = true }
+                                            modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable { showHwCourseFilterDialog = true }
                                         ) {
                                             Text(
                                                 text = if (uiState.customCourseFilterActive && hiddenCnt > 0) "⚙️ 已藏${hiddenCnt}门" else "⚙️ 课程筛选",
@@ -1011,15 +1055,63 @@ private fun SnutAssistantRootContent(
                                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                                             )
                                         }
-                                        IconButton(onClick = { if (!uiState.isSyncingChaoxing) vm.syncChaoxingOnly() }) {
-                                            Icon(Icons.Default.Refresh, contentDescription = "刷新学习通", tint = Color(0xFF15803D))
+                                        Surface(
+                                            color = if (tokens.isDark) Color(0x2810B981) else Color(0xFFECFDF5),
+                                            shape = RoundedCornerShape(999.dp),
+                                            border = BorderStroke(0.7.dp, Color(0xFF15803D).copy(alpha = 0.45f)),
+                                            modifier = Modifier
+                                                .padding(end = 8.dp)
+                                                .clip(RoundedCornerShape(999.dp)).clickable(enabled = !uiState.isSyncingChaoxing) { vm.syncChaoxingOnly() }
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Refresh,
+                                                    contentDescription = "刷新学习通",
+                                                    tint = if (tokens.isDark) Color(0xFF6EE7B7) else Color(0xFF15803D),
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                                Text(
+                                                    text = if (uiState.isSyncingChaoxing) "刷新中" else "刷新",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (tokens.isDark) Color(0xFF6EE7B7) else Color(0xFF15803D)
+                                                )
+                                            }
                                         }
                                     }
-                                } else if (selectedTab == 2) {
-                                    IconButton(onClick = { if (!uiState.isSyncingSnut) vm.syncSnutOnly() }) {
-                                        Icon(Icons.Default.Refresh, contentDescription = "刷新教务考试成绩", tint = tokens.accent)
+                                } else if (selectedTab == 3) {
+                                    Surface(
+                                        color = tokens.accentSoft,
+                                        shape = RoundedCornerShape(999.dp),
+                                        border = BorderStroke(0.7.dp, tokens.accent.copy(alpha = 0.4f)),
+                                        modifier = Modifier
+                                            .padding(end = 10.dp)
+                                            .clip(RoundedCornerShape(999.dp)).clickable(enabled = !uiState.isSyncingSnut) { vm.syncAcademicOnly() }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Refresh,
+                                                contentDescription = "仅刷新考试与成绩",
+                                                tint = tokens.accent,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            Text(
+                                                text = if (uiState.isSyncingSnut) "刷新中" else "刷新",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = tokens.accent
+                                            )
+                                        }
                                     }
-                                } else if (selectedTab == 4) {
+                                } else if (selectedTab == 5) {
                                     Row(
                                         modifier = Modifier.padding(end = 10.dp),
                                         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -1028,7 +1120,7 @@ private fun SnutAssistantRootContent(
                                         Surface(
                                             color = tokens.accentSoft,
                                             shape = RoundedCornerShape(999.dp),
-                                            modifier = Modifier.clickable { copyApkDownloadLink(rootContext) }
+                                            modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable { copyApkDownloadLink(rootContext) }
                                         ) {
                                             Text(
                                                 text = "📤 分享App",
@@ -1041,7 +1133,7 @@ private fun SnutAssistantRootContent(
                                         Surface(
                                             color = tokens.accentSoft,
                                             shape = RoundedCornerShape(999.dp),
-                                            modifier = Modifier.clickable { showTopBarExportDialog = true }
+                                            modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable { showTopBarExportDialog = true }
                                         ) {
                                             Text(
                                                 text = "📋 导出",
@@ -1057,7 +1149,7 @@ private fun SnutAssistantRootContent(
                                             border = BorderStroke(0.7.dp, tokens.cardBorder),
                                             modifier = Modifier
                                                 .size(30.dp)
-                                                .clickable {
+                                                .clip(CircleShape).clickable {
                                                     val nextMode = (uiState.themeMode + 1) % 3
                                                     vm.updateThemeMode(nextMode)
                                                     val label = when (nextMode) {
@@ -1192,15 +1284,15 @@ private fun SnutAssistantRootContent(
                                 allBannerText.contains("调整限流") ||
                                 allBannerText.contains("保护教务账号") ||
                                 allBannerText.contains("防止学习通风控")
-                            if (isRateLimitHit && selectedTab != 4) {
+                            if (isRateLimitHit && selectedTab != 5) {
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Surface(
                                     color = Color(0xFFFFF7ED),
                                     shape = RoundedCornerShape(999.dp),
                                     border = BorderStroke(0.8.dp, Color(0xFFF59E0B)),
-                                    modifier = Modifier.clickable {
+                                    modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable {
                                         vm.dismissStatusBanners()
-                                        switchToTab(4)
+                                        switchToTab(5)
                                     }
                                 ) {
                                     Text(
@@ -1240,8 +1332,8 @@ private fun SnutAssistantRootContent(
                             (!uiState.customCourseFilterActive || it.courseName !in uiState.hiddenAssignmentCourses)
                     }
                 }
-                val goSettingsTab = remember(switchToTab) { { switchToTab(4) } }
-                val syncSnutAction = remember(vm) { { if (!vm.uiState.value.isSyncingSnut) vm.syncSnutOnly() } }
+                val goSettingsTab = remember(switchToTab) { { switchToTab(5) } }
+                val syncSnutAction = remember(vm) { { if (!vm.uiState.value.isSyncingSnut) vm.syncScheduleOnly() } }
 
                 HorizontalPager(
                     state = mainPagerState,
@@ -1286,18 +1378,19 @@ private fun SnutAssistantRootContent(
                             onDismissCourseFilterDialog = { showHwCourseFilterDialog = false },
                             onUpdateCustomCourseFilter = vm::updateCustomCourseFilter,
                             onToggleIgnore = vm::toggleIgnoreAssignment,
-                            initialSubTab = if (openTodoTabTrigger > 0 || openTodoAddTrigger > 0) 1 else 0,
-                            openTodoAddTrigger = openTodoAddTrigger,
                             onGoLogin = goSettingsTab
                         )
-                        2 -> AcademicTab(
+                        2 -> TodoExpressTab(
+                            openTodoAddTrigger = openTodoAddTrigger
+                        )
+                        3 -> AcademicTab(
                             exams = exams,
                             grades = grades,
                             snutSessionExpired = uiState.snutSessionExpired,
                             onGoLogin = goSettingsTab,
                             parentPagerState = mainPagerState
                         )
-                        3 -> ToolsTab(
+                        4 -> ToolsTab(
                             studentName = uiState.studentName,
                             studentMajor = uiState.studentMajor,
                             studentEnrollDate = uiState.studentEnrollDate,
@@ -1306,7 +1399,7 @@ private fun SnutAssistantRootContent(
                             currentTeachingWeek = uiState.currentTeachingWeek,
                             exams = exams,
                             onRefreshProfile = { vm.refreshStudentProfile() },
-                            onGoLogin = { switchToTab(4) }
+                            onGoLogin = goSettingsTab
                         )
                         else -> SettingsTab(
                             snutLoggedIn = uiState.snutLoggedIn,
@@ -1377,7 +1470,7 @@ private fun SnutAssistantRootContent(
             // Floating SNUT session-expired pill above the bottom nav island (never squeezes timetable height)
             var dismissExpiredPillSession by remember(uiState.snutSessionExpired) { mutableStateOf(false) }
             AnimatedVisibility(
-                visible = uiState.snutSessionExpired && !dismissExpiredPillSession && (selectedTab == 0 || selectedTab == 2),
+                visible = uiState.snutSessionExpired && !dismissExpiredPillSession && (selectedTab == 0 || selectedTab == 3),
                 enter = fadeIn(tween(160)) + expandVertically(tween(160)),
                 exit = fadeOut(tween(120)) + shrinkVertically(tween(120)),
                 modifier = Modifier
@@ -1412,7 +1505,7 @@ private fun SnutAssistantRootContent(
                         Surface(
                             color = Color(0xFFD97706),
                             shape = RoundedCornerShape(999.dp),
-                            modifier = Modifier.clickable {
+                            modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable {
                                 if (!uiState.snutDirectMode && uiState.snutHasSavedPassword) {
                                     showQuickCaptchaDialog = true
                                 } else {
@@ -1467,7 +1560,7 @@ private fun PagerLinkedBottomBar(
     bottomOffsetDp: Int,
     modifier: Modifier = Modifier
 ) {
-    val tabProgress = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 4f)
+    val tabProgress = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 5f)
     RefractiveLiquidBottomBar(
         selectedTab = selectedTab,
         onSelect = onSelect,
@@ -1506,7 +1599,7 @@ internal fun SnutSessionExpiredBanner(onGoLogin: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 4.dp)
-            .clickable(onClick = onGoLogin)
+            .clip(RoundedCornerShape(10.dp)).clickable(onClick = onGoLogin)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),

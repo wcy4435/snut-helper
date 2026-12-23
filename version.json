@@ -1,10 +1,10 @@
 {
-  "version": "2.3",
+  "version": "2.4",
   "minSupportedVersion": "2.0",
-  "releaseNotes": "v2.3 全新视觉与校园高频体验重磅升级：\n- TA 课表二维码离线互传与同屏叠加：面对面扫码即可导入好友/对象课表，课表顶栏一眼查看「TA 此刻在干嘛」、同屏叠加对比与今日共同空档\n- 自习连坐空教室：自动探测后续节次并按「可连坐时长（连空至 HH:mm · N 大节）」排序，记住上次所选校区与教学楼\n- 上课自动静音：课前 2 分钟自动切换震动防社死，下课自动恢复响铃（按需引导授权勿扰权限）\n- 灵动课表 & 结课进度外显：实时上课进度条、已上课程降噪、晚间早八预警、考前 14 天考场座位大字卡；主课表卡片直接展示结课进度条与已上周数\n- 全面旗舰 UI 重构 & 120fps 流畅度优化：统一全部二级菜单底部抽屉、新版添加/编辑课程 1~20 周快捷点选网格、设置页精简 2×2 宫格、5 款桌面小部件深浅自适应与教室置顶显示、修复切页掉帧与 LineageOS 兼容",
-  "downloadUrl": "https://github.com/wcy4435/snut-helper/releases/download/v2.3/SnutHelper-v2.3.apk",
-  "mirrorDownloadUrl": "https://dl.cyw.skin/v2.3/SnutHelper-v2.3.apk",
-  "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v2.3",
+  "releaseNotes": "v2.4 实况灵动胶囊、快递取件码与全端体验大升级：\n- Android 16+ 原生实况胶囊（灵动岛）：支持澎湃 OS 3/4 等系统原生实况胶囊，收起态紧凑展示「12m下·2件 / 19:00上·2件 / 2件快递」，展开态直看教室与全部取件码并支持一键「✓ 已取 / 关闭实况」，无课无快递自动隐身、次日 0 点自动唤醒\n- 独立「待办 / 快递」页面 & 近 5 天取件码离线识别：底栏升级 6 栏布局，纯本机离线识别菜鸟/丰巢/妈妈驿站/申通等近 5 天取件码（绝不上传），同步展示在待办桌面小部件并支持一键核销\n- 极简课表默认开启 & 精准刷新：默认切换更清爽的「简洁模式」（菜单内随时切回原模式）；课表页仅刷新课表、考试页仅刷新考场与成绩，速度倍增；课程卡片按真实「节次」精准展示结课进度\n- 考场自定义编辑 & 成绩学期点选：支持单科考场时间地点自定义编辑、已忽略考试前置恢复、成绩页学期一键点选\n- 细节与稳定性修复：全新纯白通知栏 S 图标、修复没课误弹提醒与自动静音恢复异常、修复导出课表丢失教学周、全 App 按钮水波纹防溢出、新增至 60 条每日寄语、安装包体积进一步瘦身",
+  "downloadUrl": "https://github.com/wcy4435/snut-helper/releases/download/v2.4/SnutHelper-v2.4.apk",
+  "mirrorDownloadUrl": "https://dl.cyw.skin/v2.4/SnutHelper-v2.4.apk",
+  "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v2.4",
   "floatingNotice": {
     "id": "2026-12-08",
     "enabled": false,
@@ -17,8 +17,19 @@
   },
   "notices": [
     {
-      "id": "2026-12-15-v2.3-update-notice",
+      "id": "2026-12-23-v2.4-update-notice",
       "enabled": true,
+      "mode": "once",
+      "blocking": false,
+      "title": "🎉 陕理工助手 v2.4 重磅发布",
+      "content": "v2.4 带来实况灵动胶囊、快递取件码识别与多项核心体验升级：\n1. Android 16+ 原生实况胶囊（灵动岛）：收起态紧凑展示「12m下·2件 / 19:00上」，展开态直看全部取件码并一键「✓ 已取」，无课无快递自动隐身、次日 0 点即时唤醒。\n2. 独立「待办 / 快递」页面：底栏升级 6 栏布局，本机离线识别近 5 天菜鸟/丰巢/妈妈驿站等取件码（绝不上传），同步桌面待办小部件。\n3. 极简课表默认开启 & 分项秒刷：课表页仅刷课表、考试页仅刷考场与成绩；课程内按真实「节次」显示结课进度；支持考场自定义编辑与忽略恢复。\n4. 底层可靠性升级：全新通知栏 S 图标、修复没课误提醒与自动静音恢复、导出课表自带当前教学周、全 App 点击反馈精细裁切并进一步瘦身安装包。",
+      "imageUrl": "https://gitee.com/cyw06/snut-helper/raw/main/update-image.jpg",
+      "actionText": "",
+      "actionUrl": ""
+    },
+    {
+      "id": "2026-12-15-v2.3-update-notice",
+      "enabled": false,
       "mode": "once",
       "blocking": false,
       "title": "🎉 陕理工助手 v2.3 重磅发布",

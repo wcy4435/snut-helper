@@ -196,7 +196,7 @@ fun WidgetPinDialog(
                 border = if (snut.isDark) BorderStroke(0.8.dp, snut.cardBorder) else null,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(
+                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).clickable(
                         interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                         indication = null,
                         onClick = {}
@@ -523,7 +523,7 @@ fun WidgetPinDialog(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .padding(bottom = 4.dp)
-                                .clickable {
+                                .clip(RoundedCornerShape(999.dp)).clickable {
                                     scope.launch {
                                         scrollState.animateScrollTo((scrollState.value + 420).coerceAtMost(scrollState.maxValue))
                                     }
@@ -974,7 +974,7 @@ fun PermissionGuideDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "⚠️ 免责与隐私：本软件为个人开源学习作品（非陕理工/学习通官方），仅供学习使用、请勿高频刷接口；账号密码与课表仅加密存本机。系统设置里出现的「短信/定位/通讯录」是手机系统对所有软件统一展示的默认安全项，本软件绝未申请、绝不读取。",
+                        text = "⚠️ 免责与隐私：本软件为个人开源学习作品（非陕理工/学习通官方），仅供学习使用、请勿高频刷接口；账号密码与课表仅加密存本机。短信读取为可选权限，仅在本机离线识别近 5 天快递取件码（绝不上传任何短信内容）；系统设置里的「定位/通讯录」等为系统默认展示项，本软件绝未申请、绝不读取。",
                         fontSize = 10.sp,
                         lineHeight = 13.5.sp,
                         color = Color(0xFF1E3A8A),
@@ -1047,6 +1047,14 @@ fun PermissionGuideDialog(
                         autoStartVisited = true
                         PermissionGuideHelper.openAutoStartSettings(context)
                     }
+                )
+                CompactPermissionRow(
+                    title = "7. 短信读取权限（可选 · 取件码）",
+                    subtitle = if (snapshot.smsGranted) "已允许 · 仅本机离线扫近5天取件码（小米需同开「通知类短信」）" else "仅本机离线识别近5天快递取件码（小米需开「通知类短信」），绝不上传",
+                    granted = snapshot.smsGranted,
+                    btnText = if (snapshot.smsGranted) "去检查" else "去开启",
+                    neutralStyle = !snapshot.smsGranted,
+                    onClick = { PermissionGuideHelper.openSmsSettings(context) }
                 )
 
                 Text(
@@ -1257,7 +1265,7 @@ private fun CompactPermissionRow(
             Surface(
                 color = if (granted || neutralStyle) snut.surfaceMuted else snut.accent,
                 shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.clickable(onClick = onClick)
+                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick)
             ) {
                 Text(
                     text = btnText,
@@ -1777,7 +1785,7 @@ fun CampusDirectoryAndCalendarDialog(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
+                            .clip(RoundedCornerShape(12.dp)).clickable {
                                 runCatching {
                                     context.startActivity(
                                         Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number"))

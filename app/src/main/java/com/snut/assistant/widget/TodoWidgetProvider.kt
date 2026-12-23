@@ -10,6 +10,7 @@ import android.view.View
 import android.widget.RemoteViews
 import com.snut.assistant.MainActivity
 import com.snut.assistant.R
+import com.snut.assistant.data.PickupCodeHelper
 import com.snut.assistant.data.TodoStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +42,7 @@ class TodoWidgetProvider : AppWidgetProvider() {
             }
             ACTION_TODO_TOGGLE -> {
                 val todoId = intent.getStringExtra(EXTRA_TODO_ID) ?: return
+                val isPickup = intent.getBooleanExtra(EXTRA_IS_PICKUP, false)
                 val pendingResult = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
@@ -48,7 +50,11 @@ class TodoWidgetProvider : AppWidgetProvider() {
                         renderAll(appCtx, mgr, ids, checkedFlashId = todoId)
                         delay(420L)
                         // Step 2: Persist completion and remove from desktop widget
-                        TodoStore.markDone(appCtx, todoId)
+                        if (isPickup) {
+                            PickupCodeHelper.markPickedUp(appCtx, todoId)
+                        } else {
+                            TodoStore.markDone(appCtx, todoId)
+                        }
                         renderAll(appCtx, mgr, ids, checkedFlashId = null)
                         com.snut.assistant.notification.PersistentNextClassNotifier.syncFromDb(appCtx)
                     } finally {
@@ -66,6 +72,31 @@ class TodoWidgetProvider : AppWidgetProvider() {
         checkedFlashId: String?
     ) {
         val pending = TodoStore.getPending(appCtx)
+        val pendingPickups = PickupCodeHelper.loadPendingPickups(appCtx)
+        // Build unified display rows: express pickups first (so codes are visible at a glance), then personal todos
+        data class WidgetRowEntry(val id: String, val text: String, val isPickup: Boolean)
+        val combinedRows = buildList {
+            for (pkg in pendingPickups) {
+                add(WidgetRowEntry(pkg.id, "📦 ${pkg.code} · ${pkg.station}", isPickup = true))
+            }
+            for (item in pending) {
+                val dueSuffix = item.remindAtMillis?.takeIf { it > 0L }?.let { ts ->
+                    val nowCal = java.util.Calendar.getInstance()
+                    val dueCal = java.util.Calendar.getInstance().apply { timeInMillis = ts }
+                    val sameDay = nowCal.get(java.util.Calendar.YEAR) == dueCal.get(java.util.Calendar.YEAR) &&
+                        nowCal.get(java.util.Calendar.DAY_OF_YEAR) == dueCal.get(java.util.Calendar.DAY_OF_YEAR)
+                    val fmt = if (sameDay) "HH:mm" else "MM-dd"
+                    " · " + java.text.SimpleDateFormat(fmt, java.util.Locale.CHINA).format(java.util.Date(ts))
+                } ?: ""
+                val noteSuffix = if (item.note.isNotBlank()) " (${item.note})" else ""
+                add(WidgetRowEntry(item.id, "${item.title}$noteSuffix$dueSuffix", isPickup = false))
+            }
+        }
+        val badgeText = when {
+            pendingPickups.isNotEmpty() && pending.isNotEmpty() -> "待办${pending.size}·快递${pendingPickups.size}"
+            pendingPickups.isNotEmpty() -> "快递${pendingPickups.size}件"
+            else -> "剩${pending.size}项"
+        }
         val rows = listOf(
             Triple(R.id.widget_todo_r0, R.id.widget_todo_t0, R.id.widget_todo_c0),
             Triple(R.id.widget_todo_r1, R.id.widget_todo_t1, R.id.widget_todo_c1),
@@ -96,11 +127,11 @@ class TodoWidgetProvider : AppWidgetProvider() {
 
         for (widgetId in appWidgetIds) {
             val views = RemoteViews(appCtx.packageName, R.layout.widget_todo_list).apply {
-                setTextViewText(R.id.widget_todo_badge, "剩${pending.size}项")
+                setTextViewText(R.id.widget_todo_badge, badgeText)
                 setOnClickPendingIntent(R.id.widget_todo_root, openTodoPi)
                 setOnClickPendingIntent(R.id.widget_todo_add, addTodoPi)
 
-                if (pending.isEmpty()) {
+                if (combinedRows.isEmpty()) {
                     setViewVisibility(R.id.widget_todo_empty, View.VISIBLE)
                     for ((rowId, _, _) in rows) {
                         setViewVisibility(rowId, View.GONE)
@@ -109,23 +140,13 @@ class TodoWidgetProvider : AppWidgetProvider() {
                     setViewVisibility(R.id.widget_todo_empty, View.GONE)
                     for (i in rows.indices) {
                         val (rowId, textId, circleId) = rows[i]
-                        val item = pending.getOrNull(i)
-                        if (item == null) {
+                        val entry = combinedRows.getOrNull(i)
+                        if (entry == null) {
                             setViewVisibility(rowId, View.GONE)
                         } else {
                             setViewVisibility(rowId, View.VISIBLE)
-                            val isFlashing = item.id == checkedFlashId
-                            val dueSuffix = item.remindAtMillis?.takeIf { it > 0L }?.let { ts ->
-                                val nowCal = java.util.Calendar.getInstance()
-                                val dueCal = java.util.Calendar.getInstance().apply { timeInMillis = ts }
-                                val sameDay = nowCal.get(java.util.Calendar.YEAR) == dueCal.get(java.util.Calendar.YEAR) &&
-                                    nowCal.get(java.util.Calendar.DAY_OF_YEAR) == dueCal.get(java.util.Calendar.DAY_OF_YEAR)
-                                val fmt = if (sameDay) "HH:mm" else "MM-dd"
-                                " · " + java.text.SimpleDateFormat(fmt, java.util.Locale.CHINA).format(java.util.Date(ts))
-                            } ?: ""
-                            val noteSuffix = if (item.note.isNotBlank()) " (${item.note})" else ""
-                            val displayText = "${item.title}$noteSuffix$dueSuffix"
-                            setTextViewText(textId, displayText)
+                            val isFlashing = entry.id == checkedFlashId
+                            setTextViewText(textId, entry.text)
                             WidgetDataHelper.setAdaptiveTextColor(
                                 appCtx,
                                 this,
@@ -142,11 +163,12 @@ class TodoWidgetProvider : AppWidgetProvider() {
 
                             val toggleIntent = Intent(appCtx, TodoWidgetProvider::class.java).apply {
                                 action = ACTION_TODO_TOGGLE
-                                putExtra(EXTRA_TODO_ID, item.id)
+                                putExtra(EXTRA_TODO_ID, entry.id)
+                                putExtra(EXTRA_IS_PICKUP, entry.isPickup)
                             }
                             val togglePi = PendingIntent.getBroadcast(
                                 appCtx,
-                                ("todo_toggle_${widgetId}_${i}_${item.id}").hashCode(),
+                                ("todo_toggle_${widgetId}_${i}_${entry.id}").hashCode(),
                                 toggleIntent,
                                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                             )
@@ -163,6 +185,7 @@ class TodoWidgetProvider : AppWidgetProvider() {
         const val ACTION_TODO_TOGGLE = "com.snut.assistant.widget.ACTION_TODO_TOGGLE"
         const val ACTION_TODO_REFRESH = "com.snut.assistant.widget.ACTION_TODO_REFRESH"
         const val EXTRA_TODO_ID = "extra_todo_id"
+        const val EXTRA_IS_PICKUP = "extra_is_pickup"
         const val EXTRA_OPEN_TODO_TAB = "extra_open_todo_tab"
         const val EXTRA_OPEN_TODO_ADD = "extra_open_todo_add"
 

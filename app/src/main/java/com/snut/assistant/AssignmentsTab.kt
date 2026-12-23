@@ -324,24 +324,9 @@ internal fun AssignmentsTab(
     onDismissCourseFilterDialog: () -> Unit = {},
     onUpdateCustomCourseFilter: (active: Boolean, hiddenCourses: Set<String>) -> Unit = { _, _ -> },
     onToggleIgnore: (String) -> Unit = {},
-    initialSubTab: Int = 0,
-    openTodoAddTrigger: Int = 0,
     onGoLogin: () -> Unit
 ) {
     val context = LocalContext.current
-    var subTab by remember { mutableIntStateOf(initialSubTab) } // 0 = 学习通作业, 1 = 个人待办
-    LaunchedEffect(initialSubTab, openTodoAddTrigger) {
-        if (initialSubTab == 1 || openTodoAddTrigger > 0) {
-            subTab = 1
-        }
-    }
-    val todoVersion by TodoStore.version.collectAsState()
-    var todoItems by remember { mutableStateOf(TodoStore.getAll(context)) }
-    LaunchedEffect(todoVersion) {
-        todoItems = TodoStore.getAll(context)
-    }
-    val pendingTodoCount = todoItems.count { !it.isDone }
-
     var filterMode by remember { mutableIntStateOf(0) }
     var autoFilterExpiredBySchedule by remember { mutableStateOf(true) }
 
@@ -537,61 +522,7 @@ internal fun AssignmentsTab(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Top segmented switcher: 学习通作业 | 个人待办
         val snutColors = LocalSnutColors.current
-        Surface(
-            color = snutColors.surfaceMuted,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 6.dp)
-        ) {
-            Row(
-                modifier = Modifier.padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                listOf(
-                    0 to "📚 学习通作业 ($animatedPending)",
-                    1 to "✅ 个人待办 ($pendingTodoCount)"
-                ).forEach { (idx, label) ->
-                    val selected = subTab == idx
-                    Surface(
-                        color = if (selected) snutColors.cardBg else Color.Transparent,
-                        shape = RoundedCornerShape(9.dp),
-                        shadowElevation = if (selected) 2.dp else 0.dp,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { subTab = idx }
-                    ) {
-                        Text(
-                            text = label,
-                            fontSize = 12.5.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) snutColors.accent else snutColors.textSecondary,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(vertical = 7.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        if (subTab == 1) {
-            val todoSyncScope = rememberCoroutineScope()
-            PersonalTodoPane(
-                todoItems = todoItems,
-                openAddTrigger = openTodoAddTrigger,
-                onRefresh = {
-                    todoItems = TodoStore.getAll(context)
-                    todoSyncScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                        TodoWidgetProvider.updateAllWidgets(context)
-                        com.snut.assistant.notification.ReminderScheduler.scheduleTodoReminders(context)
-                        com.snut.assistant.notification.PersistentNextClassNotifier.syncFromDb(context)
-                    }
-                }
-            )
-            return@Column
-        }
 
         if (assignments.isEmpty()) {
             EmptyStateCard(
@@ -744,7 +675,7 @@ internal fun AssignmentsTab(
                 color = if (snutColors.isDark) Color(0x2CF59E0B) else Color(0xFFFFFBEB),
                 shape = RoundedCornerShape(10.dp),
                 border = BorderStroke(0.7.dp, if (snutColors.isDark) Color(0x55F59E0B) else Color(0xFFFDE68A)),
-                modifier = Modifier.clickable { showHwRemindDialog = true }
+                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { showHwRemindDialog = true }
             ) {
                 Text(
                     text = "🔔 提醒设置",
@@ -888,7 +819,7 @@ internal fun AssignmentsTab(
                                             snutColors.surfaceMuted
                                         },
                                         shape = RoundedCornerShape(7.dp),
-                                        modifier = Modifier.clickable { onToggleIgnore(hw.id) }
+                                        modifier = Modifier.clip(RoundedCornerShape(7.dp)).clickable { onToggleIgnore(hw.id) }
                                     ) {
                                         Text(
                                             text = if (isIgnored) "↺ 恢复" else "忽略",
@@ -906,7 +837,7 @@ internal fun AssignmentsTab(
                                         Surface(
                                             color = if (snutColors.isDark) Color(0x2B38BDF8) else Color(0xFFEFF6FF),
                                             shape = RoundedCornerShape(7.dp),
-                                            modifier = Modifier.clickable {
+                                            modifier = Modifier.clip(RoundedCornerShape(7.dp)).clickable {
                                                 CalendarExportHelper.addHomeworkToSystemCalendar(hwCtx, hw)
                                             }
                                         ) {
@@ -963,6 +894,31 @@ internal fun formatAbsoluteDeadline(hw: AssignmentEntity, notStarted: Boolean): 
         return if (notStarted) "尚未开始" else "无截止时间"
     }
     return "$prefix $raw"
+}
+
+@Composable
+internal fun TodoExpressTab(
+    openTodoAddTrigger: Int = 0
+) {
+    val context = LocalContext.current
+    val todoVersion by TodoStore.version.collectAsState()
+    var todoItems by remember { mutableStateOf(TodoStore.getAll(context)) }
+    LaunchedEffect(todoVersion) {
+        todoItems = TodoStore.getAll(context)
+    }
+    val todoSyncScope = rememberCoroutineScope()
+    PersonalTodoPane(
+        todoItems = todoItems,
+        openAddTrigger = openTodoAddTrigger,
+        onRefresh = {
+            todoItems = TodoStore.getAll(context)
+            todoSyncScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                TodoWidgetProvider.updateAllWidgets(context)
+                com.snut.assistant.notification.ReminderScheduler.scheduleTodoReminders(context)
+                com.snut.assistant.notification.PersistentNextClassNotifier.syncFromDb(context)
+            }
+        }
+    )
 }
 
 @Composable
@@ -1070,6 +1026,42 @@ private fun PersonalTodoPane(
     }
     val completed = remember(todoItems) {
         todoItems.filter { it.isDone }.sortedByDescending { it.completedAt ?: it.createdAt }
+    }
+
+    // Express Pickup Codes (100% on-device offline SMS scan, last 5 days)
+    val pickupVersion by com.snut.assistant.data.PickupCodeHelper.version.collectAsState()
+    var smsGranted by remember { mutableStateOf(com.snut.assistant.data.PickupCodeHelper.hasSmsPermission(context)) }
+    var scannedSmsCount by remember { mutableIntStateOf(0) }
+    var pendingPickups by remember { mutableStateOf<List<com.snut.assistant.data.ExpressPickupItem>>(emptyList()) }
+    var pickedUpList by remember { mutableStateOf<List<com.snut.assistant.data.ExpressPickupItem>>(emptyList()) }
+    var showPickedUpHistory by remember { mutableStateOf(false) }
+    var smsReloadTick by remember { mutableIntStateOf(0) }
+
+    val smsPermLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        smsGranted = granted || com.snut.assistant.data.PickupCodeHelper.hasSmsPermission(context)
+        if (smsGranted) {
+            smsReloadTick++
+            com.snut.assistant.widget.TodoWidgetProvider.updateAllWidgets(context)
+        } else {
+            com.snut.assistant.data.PermissionGuideHelper.openSmsSettings(context)
+        }
+    }
+
+    LaunchedEffect(smsGranted, pickupVersion, smsReloadTick) {
+        if (smsGranted) {
+            val scan = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.snut.assistant.data.PickupCodeHelper.scanRecentPickups(context)
+            }
+            scannedSmsCount = scan.scannedSmsCount
+            pendingPickups = scan.pending
+            pickedUpList = scan.pickedUp
+        } else {
+            scannedSmsCount = 0
+            pendingPickups = emptyList()
+            pickedUpList = emptyList()
+        }
     }
 
     if (showBatchDeleteConfirm && selectedIds.isNotEmpty()) {
@@ -1188,7 +1180,7 @@ private fun PersonalTodoPane(
                             Surface(
                                 color = snutColors.surfaceMuted,
                                 shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.clickable { customIsHour = !customIsHour }
+                                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { customIsHour = !customIsHour }
                             ) {
                                 Text(
                                     text = if (customIsHour) "小时 ⇄" else "分钟 ⇄",
@@ -1395,6 +1387,291 @@ private fun PersonalTodoPane(
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        // Express Pickup Codes card (local offline SMS scan, last 5 days)
+        item(key = "express_pickup_section") {
+            if (!smsGranted) {
+                GlassCard(shape = RoundedCornerShape(15.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = "📦 自动识别快递取件码",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = snutColors.textPrimary
+                            )
+                            Text(
+                                text = "仅本机离线扫描近 5 天菜鸟/丰巢/妈妈驿站等短信，绝不上传",
+                                fontSize = 10.5.sp,
+                                color = snutColors.textSecondary
+                            )
+                        }
+                        Surface(
+                            color = snutColors.accentSoft,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(0.7.dp, snutColors.accent.copy(alpha = 0.4f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { smsPermLauncher.launch(android.Manifest.permission.READ_SMS) }
+                        ) {
+                            Text(
+                                text = "开启识别",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = snutColors.accent,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+            } else {
+                GlassCard(shape = RoundedCornerShape(16.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "📦 待取快递（近5天）",
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = snutColors.textPrimary
+                                )
+                                Surface(
+                                    color = if (pendingPickups.isNotEmpty()) {
+                                        if (snutColors.isDark) Color(0x2CF59E0B) else Color(0xFFFEF3C7)
+                                    } else {
+                                        snutColors.surfaceMuted
+                                    },
+                                    shape = RoundedCornerShape(999.dp)
+                                ) {
+                                    Text(
+                                        text = when {
+                                            pendingPickups.isNotEmpty() -> "${pendingPickups.size} 件待取"
+                                            pickedUpList.isNotEmpty() -> "已全取"
+                                            else -> "暂无"
+                                        },
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (pendingPickups.isNotEmpty()) {
+                                            if (snutColors.isDark) Color(0xFFFCD34D) else Color(0xFFB45309)
+                                        } else {
+                                            snutColors.textSecondary
+                                        },
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (pickedUpList.isNotEmpty()) {
+                                    Surface(
+                                        color = snutColors.surfaceMuted,
+                                        shape = RoundedCornerShape(999.dp),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .clickable { showPickedUpHistory = !showPickedUpHistory }
+                                    ) {
+                                        Text(
+                                            text = if (showPickedUpHistory) "收起" else "已取(${pickedUpList.size})",
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = snutColors.textSecondary,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    color = snutColors.accentSoft,
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable {
+                                            smsGranted = com.snut.assistant.data.PickupCodeHelper.hasSmsPermission(context)
+                                            smsReloadTick++
+                                            com.snut.assistant.widget.TodoWidgetProvider.updateAllWidgets(context)
+                                        }
+                                ) {
+                                    Text(
+                                        text = "↻ 刷新",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = snutColors.accent,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        if (pendingPickups.isEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(
+                                    text = if (scannedSmsCount == 0) {
+                                        "近 5 天未读到短信（小米/澎湃 OS 需在系统设置开启「通知类短信」）"
+                                    } else {
+                                        "近 5 天已扫描 $scannedSmsCount 条短信，暂无未取快递"
+                                    },
+                                    fontSize = 11.sp,
+                                    lineHeight = 16.sp,
+                                    color = snutColors.textSecondary
+                                )
+                                if (scannedSmsCount == 0) {
+                                    Surface(
+                                        color = snutColors.surfaceMuted,
+                                        shape = RoundedCornerShape(999.dp),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .clickable {
+                                                com.snut.assistant.data.PermissionGuideHelper.openSmsSettings(context)
+                                            }
+                                    ) {
+                                        Text(
+                                            text = "⚙️ 去开启「通知类短信」›",
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = snutColors.accent,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        pendingPickups.forEach { pkg ->
+                            Surface(
+                                color = if (snutColors.isDark) Color(0x1FF59E0B) else Color(0xFFFFFBEB),
+                                shape = RoundedCornerShape(13.dp),
+                                border = BorderStroke(0.7.dp, Color(0xFFF59E0B).copy(alpha = 0.35f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 11.dp, vertical = 9.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = pkg.code,
+                                                fontSize = 17.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = if (snutColors.isDark) Color(0xFFFDE68A) else Color(0xFFB45309)
+                                            )
+                                            Surface(
+                                                color = if (snutColors.isDark) Color(0x28FFFFFF) else Color.White.copy(alpha = 0.85f),
+                                                shape = RoundedCornerShape(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = pkg.station,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = snutColors.textPrimary,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
+                                                )
+                                            }
+                                        }
+                                        val detail = buildString {
+                                            if (pkg.locationHint.isNotBlank()) append(pkg.locationHint)
+                                            else append(pkg.rawPreview)
+                                        }
+                                        Text(
+                                            text = detail,
+                                            fontSize = 10.5.sp,
+                                            color = snutColors.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(top = 2.dp)
+                                        )
+                                    }
+                                    Surface(
+                                        color = Color(0xFF16A34A),
+                                        shape = RoundedCornerShape(999.dp),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .clickable {
+                                                com.snut.assistant.data.PickupCodeHelper.markPickedUp(context, pkg.id)
+                                            }
+                                    ) {
+                                        Text(
+                                            text = "✓ 已取",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (showPickedUpHistory && pickedUpList.isNotEmpty()) {
+                            pickedUpList.take(8).forEach { pkg ->
+                                Surface(
+                                    color = snutColors.surfaceMuted,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "✓ ${pkg.code} · ${pkg.station}",
+                                            fontSize = 11.5.sp,
+                                            color = snutColors.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Surface(
+                                            color = snutColors.cardBg,
+                                            shape = RoundedCornerShape(999.dp),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .clickable {
+                                                    com.snut.assistant.data.PickupCodeHelper.unmarkPickedUp(context, pkg.id)
+                                                }
+                                        ) {
+                                            Text(
+                                                text = "恢复未取",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = snutColors.accent,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Quick-add card
         item {
             GlassCard(shape = RoundedCornerShape(16.dp)) {
@@ -1459,7 +1736,7 @@ private fun PersonalTodoPane(
                                     snutColors.surfaceMuted
                                 },
                                 shape = RoundedCornerShape(99.dp),
-                                modifier = Modifier.clickable {
+                                modifier = Modifier.clip(RoundedCornerShape(99.dp)).clickable {
                                     if (draftRemindAt != null) {
                                         draftRemindAt = null
                                     } else {
@@ -1484,7 +1761,7 @@ private fun PersonalTodoPane(
                             Surface(
                                 color = snutColors.surfaceMuted,
                                 shape = RoundedCornerShape(99.dp),
-                                modifier = Modifier.clickable { draftRemindAt = presetDueMillis(0, 18, 0) }
+                                modifier = Modifier.clip(RoundedCornerShape(99.dp)).clickable { draftRemindAt = presetDueMillis(0, 18, 0) }
                             ) {
                                 Text("今天18点", fontSize = 10.5.sp, color = snutColors.textSecondary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
                             }
@@ -1493,7 +1770,7 @@ private fun PersonalTodoPane(
                             Surface(
                                 color = snutColors.surfaceMuted,
                                 shape = RoundedCornerShape(99.dp),
-                                modifier = Modifier.clickable { draftRemindAt = presetDueMillis(0, 22, 0) }
+                                modifier = Modifier.clip(RoundedCornerShape(99.dp)).clickable { draftRemindAt = presetDueMillis(0, 22, 0) }
                             ) {
                                 Text("今晚22点", fontSize = 10.5.sp, color = snutColors.textSecondary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
                             }
@@ -1502,7 +1779,7 @@ private fun PersonalTodoPane(
                             Surface(
                                 color = snutColors.surfaceMuted,
                                 shape = RoundedCornerShape(99.dp),
-                                modifier = Modifier.clickable { draftRemindAt = presetDueMillis(1, 9, 0) }
+                                modifier = Modifier.clip(RoundedCornerShape(99.dp)).clickable { draftRemindAt = presetDueMillis(1, 9, 0) }
                             ) {
                                 Text("明天9点", fontSize = 10.5.sp, color = snutColors.textSecondary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
                             }
@@ -1530,7 +1807,7 @@ private fun PersonalTodoPane(
                             color = if (snutColors.isDark) Color(0x2CF59E0B) else Color(0xFFFFFBEB),
                             shape = RoundedCornerShape(99.dp),
                             border = BorderStroke(0.7.dp, if (snutColors.isDark) Color(0x55F59E0B) else Color(0xFFFDE68A)),
-                            modifier = Modifier.clickable { showTodoRemindSettings = true }
+                            modifier = Modifier.clip(RoundedCornerShape(99.dp)).clickable { showTodoRemindSettings = true }
                         ) {
                             Text(
                                 text = "🔔 提醒设置",
@@ -1546,7 +1823,7 @@ private fun PersonalTodoPane(
                             Surface(
                                 color = if (multiSelectMode) Color(0xFFDC2626) else snutColors.surfaceMuted,
                                 shape = RoundedCornerShape(99.dp),
-                                modifier = Modifier.clickable {
+                                modifier = Modifier.clip(RoundedCornerShape(99.dp)).clickable {
                                     multiSelectMode = !multiSelectMode
                                     if (multiSelectMode) {
                                         reorderMode = false
@@ -1570,7 +1847,7 @@ private fun PersonalTodoPane(
                             Surface(
                                 color = if (reorderMode) snutColors.accent else snutColors.surfaceMuted,
                                 shape = RoundedCornerShape(99.dp),
-                                modifier = Modifier.clickable { reorderMode = !reorderMode }
+                                modifier = Modifier.clip(RoundedCornerShape(99.dp)).clickable { reorderMode = !reorderMode }
                             ) {
                                 Text(
                                     text = if (reorderMode) "完成排序" else "↕ 排序",
@@ -1588,7 +1865,7 @@ private fun PersonalTodoPane(
                                 color = if (snutColors.isDark) Color(0x2810B981) else Color(0xFFECFDF5),
                                 shape = RoundedCornerShape(99.dp),
                                 border = BorderStroke(0.7.dp, if (snutColors.isDark) Color(0x5510B981) else Color(0xFFA7F3D0)),
-                                modifier = Modifier.clickable { showTodoWidgetPinDialog = true }
+                                modifier = Modifier.clip(RoundedCornerShape(99.dp)).clickable { showTodoWidgetPinDialog = true }
                             ) {
                                 Text(
                                     text = "📌 一键添加小部件",
@@ -1802,7 +2079,7 @@ private fun PersonalTodoPane(
                                     Surface(
                                         color = if (snutColors.isDark) Color(0x2B38BDF8) else Color(0xFFEFF6FF),
                                         shape = RoundedCornerShape(6.dp),
-                                        modifier = Modifier.clickable {
+                                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable {
                                             CalendarExportHelper.addTodoToSystemCalendar(context, item)
                                         }
                                     ) {
@@ -1836,7 +2113,7 @@ private fun PersonalTodoPane(
                                 Surface(
                                     color = if (idx > 0) (if (snutColors.isDark) Color(0x2B38BDF8) else Color(0xFFEFF6FF)) else snutColors.surfaceMuted,
                                     shape = RoundedCornerShape(7.dp),
-                                    modifier = Modifier.clickable(enabled = idx > 0) {
+                                    modifier = Modifier.clip(RoundedCornerShape(7.dp)).clickable(enabled = idx > 0) {
                                         TodoStore.movePending(context, item.id, -1)
                                         onRefresh()
                                     }
@@ -1851,7 +2128,7 @@ private fun PersonalTodoPane(
                                 Surface(
                                     color = if (idx < pending.lastIndex) (if (snutColors.isDark) Color(0x2B38BDF8) else Color(0xFFEFF6FF)) else snutColors.surfaceMuted,
                                     shape = RoundedCornerShape(7.dp),
-                                    modifier = Modifier.clickable(enabled = idx < pending.lastIndex) {
+                                    modifier = Modifier.clip(RoundedCornerShape(7.dp)).clickable(enabled = idx < pending.lastIndex) {
                                         TodoStore.movePending(context, item.id, +1)
                                         onRefresh()
                                     }
@@ -1944,7 +2221,7 @@ private fun PersonalTodoPane(
                         modifier = Modifier
                             .fillMaxWidth()
                             .animateItem()
-                            .clickable(enabled = multiSelectMode) {
+                            .clip(RoundedCornerShape(12.dp)).clickable(enabled = multiSelectMode) {
                                 selectedIds = if (isSelected) selectedIds - item.id else selectedIds + item.id
                             }
                     ) {
@@ -1998,7 +2275,7 @@ private fun PersonalTodoPane(
                                 Surface(
                                     color = snutColors.accentSoft,
                                     shape = RoundedCornerShape(99.dp),
-                                    modifier = Modifier.clickable {
+                                    modifier = Modifier.clip(RoundedCornerShape(99.dp)).clickable {
                                         doneHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                                         TodoStore.toggleDone(context, item.id)
                                         onRefresh()
@@ -2093,7 +2370,7 @@ private fun TodoDueTimePickerDialog(
                         Surface(
                             color = if (selected) snutColors.accent else snutColors.surfaceMuted,
                             shape = RoundedCornerShape(99.dp),
-                            modifier = Modifier.clickable { applyDayOffset(offset) }
+                            modifier = Modifier.clip(RoundedCornerShape(99.dp)).clickable { applyDayOffset(offset) }
                         ) {
                             Text(
                                 text = label,
@@ -2108,7 +2385,7 @@ private fun TodoDueTimePickerDialog(
                         Surface(
                             color = snutColors.surfaceMuted,
                             shape = RoundedCornerShape(99.dp),
-                            modifier = Modifier.clickable {
+                            modifier = Modifier.clip(RoundedCornerShape(99.dp)).clickable {
                                 android.app.DatePickerDialog(
                                     context,
                                     { _, y, m, d ->
@@ -2148,7 +2425,7 @@ private fun TodoDueTimePickerDialog(
                                     shape = RoundedCornerShape(9.dp),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clickable {
+                                        .clip(RoundedCornerShape(9.dp)).clickable {
                                             hour = h
                                             minute = m
                                         }
@@ -2184,7 +2461,7 @@ private fun TodoDueTimePickerDialog(
                             Surface(
                                 color = snutColors.cardBg,
                                 shape = CircleShape,
-                                modifier = Modifier.size(30.dp).clickable { hour = (hour + 23) % 24 }
+                                modifier = Modifier.size(30.dp).clip(CircleShape).clickable { hour = (hour + 23) % 24 }
                             ) { Box(contentAlignment = Alignment.Center) { Text("−", fontWeight = FontWeight.Bold, color = snutColors.textPrimary) } }
                             Text(
                                 text = String.format(Locale.CHINA, "%02d时", hour),
@@ -2195,7 +2472,7 @@ private fun TodoDueTimePickerDialog(
                             Surface(
                                 color = snutColors.cardBg,
                                 shape = CircleShape,
-                                modifier = Modifier.size(30.dp).clickable { hour = (hour + 1) % 24 }
+                                modifier = Modifier.size(30.dp).clip(CircleShape).clickable { hour = (hour + 1) % 24 }
                             ) { Box(contentAlignment = Alignment.Center) { Text("+", fontWeight = FontWeight.Bold, color = snutColors.textPrimary) } }
                         }
                         Text(":", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = snutColors.textSecondary)
@@ -2203,7 +2480,7 @@ private fun TodoDueTimePickerDialog(
                             Surface(
                                 color = snutColors.cardBg,
                                 shape = CircleShape,
-                                modifier = Modifier.size(30.dp).clickable { minute = (minute + 55) % 60 }
+                                modifier = Modifier.size(30.dp).clip(CircleShape).clickable { minute = (minute + 55) % 60 }
                             ) { Box(contentAlignment = Alignment.Center) { Text("−", fontWeight = FontWeight.Bold, color = snutColors.textPrimary) } }
                             Text(
                                 text = String.format(Locale.CHINA, "%02d分", minute),
@@ -2214,7 +2491,7 @@ private fun TodoDueTimePickerDialog(
                             Surface(
                                 color = snutColors.cardBg,
                                 shape = CircleShape,
-                                modifier = Modifier.size(30.dp).clickable { minute = (minute + 5) % 60 }
+                                modifier = Modifier.size(30.dp).clip(CircleShape).clickable { minute = (minute + 5) % 60 }
                             ) { Box(contentAlignment = Alignment.Center) { Text("+", fontWeight = FontWeight.Bold, color = snutColors.textPrimary) } }
                         }
                     }

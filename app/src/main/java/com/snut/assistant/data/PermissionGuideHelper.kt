@@ -23,6 +23,7 @@ data class PermissionStatusSnapshot(
     val batteryOptimizationIgnored: Boolean,
     val dndPolicyGranted: Boolean,
     val cameraGranted: Boolean,
+    val smsGranted: Boolean,
     /**
      * Strict desktop shortcut permission state where OEM exposes a reliable check
      * (Xiaomi AppOps 10017 == MODE_ALLOWED, ColorOS launcher_shortcut_permission_settings); null if unknown.
@@ -64,6 +65,7 @@ object PermissionGuideHelper {
         val nmForDnd = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         val dndOk = nmForDnd?.isNotificationPolicyAccessGranted ?: false
         val cameraOk = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        val smsOk = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
 
         val m = (Build.MANUFACTURER + " " + Build.BRAND).lowercase()
         val oemGuide = when {
@@ -86,6 +88,7 @@ object PermissionGuideHelper {
             batteryOptimizationIgnored = batteryOk,
             dndPolicyGranted = dndOk,
             cameraGranted = cameraOk,
+            smsGranted = smsOk,
             desktopShortcutGranted = WidgetPinHelper.checkShortcutPermission(context),
             brandLabel = WidgetPinHelper.detectBrandLabel(),
             oemKeepAliveGuide = oemGuide
@@ -104,6 +107,25 @@ object PermissionGuideHelper {
 
     fun openCameraSettings(context: Context) {
         showJumpHint(context, "👉 请开启「相机」权限，仅用于面对面扫描课表二维码")
+        openAppDetails(context)
+    }
+
+    fun openSmsSettings(context: Context) {
+        val m = (Build.MANUFACTURER + " " + Build.BRAND).lowercase()
+        if (m.contains("xiaomi") || m.contains("redmi") || m.contains("poco")) {
+            showJumpHint(context, "👉 小米/澎湃请同时开启「短信」与「通知类短信」（若灰掉请先到应用信息右上角⋮点允许受限制的设置）")
+            val miuiPerm = Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+                setClassName(
+                    "com.miui.securitycenter",
+                    "com.miui.permcenter.permissions.PermissionsEditorActivity"
+                )
+                putExtra("extra_pkgname", context.packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (runCatching { context.startActivity(miuiPerm); true }.getOrDefault(false)) return
+        } else {
+            showJumpHint(context, "👉 请开启「短信」权限，仅本机离线识别近 5 天快递取件码，绝不上传")
+        }
         openAppDetails(context)
     }
 

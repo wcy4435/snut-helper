@@ -411,7 +411,7 @@ internal fun SettingsTab(
                             ),
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { onSetSummerSchedule(false) }
+                                .clip(RoundedCornerShape(12.dp)).clickable { onSetSummerSchedule(false) }
                         ) {
                             Column(modifier = Modifier.padding(10.dp)) {
                                 Text(
@@ -437,7 +437,7 @@ internal fun SettingsTab(
                             ),
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { onSetSummerSchedule(true) }
+                                .clip(RoundedCornerShape(12.dp)).clickable { onSetSummerSchedule(true) }
                         ) {
                             Column(modifier = Modifier.padding(10.dp)) {
                                 Text(
@@ -750,7 +750,7 @@ internal fun SettingsTab(
                                         Surface(
                                             shape = RoundedCornerShape(999.dp),
                                             color = if (selected) settingsTokens.accent else settingsTokens.surfaceMuted,
-                                            modifier = Modifier.clickable { feedbackContactType = type }
+                                            modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable { feedbackContactType = type }
                                         ) {
                                             Text(
                                                 text = type,
@@ -861,7 +861,7 @@ internal fun SettingsTab(
                                         border = if (active) null else BorderStroke(0.7.dp, settingsTokens.cardBorder),
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clickable { onSetThemeMode(mode) }
+                                            .clip(RoundedCornerShape(12.dp)).clickable { onSetThemeMode(mode) }
                                     ) {
                                         Text(
                                             text = label,
@@ -1028,7 +1028,7 @@ internal fun SettingsTab(
                                         color = if (sel) settingsTokens.accentSoft else settingsTokens.cardBg,
                                         shape = RoundedCornerShape(999.dp),
                                         border = BorderStroke(if (sel) 1.dp else 0.6.dp, if (sel) settingsTokens.accent else settingsTokens.cardBorder),
-                                        modifier = Modifier.clickable { onSetSnutSyncIntervalHours(hrs) }
+                                        modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable { onSetSnutSyncIntervalHours(hrs) }
                                     ) {
                                         Text(
                                             text = label,
@@ -1060,7 +1060,7 @@ internal fun SettingsTab(
                                         color = if (sel) settingsTokens.accentSoft else settingsTokens.cardBg,
                                         shape = RoundedCornerShape(999.dp),
                                         border = BorderStroke(if (sel) 1.dp else 0.6.dp, if (sel) settingsTokens.accent else settingsTokens.cardBorder),
-                                        modifier = Modifier.clickable { onSetChaoxingSyncIntervalHours(hrs) }
+                                        modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable { onSetChaoxingSyncIntervalHours(hrs) }
                                     ) {
                                         Text(
                                             text = label,
@@ -1248,7 +1248,7 @@ internal fun SettingsTab(
                             border = BorderStroke(0.7.dp, settingsTokens.cardBorder),
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { onSyncSnut() }
+                                .clip(RoundedCornerShape(12.dp)).clickable { onSyncSnut() }
                         ) {
                             Text(
                                 text = "🔄 刷新教务",
@@ -1265,7 +1265,7 @@ internal fun SettingsTab(
                             border = BorderStroke(0.7.dp, settingsTokens.cardBorder),
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { onSyncChaoxing() }
+                                .clip(RoundedCornerShape(12.dp)).clickable { onSyncChaoxing() }
                         ) {
                             Text(
                                 text = "🔄 刷新学习通",
@@ -1282,7 +1282,7 @@ internal fun SettingsTab(
                             border = BorderStroke(0.7.dp, settingsTokens.cardBorder),
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { showSettingsOnboardingDialog = true }
+                                .clip(RoundedCornerShape(12.dp)).clickable { showSettingsOnboardingDialog = true }
                         ) {
                             Text(
                                 text = "✨ 新手引导",
@@ -1329,7 +1329,7 @@ internal fun SettingsTab(
                             Surface(
                                 color = settingsTokens.surfaceMuted,
                                 shape = RoundedCornerShape(999.dp),
-                                modifier = Modifier.clickable {
+                                modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable {
                                     runCatching {
                                         settingsContext.startActivity(
                                             Intent(Intent.ACTION_VIEW, Uri.parse("https://qm.qq.com/q/sPRggnHjfW"))
@@ -1348,7 +1348,7 @@ internal fun SettingsTab(
                             Surface(
                                 color = settingsTokens.surfaceMuted,
                                 shape = RoundedCornerShape(999.dp),
-                                modifier = Modifier.clickable {
+                                modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable {
                                     val openedApp = runCatching {
                                         settingsContext.startActivity(
                                             Intent(
@@ -1391,7 +1391,7 @@ internal fun SettingsTab(
                         border = BorderStroke(0.6.dp, settingsTokens.cardBorder),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onRefreshUsageStats() }
+                            .clip(RoundedCornerShape(10.dp)).clickable { onRefreshUsageStats() }
                     ) {
                         Row(
                             modifier = Modifier
@@ -1426,7 +1426,7 @@ internal fun SettingsTab(
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable(enabled = !isCheckingNotice) { onCheckNotice() }
+                                .clip(RoundedCornerShape(10.dp)).clickable(enabled = !isCheckingNotice) { onCheckNotice() }
                         ) {
                             Box(
                                 modifier = Modifier
@@ -1448,7 +1448,7 @@ internal fun SettingsTab(
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable(enabled = !isCheckingUpdate) { onCheckUpdate() }
+                                .clip(RoundedCornerShape(10.dp)).clickable(enabled = !isCheckingUpdate) { onCheckUpdate() }
                         ) {
                             Box(
                                 modifier = Modifier
@@ -1470,7 +1470,7 @@ internal fun SettingsTab(
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { showFeedbackDialog = true }
+                                .clip(RoundedCornerShape(10.dp)).clickable { showFeedbackDialog = true }
                         ) {
                             Box(
                                 modifier = Modifier
@@ -1495,7 +1495,7 @@ internal fun SettingsTab(
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { showLinksSection = !showLinksSection }
+                            .clip(RoundedCornerShape(10.dp)).clickable { showLinksSection = !showLinksSection }
                     ) {
                         Row(
                             modifier = Modifier
@@ -1529,7 +1529,7 @@ internal fun SettingsTab(
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable {
+                                .clip(RoundedCornerShape(10.dp)).clickable {
                                     runCatching {
                                         settingsContext.startActivity(
                                             Intent(Intent.ACTION_VIEW, Uri.parse("https://qm.qq.com/q/sPRggnHjfW"))
@@ -1557,7 +1557,7 @@ internal fun SettingsTab(
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable {
+                                .clip(RoundedCornerShape(10.dp)).clickable {
                                     val openedApp = runCatching {
                                         settingsContext.startActivity(
                                             Intent(
@@ -1596,7 +1596,7 @@ internal fun SettingsTab(
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable {
+                                .clip(RoundedCornerShape(10.dp)).clickable {
                                     runCatching {
                                         settingsContext.startActivity(
                                             Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/wcy4435/snut-helper"))
@@ -1632,7 +1632,7 @@ internal fun SettingsTab(
                             border = BorderStroke(0.6.dp, settingsTokens.cardBorder),
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable {
+                                .clip(RoundedCornerShape(10.dp)).clickable {
                                     runCatching {
                                         settingsContext.startActivity(
                                             Intent(Intent.ACTION_VIEW, Uri.parse("https://www.snut.edu.cn/"))
@@ -1661,7 +1661,7 @@ internal fun SettingsTab(
                             border = BorderStroke(0.6.dp, settingsTokens.cardBorder),
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable {
+                                .clip(RoundedCornerShape(10.dp)).clickable {
                                     runCatching {
                                         settingsContext.startActivity(
                                             Intent(Intent.ACTION_VIEW, Uri.parse("https://pd.qq.com/s/guaw6qsins?b=9"))
@@ -1691,7 +1691,7 @@ internal fun SettingsTab(
                             border = BorderStroke(0.6.dp, settingsTokens.cardBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { showDonateDialog = true }
+                                .clip(RoundedCornerShape(10.dp)).clickable { showDonateDialog = true }
                         ) {
                             Row(
                                 modifier = Modifier
@@ -1952,7 +1952,7 @@ private fun PermissionActionRow(
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)
     ) {
         Row(
             modifier = Modifier
@@ -2230,7 +2230,7 @@ internal fun SnutCasLoginDialog(
                                 shadowElevation = if (selected) 2.dp else 0.dp,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clickable(enabled = !isSubmitting) { loginMode = idx }
+                                    .clip(RoundedCornerShape(8.dp)).clickable(enabled = !isSubmitting) { loginMode = idx }
                             ) {
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -2371,7 +2371,7 @@ internal fun SnutCasLoginDialog(
                             modifier = Modifier
                                 .width(102.dp)
                                 .height(48.dp)
-                                .clickable(enabled = !isLoadingPage && !isSubmitting) {
+                                .clip(RoundedCornerShape(10.dp)).clickable(enabled = !isLoadingPage && !isSubmitting) {
                                     val cur = preparedSession
                                     if (cur == null) {
                                         loadCasSession()
@@ -2642,7 +2642,7 @@ internal fun SnutQuickCaptchaDialog(
                         modifier = Modifier
                             .width(102.dp)
                             .height(48.dp)
-                            .clickable(enabled = !isLoadingPage && !isSubmitting) {
+                            .clip(RoundedCornerShape(10.dp)).clickable(enabled = !isLoadingPage && !isSubmitting) {
                                 val cur = preparedSession
                                 if (cur == null) {
                                     loadSession()
