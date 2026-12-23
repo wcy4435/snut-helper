@@ -6,12 +6,12 @@
   "mirrorDownloadUrl": "https://dl.cyw.skin/v2.4/SnutHelper-v2.4.apk",
   "releasePageUrl": "https://github.com/wcy4435/snut-helper/releases/tag/v2.4",
   "floatingNotice": {
-    "id": "2026-12-08",
-    "enabled": false,
-    "level": "warn",
-    "brief": "12-08早晨教务系统炸了，本地缓存不受影响",
-    "title": "临时服务通知",
-    "content": "12-08教务炸了，另：暂不支持横屏打开本软件",
+    "id": "2026-12-23-sms-pickup-tip",
+    "enabled": true,
+    "level": "info",
+    "brief": "快递取件码读不到？点此看短信权限与关闭空白通行证指引",
+    "title": "📦 快递取件码短信权限开启指引",
+    "content": "使用「待办/快递」与实况胶囊的自动识别快递取件码功能时，若已开短信权限仍显示 0 条，请检查：\n1. 在系统「应用信息 → 权限管理」同时开启「短信」与「通知类短信」（若灰掉请先在应用信息右上角 ⋮ 或底部点「允许受限制的设置 / 允许应用获取权限」）。\n2. 务必关闭「空白通行证」（开启后系统会向 App 返回空短信，导致无法识别）。\n3. 回到 App「待办/快递」页点「↻ 刷新」即可自动识别近 5 天快递取件码。\n\n🛡️ 隐私说明：短信读取纯本机离线识别，绝不上传任何短信内容。",
     "actionText": "",
     "actionUrl": ""
   },
