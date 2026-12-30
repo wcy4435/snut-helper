@@ -31,6 +31,11 @@ data class RemoteNotice(
     val isForce: Boolean get() = mode.equals("force", ignoreCase = true)
 }
 
+data class CloudConfigSnapshot(
+    val floatingNotice: FloatingNotice? = null,
+    val cloudBannerText: String = ""
+)
+
 data class FloatingNotice(
     val id: String,
     val enabled: Boolean,
@@ -288,7 +293,13 @@ object UpdateChecker {
      * Fetches the compact global top floating notice (`floatingNotice`) from Gitee / CDN version.json.
      * Polled every 1 hour for temporary urgent alerts (e.g. campus CAS/EAMS outages).
      */
-    suspend fun fetchFloatingNotice(): FloatingNotice? = withContext(Dispatchers.IO) {
+    suspend fun fetchFloatingNotice(): FloatingNotice? = fetchCloudConfig().floatingNotice
+
+    /**
+     * Fetches both `floatingNotice` and the resident `cloudBanner` text from version.json in one request.
+     * `cloudBanner` supports either `{"enabled": true, "text": "✨ ..."}` or a plain string `"✨ ..."`.
+     */
+    suspend fun fetchCloudConfig(): CloudConfigSnapshot = withContext(Dispatchers.IO) {
         for (cdnUrl in CDN_VERSION_URLS) {
             try {
                 val req = Request.Builder()
@@ -302,29 +313,43 @@ object UpdateChecker {
                     if (!resp.isSuccessful) return@use
                     val bodyStr = resp.body?.string().orEmpty()
                     val root = parseVersionJsonObject(bodyStr) ?: return@use
-                    val obj = root.optJSONObject("floatingNotice") ?: return@withContext null
-                    val enabled = obj.optBoolean("enabled", false)
-                    val id = obj.optString("id", "").trim()
-                    val brief = obj.optString("brief", "").trim()
-                    if (!enabled || id.isBlank() || brief.isBlank()) {
-                        return@withContext null
+
+                    val floating = root.optJSONObject("floatingNotice")?.let { obj ->
+                        val enabled = obj.optBoolean("enabled", false)
+                        val id = obj.optString("id", "").trim()
+                        val brief = obj.optString("brief", "").trim()
+                        if (enabled && id.isNotBlank() && brief.isNotBlank()) {
+                            FloatingNotice(
+                                id = id,
+                                enabled = true,
+                                level = obj.optString("level", "warn").trim().ifBlank { "warn" },
+                                brief = brief,
+                                title = obj.optString("title", "临时通知").trim().ifBlank { "临时通知" },
+                                content = obj.optString("content", brief).trim().ifBlank { brief },
+                                actionText = obj.optString("actionText", "").trim(),
+                                actionUrl = obj.optString("actionUrl", "").trim()
+                            )
+                        } else null
                     }
-                    return@withContext FloatingNotice(
-                        id = id,
-                        enabled = true,
-                        level = obj.optString("level", "warn").trim().ifBlank { "warn" },
-                        brief = brief,
-                        title = obj.optString("title", "临时通知").trim().ifBlank { "临时通知" },
-                        content = obj.optString("content", brief).trim().ifBlank { brief },
-                        actionText = obj.optString("actionText", "").trim(),
-                        actionUrl = obj.optString("actionUrl", "").trim()
+
+                    val bannerObj = root.optJSONObject("cloudBanner")
+                    val bannerText = when {
+                        bannerObj != null -> if (bannerObj.optBoolean("enabled", true)) {
+                            bannerObj.optString("text", "").trim()
+                        } else ""
+                        else -> root.optString("cloudBanner", "").trim().takeUnless { it.startsWith("{") }.orEmpty()
+                    }
+
+                    return@withContext CloudConfigSnapshot(
+                        floatingNotice = floating,
+                        cloudBannerText = bannerText
                     )
                 }
             } catch (_: Exception) {
                 // try next mirror
             }
         }
-        null
+        CloudConfigSnapshot()
     }
 
     suspend fun fetchImageBytes(url: String): ByteArray? = withContext(Dispatchers.IO) {

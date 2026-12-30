@@ -246,6 +246,11 @@ fun FriendScheduleSheet(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (friends.isNotEmpty()) {
+                item(key = "joint-planner") {
+                    com.snut.assistant.GroupPlanner(myCourses, friends, activeFriendId, currentWeek, isSummerSchedule)
+                }
+            }
                         if (showImportForm) {
                             item {
                                 Surface(

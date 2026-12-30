@@ -6,12 +6,12 @@
 
 [![Platform](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/wcy4435/snut-helper/releases)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](https://developer.android.com/jetpack/compose)
-[![Release](https://img.shields.io/badge/Version-v2.2-2563EB)](https://github.com/wcy4435/snut-helper/releases/latest)
+[![Release](https://img.shields.io/badge/Version-v2.4-2563EB)](https://github.com/wcy4435/snut-helper/releases/latest)
 [![Built with Antigravity & Gemini](https://img.shields.io/badge/Built%20with-Antigravity%20%26%20Gemini-4285F4?logo=googlegemini&logoColor=white)](https://cyw.skin)
 [![License](https://img.shields.io/badge/License-GPL--3.0-111827)](LICENSE)
 
 [🌐 官方网站 cyw.skin](https://cyw.skin) ·
-[🚀 国内加速下载 APK](https://dl.cyw.skin/v2.2/SnutHelper-v2.2.apk) ·
+[🚀 国内加速下载 APK](https://dl.cyw.skin/v2.4/SnutHelper-v2.4.apk) ·
 [💬 加入 QQ 交流群](https://qm.qq.com/q/sPRggnHjfW) ·
 [📦 Gitee 仓库](https://gitee.com/cyw06/snut-helper) ·
 [🐙 GitHub Releases](https://github.com/wcy4435/snut-helper/releases/latest)
@@ -50,7 +50,8 @@
 
 ## 🔒 隐私与安全声明
 
-- **核心隐私本地加密 + 极简匿名统计说明**：你的学号、学习通账号密码、Cookie、课表、作业与成绩数据**仅使用 Android 加密存储保存在手机本地**，业务请求仅直连陕西理工大学教务系统、超星学习通官方接口及天气/版本检查接口，**绝不上传任何账号密码或课表成绩**。此外，为统计装机活跃人数与收集问题反馈，应用内置的 `AppStatsService` 会向作者维护的统计接口（`dl.cyw.skin/snut-api`）发送匿名哈希 `SHA-256(本地随机UUID)` 与当前版本号；当你主动提交「意见反馈」时，才会额外发送你填写的反馈内容、可选联系方式及机型/系统版本。
+- **快递取件码**：用户可自愿授权读取短信，在本机识别近 5 天的取件码。短信内容不上传，拒绝授权不影响课表。
+- **本地存储与匿名统计**：课表、作业和成绩保存在应用私有数据库。登录信息优先使用加密存储，密钥服务不可用时可能回退到应用私有偏好设置，业务请求仅直连陕西理工大学教务系统、超星学习通官方接口及天气/版本检查接口，**绝不上传任何账号密码或课表成绩**。此外，为统计装机活跃人数与收集问题反馈，应用内置的 `AppStatsService` 会向作者维护的统计接口（`dl.cyw.skin/snut-api`）发送匿名哈希 `SHA-256(本地随机UUID)` 与当前版本号；当你主动提交「意见反馈」时，才会额外发送你填写的反馈内容、可选联系方式及机型/系统版本。
 - **完全开源透明**：所有源代码公开在 [GitHub](https://github.com/wcy4435/snut-helper) 与 [Gitee](https://gitee.com/cyw06/snut-helper)，欢迎同学们随时审查代码或提交 PR。
 
 ---
@@ -59,7 +60,7 @@
 
 | 下载通道 | 说明 | 地址 |
 | :--- | :--- | :--- |
-| **国内加速直连（推荐）** | 校园网 / 流量免梯子直接下载 APK | [点击下载 SnutHelper-v1.3.apk](https://dl.cyw.skin/v1.3/SnutHelper-v1.3.apk) |
+| **国内加速直连（推荐）** | 校园网 / 流量免梯子直接下载 APK | [点击下载 SnutHelper-v2.4.apk](https://dl.cyw.skin/v2.4/SnutHelper-v2.4.apk) |
 | **Gitee 仓库** | 国内高速访问，查看更新与发行版 | [gitee.com/cyw06/snut-helper](https://gitee.com/cyw06/snut-helper/releases) |
 | **GitHub Releases** | 官方源码与自动构建发行版 | [github.com/wcy4435/snut-helper/releases](https://github.com/wcy4435/snut-helper/releases) |
 

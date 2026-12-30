@@ -19,7 +19,9 @@ import java.util.concurrent.atomic.AtomicLong
 /**
  * 2x2 Compact Courses-Only Widget: Displays up to 3 individual timetable-colored course cards.
  */
-class CourseCompactWidgetProvider : AppWidgetProvider() {
+class FriendCourseWidgetProvider : CourseCompactWidgetProvider()
+
+open class CourseCompactWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         updateWidgetsAsync(context, appWidgetManager, appWidgetIds)
@@ -30,7 +32,7 @@ class CourseCompactWidgetProvider : AppWidgetProvider() {
         if (intent.action == ACTION_REFRESH_COURSE_COMPACT) {
             if (!tryAcquireRefreshSlot()) return
             val mgr = AppWidgetManager.getInstance(context)
-            val ids = mgr.getAppWidgetIds(ComponentName(context, CourseCompactWidgetProvider::class.java))
+            val ids = mgr.getAppWidgetIds(ComponentName(context, javaClass))
             if (ids.isNotEmpty()) {
                 updateWidgetsAsync(context, mgr, ids)
             }
@@ -46,7 +48,13 @@ class CourseCompactWidgetProvider : AppWidgetProvider() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val appCtx = context.applicationContext
-                val data = WidgetDataHelper.load(appCtx)
+                val friendMode = this@CourseCompactWidgetProvider is FriendCourseWidgetProvider
+                val friend = if (friendMode) {
+                    val active = com.snut.assistant.data.SessionStore(appCtx).activeFriendScheduleId
+                    val friends = com.snut.assistant.data.FriendScheduleStore.getAll(appCtx)
+                    friends.firstOrNull { it.id == active } ?: friends.firstOrNull()
+                } else null
+                val data = WidgetDataHelper.load(appCtx, if (friendMode) friend?.courses.orEmpty() else null)
 
                 val title = if (data.showingTomorrow) {
                     "🌅 明日${data.tomorrowName}·${data.tomorrowWeek}周"
@@ -69,18 +77,18 @@ class CourseCompactWidgetProvider : AppWidgetProvider() {
                 )
                 val refreshPi = PendingIntent.getBroadcast(
                     appCtx, 31,
-                    Intent(appCtx, CourseCompactWidgetProvider::class.java).apply { action = ACTION_REFRESH_COURSE_COMPACT },
+                    Intent(appCtx, this@CourseCompactWidgetProvider.javaClass).apply { action = ACTION_REFRESH_COURSE_COMPACT },
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
 
                 for (id in appWidgetIds) {
                     val views = RemoteViews(appCtx.packageName, R.layout.widget_course_compact).apply {
-                        setTextViewText(R.id.widget_course_compact_title, title)
+                        setTextViewText(R.id.widget_course_compact_title, if (friendMode) (friend?.name ?: "好友课表") + if (data.showingTomorrow) " · 明日" else " · 今日" else title)
                         setTextViewText(R.id.widget_course_compact_badge, badge)
 
                         when {
                             data.allCoursesEmpty -> {
-                                WidgetDataHelper.bindNeutralTwoLineSlot(appCtx, this, slots[0].first, slots[0].second, slots[0].third, "暂未导入课表", "点此打开 App 同步")
+                                WidgetDataHelper.bindNeutralTwoLineSlot(appCtx, this, slots[0].first, slots[0].second, slots[0].third, "暂未导入课表", if (friendMode) "请先导入好友课表" else "点此打开 App 同步")
                                 WidgetDataHelper.hideSlot(this, slots[1].first)
                                 WidgetDataHelper.hideSlot(this, slots[2].first)
                             }
@@ -142,11 +150,16 @@ class CourseCompactWidgetProvider : AppWidgetProvider() {
         }
 
         fun updateAllWidgets(context: Context) {
+            refresh(context, CourseCompactWidgetProvider::class.java)
+            refresh(context, FriendCourseWidgetProvider::class.java)
+        }
+
+        private fun refresh(context: Context, provider: Class<out CourseCompactWidgetProvider>) {
             val appCtx = context.applicationContext
             val mgr = AppWidgetManager.getInstance(appCtx)
-            val ids = mgr.getAppWidgetIds(ComponentName(appCtx, CourseCompactWidgetProvider::class.java))
+            val ids = mgr.getAppWidgetIds(ComponentName(appCtx, provider))
             if (ids.isNotEmpty()) {
-                val intent = Intent(appCtx, CourseCompactWidgetProvider::class.java).apply {
+                val intent = Intent(appCtx, provider).apply {
                     action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
                     putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
                 }

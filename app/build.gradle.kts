@@ -1,4 +1,4 @@
-import java.util.Properties
+﻿import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -28,8 +28,8 @@ android {
         applicationId = "com.snut.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "2.4"
+        versionCode = 16
+        versionName = "2.5"
         manifestPlaceholders["appLabel"] = "陕理工助手"
         buildConfigField("String", "CAMPUS_NET_KEY_B64", "\"${signingProp("CAMPUS_NET_KEY_B64")}\"")
         ndk {
@@ -145,5 +145,6 @@ dependencies {
     // Lightweight offline QR code generator & camera scanner (zero Google Play Services)
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 
+    testImplementation("junit:junit:4.13.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

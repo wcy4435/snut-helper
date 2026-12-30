@@ -99,12 +99,12 @@ internal object WidgetDataHelper {
         }.getOrDefault(false)
     }
 
-    suspend fun load(context: Context): WidgetDataSnapshot {
+    suspend fun load(context: Context, alternate: List<CourseEntity>? = null): WidgetDataSnapshot {
         val appCtx = context.applicationContext
         lastNightMode = isNightMode(appCtx)
         val store = SessionStore(appCtx)
         val db = AppDatabase.getInstance(appCtx)
-        val allCourses = db.courseDao().getAll()
+        val allCourses = alternate ?: db.courseDao().getAll()
         val allAssignments = db.assignmentDao().getAll()
 
         val cal = Calendar.getInstance()

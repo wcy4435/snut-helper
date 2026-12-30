@@ -17,6 +17,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.snut.assistant.MainActivity
 import com.snut.assistant.R
 import com.snut.assistant.data.AppDatabase
+import com.snut.assistant.data.withExamOverride
 import com.snut.assistant.data.CourseEntity
 import com.snut.assistant.data.PickupCodeHelper
 import com.snut.assistant.data.SessionStore
@@ -91,7 +92,9 @@ object PersistentNextClassNotifier {
         }
     }
 
-    fun sync(context: Context, courses: List<CourseEntity>) {
+    private data class Deadline(val at: Long, val window: Int, val kind: String, val name: String, val detail: String)
+
+    suspend fun sync(context: Context, courses: List<CourseEntity>) {
         val appCtx = context.applicationContext
         val store = SessionStore(appCtx)
         val useLiveIsland = isLiveUpdatesSupported() && store.liveIslandEnabled
@@ -125,10 +128,35 @@ object PersistentNextClassNotifier {
         val pendingTodos = TodoStore.getPending(appCtx)
         val pendingPickups = runCatching { PickupCodeHelper.loadPendingPickups(appCtx) }.getOrDefault(emptyList())
 
-        // Hide quietly when today has no remaining classes AND no pending express pickups
-        if (todayRemaining.isEmpty() && pendingPickups.isEmpty()) {
+        val now = System.currentTimeMillis()
+        val deadlines = mutableListOf<Deadline>()
+        if (useLiveIsland) {
+            val db = AppDatabase.getInstance(appCtx)
+            if (store.liveExams) {
+                val edits = store.examOverrides
+                val ignored = store.ignoredExamIds + store.completedExamIds
+                db.examDao().getAll().filterNot { it.id in ignored }.forEach {
+                    val exam = it.withExamOverride(edits)
+                    val start = ReminderScheduler.parseExamStartMillis(exam.examTime) ?: return@forEach
+                    if (start > now) deadlines += Deadline(start, 60, "开考", exam.courseName,
+                        listOf(exam.location, exam.seatNumber).filter { text -> text.isNotBlank() }.joinToString(" · "))
+                }
+            }
+            if (store.liveHomework) {
+                val ignored = store.ignoredAssignmentIds
+                val hidden = if (store.customCourseFilterActive) store.hiddenAssignmentCourses else emptySet()
+                db.assignmentDao().getPending().forEach {
+                    val end = it.deadlineEpochMillis ?: return@forEach
+                    if (end > now && it.id !in ignored && it.courseName !in hidden)
+                        deadlines += Deadline(end, 30, "截止", it.title, it.courseName)
+                }
+            }
+        }
+        val urgent = deadlines.filter { it.at - now <= it.window * 60_000L }.minByOrNull { it.at }
+        val wake = deadlines.map { it.at - now - it.window * 60_000L }.filter { it > 0 }.minOrNull()
+        if (todayRemaining.isEmpty() && pendingPickups.isEmpty() && urgent == null) {
             runCatching { NotificationManagerCompat.from(appCtx).cancel(NOTIF_ID) }
-            scheduleNextLiveTick(appCtx, delayUntilNextMidnightMs())
+            scheduleNextLiveTick(appCtx, minOf(delayUntilNextMidnightMs(), wake ?: Long.MAX_VALUE))
             return
         }
 
@@ -169,7 +197,12 @@ object PersistentNextClassNotifier {
                     shortChip = if (pickupCount > 0) "${startSlot.startText}上·${pickupCount}件" else "${startSlot.startText}上"
                     nextTickDelayMs = ((minsUntil - 60).coerceAtLeast(1)) * 60_000L
                 }
-                title = "下节：${next.name}$pickupBadge"
+                val between = minsUntil <= 30 && courses.any {
+                    it.dayOfWeek == todayIso && WeekUtils.isCourseActiveInWeek(it.weeksText, week) &&
+                        nowMin - SnutScheduleClock.slot(it.endSection, isSummer).endMinutesOfDay in 0..30
+                }
+                title = if (between) "课间 · ${minsUntil} 分钟后上 ${next.name}$pickupBadge" else "下节：${next.name}$pickupBadge"
+                if (between && pickupCount == 0) shortChip = "课间${minsUntil}m"
                 compactText = "${startSlot.startText}-${endSlot.endText} · @$loc（今日剩${todayRemaining.size}节）"
                 expandedLines.add("📚 ${startSlot.startText}-${endSlot.endText} · @$loc（今日剩${todayRemaining.size}节）")
             }
@@ -195,6 +228,19 @@ object PersistentNextClassNotifier {
             nextTickDelayMs = delayUntilNextMidnightMs()
         }
 
+        if (urgent != null) {
+            val left = ((urgent.at - now + 59_999L) / 60_000L).coerceAtLeast(1)
+            val message = "${left} 分钟后${urgent.kind} · ${urgent.name}"
+            if (store.liveDeadlineFirst || todayRemaining.isEmpty()) {
+                shortChip = "${left}m${urgent.kind}"
+                title = message
+                compactText = urgent.detail.ifBlank { urgent.name }
+                liveProgressPct = null
+            }
+            expandedLines.add(0, "$message  ${urgent.detail}")
+            nextTickDelayMs = minOf(60_000L, urgent.at - now)
+        }
+        if (wake != null) nextTickDelayMs = minOf(nextTickDelayMs ?: Long.MAX_VALUE, wake)
         if (pendingTodos.isNotEmpty()) {
             val firstTodo = pendingTodos.first()
             val notePart = if (firstTodo.note.isNotBlank()) "（${firstTodo.note}）" else ""
@@ -232,7 +278,8 @@ object PersistentNextClassNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notif = if (useLiveIsland && Build.VERSION.SDK_INT >= 36) {
+        val manager = NotificationManagerCompat.from(appCtx)
+        val postedLive = if (useLiveIsland && Build.VERSION.SDK_INT >= 36) runCatching {
             val builder = Notification.Builder(appCtx, CHANNEL_ID_LIVE)
                 .setSmallIcon(R.drawable.ic_stat_snut)
                 .setColor(0xFF2563EB.toInt())
@@ -265,8 +312,9 @@ object PersistentNextClassNotifier {
             } else {
                 builder.setStyle(Notification.BigTextStyle().bigText(expandedBody))
             }
-            builder.build()
-        } else {
+            manager.notify(NOTIF_ID, builder.build())
+        }.isSuccess else false
+        if (!postedLive) {
             val compatBuilder = NotificationCompat.Builder(appCtx, CHANNEL_ID_LEGACY)
                 .setSmallIcon(R.drawable.ic_stat_snut)
                 .setColor(0xFF2563EB.toInt())
@@ -281,10 +329,8 @@ object PersistentNextClassNotifier {
                 compatBuilder.addAction(0, "✓ 已取 ${firstPickup.code.take(8)}", markPickedPi)
             }
             compatBuilder.addAction(0, "关闭常驻", dismissPi)
-            compatBuilder.build()
+            runCatching { manager.notify(NOTIF_ID, compatBuilder.build()) }
         }
-
-        runCatching { NotificationManagerCompat.from(appCtx).notify(NOTIF_ID, notif) }
 
         if (nextTickDelayMs != null) {
             scheduleNextLiveTick(appCtx, nextTickDelayMs)

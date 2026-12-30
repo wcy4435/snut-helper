@@ -244,7 +244,7 @@ fun WidgetPinDialog(
                                     color = snut.textPrimary
                                 )
                                 Text(
-                                    "共 4 款样式可选 · 机型：$brandLabel",
+                                    "共 6 款样式可选 · 机型：$brandLabel",
                                     fontSize = 11.5.sp,
                                     color = snut.textSecondary
                                 )
@@ -365,9 +365,9 @@ fun WidgetPinDialog(
                             }
                         }
 
-                        // 1/5: 2x2 Compact Combo Widget Card
+                        // 1/6: 2x2 Compact Combo Widget Card
                         WidgetOptionShowcaseCard(
-                            indexLabel = "1/5",
+                            indexLabel = "1/6",
                             sizeBadge = "2×2",
                             title = "课表与作业（四宫格）",
                             desc = "上排 2 节课程（今日课完自动切明日），下排 2 项急交作业，点 ↻ 刷新学习通。",
@@ -380,9 +380,9 @@ fun WidgetPinDialog(
                             previewContent = { WidgetPreview2x2Combo() }
                         )
 
-                        // 2/5: 4x2 Large Dual-Column Widget Card
+                        // 2/6: 4x2 Large Dual-Column Widget Card
                         WidgetOptionShowcaseCard(
-                            indexLabel = "2/5",
+                            indexLabel = "2/6",
                             sizeBadge = "4×2",
                             title = "课表与作业双列",
                             desc = "左列今日/明日课程（今日上完立马切明日），右列待交作业与红橙绿倒计时。",
@@ -396,9 +396,9 @@ fun WidgetPinDialog(
                             previewContent = { WidgetPreview4x2Large() }
                         )
 
-                        // 3/5: 2x2 Homework-Only Widget Card
+                        // 3/6: 2x2 Homework-Only Widget Card
                         WidgetOptionShowcaseCard(
-                            indexLabel = "3/5",
+                            indexLabel = "3/6",
                             sizeBadge = "2×2",
                             title = "待交作业",
                             desc = "一次展示 4 项最急待交作业，自动精简课程名并突出作业标题与截止日期。",
@@ -411,9 +411,9 @@ fun WidgetPinDialog(
                             previewContent = { WidgetPreview2x2Homework() }
                         )
 
-                        // 4/5: 2x2 Course-Only Widget Card
+                        // 4/6: 2x2 Course-Only Widget Card
                         WidgetOptionShowcaseCard(
-                            indexLabel = "4/5",
+                            indexLabel = "4/6",
                             sizeBadge = "2×2",
                             title = "每日课表",
                             desc = "专注展示今日剩余课程的时间与教室，当天课完自动切换明日课程预览。",
@@ -426,9 +426,9 @@ fun WidgetPinDialog(
                             previewContent = { WidgetPreview2x2CourseOnly() }
                         )
 
-                        // 5/5: 2x2 Personal Todo Widget Card
+                        // 5/6: 2x2 Personal Todo Widget Card
                         WidgetOptionShowcaseCard(
-                            indexLabel = "5/5",
+                            indexLabel = "5/6",
                             sizeBadge = "2×2 可调大",
                             title = "待办清单（点圆圈 ✓ 完成）",
                             desc = "随手记个人待办，每项右侧带圆圈，桌面直接点一下打 ✓ 后自动隐藏。",
@@ -439,6 +439,21 @@ fun WidgetPinDialog(
                             onManualClick = goHomeForManualAdd,
                             onPinClick = { startPin(WidgetSizeOption.TODO_2X2) },
                             previewContent = { WidgetPreview2x2Todo() }
+                        )
+
+                        // 6/6: 2x2 Course-Only Widget Card
+                        WidgetOptionShowcaseCard(
+                            indexLabel = "6/6",
+                            sizeBadge = "2×2",
+                            title = "好友课表",
+                            desc = "跟随当前选中的好友，展示课程、时间和教室。添加后桌面可见好友的课表。",
+                            buttonLabel = "一键添加好友课表",
+                            cardBg = Color(0xFFF0FDF4),
+                            accentColor = Color(0xFF15803D),
+                            manualFirst = isManualFirstOem,
+                            onManualClick = goHomeForManualAdd,
+                            onPinClick = { startPin(WidgetSizeOption.FRIEND_2X2) },
+                            previewContent = { WidgetPreview2x2CourseOnly() }
                         )
 
                         // OEM "桌面快捷方式" permission quick jump (Xiaomi / ColorOS / vivo / Meizu)
@@ -530,7 +545,7 @@ fun WidgetPinDialog(
                                 }
                         ) {
                             Text(
-                                text = "↓ 下滑还有第 3、4 款样式及添加引导",
+                                text = "↓ 下滑查看更多样式与添加引导",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,

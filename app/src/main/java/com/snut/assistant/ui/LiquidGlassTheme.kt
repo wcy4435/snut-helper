@@ -68,6 +68,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -428,26 +429,30 @@ fun LiquidGlassCanvasBackground(
                 .background(tokens.canvasBg)
         ) {
             if (isDark) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(tokens.accent.copy(alpha = 0.22f), Color.Transparent),
-                            center = Offset(size.width * 0.16f, size.height * 0.12f),
-                            radius = size.width * 0.68f
-                        ),
-                        radius = size.width * 0.68f,
-                        center = Offset(size.width * 0.16f, size.height * 0.12f)
-                    )
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(Color(0x2E8B5CF6), Color.Transparent),
-                            center = Offset(size.width * 0.86f, size.height * 0.78f),
-                            radius = size.width * 0.66f
-                        ),
-                        radius = size.width * 0.66f,
-                        center = Offset(size.width * 0.86f, size.height * 0.78f)
-                    )
-                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithCache {
+                            val topCenter = Offset(size.width * 0.16f, size.height * 0.12f)
+                            val topRadius = size.width * 0.68f
+                            val topBrush = Brush.radialGradient(
+                                colors = listOf(tokens.accent.copy(alpha = 0.22f), Color.Transparent),
+                                center = topCenter,
+                                radius = topRadius
+                            )
+                            val botCenter = Offset(size.width * 0.86f, size.height * 0.78f)
+                            val botRadius = size.width * 0.66f
+                            val botBrush = Brush.radialGradient(
+                                colors = listOf(Color(0x2E8B5CF6), Color.Transparent),
+                                center = botCenter,
+                                radius = botRadius
+                            )
+                            onDrawBehind {
+                                drawCircle(brush = topBrush, radius = topRadius, center = topCenter)
+                                drawCircle(brush = botBrush, radius = botRadius, center = botCenter)
+                            }
+                        }
+                )
             }
         }
         CompositionLocalProvider(
@@ -607,9 +612,9 @@ fun RefractiveLiquidBottomBar(
                         vibrancy()
                         blur(5.dp.toPx())
                         lens(
-                            refractionHeight = 18.dp.toPx(),
-                            refractionAmount = 38.dp.toPx(),
-                            chromaticAberration = true
+                            refractionHeight = 16.dp.toPx(),
+                            refractionAmount = 34.dp.toPx(),
+                            chromaticAberration = false
                         )
                     },
                     onDrawSurface = {
@@ -645,13 +650,14 @@ fun RefractiveLiquidBottomBar(
     var isDraggingPill by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(selectedTab.coerceAtMost(maxPrimaryIdx).toFloat()) }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(top = 4.dp, bottom = safeBottom.dp),
         contentAlignment = Alignment.Center
     ) {
+        val pillWidth = minOf(safeWidth.dp, (maxWidth - safeHeight.dp - 20.dp).coerceAtLeast(1.dp))
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -660,7 +666,7 @@ fun RefractiveLiquidBottomBar(
             BoxWithConstraints(
                 modifier = applyGlassSurface(
                     Modifier
-                        .width(safeWidth.dp)
+                        .width(pillWidth)
                         .height(safeHeight.dp),
                     capsuleShape
                 ).padding(horizontal = 5.dp, vertical = 4.dp)
@@ -670,9 +676,9 @@ fun RefractiveLiquidBottomBar(
                 val activeFraction = (if (isDraggingPill) dragFraction else tabProgress.coerceIn(0f, maxPrimaryIdx.toFloat()))
                 val pillFade = if (isDraggingPill) 1f else (1f - (tabProgress - maxPrimaryIdx.toFloat()).coerceIn(0f, 1f))
                 val pillScale by animateFloatAsState(
-                    targetValue = if (isDraggingPill) 1.08f else 1f,
+                    targetValue = if (isDraggingPill) 1.035f else 1f,
                     animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        dampingRatio = Spring.DampingRatioNoBouncy,
                         stiffness = Spring.StiffnessMedium
                     ),
                     label = "pillDragScale"
@@ -745,15 +751,15 @@ fun RefractiveLiquidBottomBar(
                     primaryItems.forEachIndexed { idx, (label, icon) ->
                         val isSelected = selectedTab == idx
                         val iconScale by animateFloatAsState(
-                            targetValue = if (isSelected) 1.07f else 0.96f,
+                            targetValue = if (isSelected) 1.05f else 1f,
                             animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                dampingRatio = Spring.DampingRatioNoBouncy,
                                 stiffness = Spring.StiffnessMedium
                             ),
                             label = "tabScale_$idx"
                         )
-                        val activeTint = if (tokens.isDark) tokens.accent else Color(0xFF111827)
-                        val inactiveTint = if (tokens.isDark) Color(0xFFCBD5E1) else Color(0xFF4B5563)
+                        val activeTint = tokens.accent
+                        val inactiveTint = tokens.textSecondary
                         Column(
                             modifier = Modifier
                                 .weight(1f)
@@ -774,7 +780,9 @@ fun RefractiveLiquidBottomBar(
                                     .scale(iconScale)
                             )
                             Spacer(modifier = Modifier.height(1.dp))
-                            val effectiveLabelSize = if (label.length >= 4) (labelSize.value - 1f).coerceAtLeast(8f).sp else labelSize
+                            val effectiveLabelSize = if (label.length >= 4)
+                                minOf(9f, (tabWidth.value - 2f) / (4.65f * density.fontScale)).sp
+                            else labelSize
                             Text(
                                 text = label,
                                 fontSize = effectiveLabelSize,
@@ -793,17 +801,17 @@ fun RefractiveLiquidBottomBar(
             val isSettingsSelected = selectedTab == settingsTabIdx
             val settingsActiveFrac = if (isDraggingPill) 0f else (tabProgress - maxPrimaryIdx.toFloat()).coerceIn(0f, 1f)
             val circleScale by animateFloatAsState(
-                targetValue = if (isSettingsSelected) 1.07f else 1f,
+                targetValue = if (isSettingsSelected) 1.04f else 1f,
                 animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    dampingRatio = Spring.DampingRatioNoBouncy,
                     stiffness = Spring.StiffnessMedium
                 ),
                 label = "settingsCircleScale"
             )
             val settingsTint = if (isSettingsSelected) {
-                if (tokens.isDark) tokens.accent else Color(0xFF111827)
+                tokens.accent
             } else {
-                if (tokens.isDark) Color(0xFFCBD5E1) else Color(0xFF4B5563)
+                tokens.textSecondary
             }
 
             Box(
@@ -846,8 +854,8 @@ fun RefractiveLiquidBottomBar(
                     if (safeHeight >= 48) {
                         Text(
                             text = "设置",
-                            fontSize = 8.5.sp,
-                            lineHeight = 9.5.sp,
+                            fontSize = 9.5.sp,
+                            lineHeight = 10.5.sp,
                             fontWeight = if (isSettingsSelected) FontWeight.Bold else FontWeight.Medium,
                             color = settingsTint,
                             maxLines = 1
@@ -1118,7 +1126,7 @@ fun SnutSheetDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     // Drag handle pill
@@ -1153,17 +1161,18 @@ fun SnutSheetDialog(
                         ) {
                             Text(
                                 text = title,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 18.sp,
+                                lineHeight = 23.sp,
+                                fontWeight = FontWeight.Bold,
                                 color = snut.textPrimary,
-                                maxLines = 1
+                                maxLines = 2
                             )
                             if (!subtitle.isNullOrBlank()) {
                                 Text(
                                     text = subtitle,
-                                    fontSize = 11.5.sp,
+                                    fontSize = 12.sp,
                                     color = snut.textSecondary,
-                                    lineHeight = 15.sp,
+                                    lineHeight = 17.sp,
                                     maxLines = 2
                                 )
                             }
@@ -1173,7 +1182,7 @@ fun SnutSheetDialog(
                         }
                         Box(
                             modifier = Modifier
-                                .size(32.dp)
+                                .size(40.dp)
                                 .clip(CircleShape)
                                 .background(snut.surfaceMuted)
                                 .clickable(onClick = onDismiss),
@@ -1183,7 +1192,7 @@ fun SnutSheetDialog(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "关闭",
                                 tint = snut.textSecondary,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
@@ -1276,7 +1285,7 @@ fun SnutPrimaryButton(
             contentColor = if (snut.isDark && containerColor == null) Color(0xFF082F49) else Color.White
         ),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        modifier = modifier.heightIn(min = 46.dp)
+        modifier = modifier.heightIn(min = 48.dp)
     ) {
         Text(text = text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
     }
@@ -1296,8 +1305,8 @@ fun SnutSecondaryButton(
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(0.8.dp, snut.cardBorder),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-        modifier = modifier.heightIn(min = 46.dp)
+        modifier = modifier.heightIn(min = 48.dp)
     ) {
-        Text(text = text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = snut.textPrimary)
+        Text(text = text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (enabled) snut.textPrimary else snut.textSecondary)
     }
 }

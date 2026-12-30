@@ -9,6 +9,7 @@ import com.snut.assistant.data.AppDatabase
 import com.snut.assistant.data.AssignmentEntity
 import com.snut.assistant.data.CourseEntity
 import com.snut.assistant.data.ExamEntity
+import com.snut.assistant.data.withExamOverride
 import com.snut.assistant.data.SessionStore
 import com.snut.assistant.data.SnutScheduleClock
 import com.snut.assistant.data.WeekUtils
@@ -46,14 +47,14 @@ object ReminderScheduler {
         val store = SessionStore(context)
         val courses = db.courseDao().getAll()
         val allAssignments = db.assignmentDao().getAll()
-        val exams = db.examDao().getAll()
 
         scheduleCourseReminders(context, courses, store.classRemindMinutesBefore)
         scheduleClassEndWidgetRefreshes(context, courses, store)
         scheduleAutoMuteAlarms(context, courses, store)
         scheduleHomeworkReminders(context, allAssignments, store)
-        scheduleExamReminders(context, exams)
+        refreshExams(context)
         scheduleTodoReminders(context, store)
+        PersistentNextClassNotifier.syncFromDb(context)
     }
 
     /**
@@ -395,11 +396,21 @@ object ReminderScheduler {
         }
     }
 
+    suspend fun refreshExams(context: Context) = withContext(Dispatchers.IO) {
+        val store = SessionStore(context)
+        val ignored = store.ignoredExamIds + store.completedExamIds
+        val edits = store.examOverrides
+        val exams = AppDatabase.getInstance(context).examDao().getAll()
+        scheduleExamReminders(context, exams.filterNot { it.id in ignored }.map { it.withExamOverride(edits) })
+    }
+
+    @Synchronized
     private fun scheduleExamReminders(
         context: Context,
         exams: List<ExamEntity>
     ) {
         val now = System.currentTimeMillis()
+        val active = mutableSetOf<String>()
         for (exam in exams) {
             val startMillis = parseExamStartMillis(exam.examTime) ?: continue
             if (startMillis <= now) continue
@@ -411,7 +422,7 @@ object ReminderScheduler {
                 scheduleAlarm(
                     context = context,
                     triggerAtMillis = trigger24h,
-                    requestCode = ("exam24h_${exam.id}").hashCode(),
+                    requestCode = ("exam24h_${exam.id}").hashCode().also { active.add(it.toString()) },
                     channelId = NotificationHelper.CHANNEL_COURSE,
                     title = "考试提醒（明天）：${exam.courseName}",
                     content = "时间：${exam.examTime} | 考场：${exam.location}$seatSuffix"
@@ -424,17 +435,19 @@ object ReminderScheduler {
                 scheduleAlarm(
                     context = context,
                     triggerAtMillis = trigger2h,
-                    requestCode = ("exam2h_${exam.id}").hashCode(),
+                    requestCode = ("exam2h_${exam.id}").hashCode().also { active.add(it.toString()) },
                     channelId = NotificationHelper.CHANNEL_HOMEWORK,
                     title = "即将开考（2小时后）：${exam.courseName}",
                     content = "考场：${exam.location}$seatSuffix | 请带好证件文具"
                 )
             }
         }
+        reconcileTrackedAlarms(context, "tracked_exam_alarm_codes", active)
     }
 
-    private fun parseExamStartMillis(examTime: String): Long? {
+    internal fun parseExamStartMillis(examTime: String): Long? {
         val normalized = examTime
+            .replace("：", ":").replace("/", "-").replace(".", "-")
             .replace("年", "-")
             .replace("月", "-")
             .replace("日", " ")

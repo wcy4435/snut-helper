@@ -89,7 +89,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.text.style.TextAlign
-import java.text.SimpleDateFormat
+import com.snut.assistant.data.withExamOverride
 import java.util.Date
 import java.util.Locale
 import androidx.activity.ComponentActivity
@@ -250,6 +250,9 @@ internal fun ScheduleTab(
     scheduleBgImagePath: String,
     scheduleCardAlpha: Float,
     weather: WeatherInfo?,
+    updatingWeather: Boolean,
+    weatherUnavailable: Boolean,
+    today: java.time.LocalDate,
     isSyncing: Boolean,
     onSyncNow: () -> Unit,
     onRefreshWeather: () -> Unit,
@@ -258,17 +261,22 @@ internal fun ScheduleTab(
     onPickBgImage: () -> Unit,
     onClearBgImage: () -> Unit,
     onUpdateCardAlpha: (Float) -> Unit,
+    navClearance: androidx.compose.ui.unit.Dp,
+    onBoardTab: (Int) -> Unit,
     onGoLogin: () -> Unit,
     onSaveCourse: (CourseEntity) -> Unit,
     onDeleteCourse: (Long) -> Unit,
     onMoveCourse: (course: CourseEntity, newDay: Int, newStartSection: Int, onlyThisWeek: Boolean, targetWeek: Int) -> Unit,
     onImportSharedCourses: (List<CourseEntity>, Boolean) -> Unit,
     snutSessionExpired: Boolean = false,
+    cloudBannerText: String = "",
     parentPagerState: PagerState? = null
 ) {
     val scheduleContext = LocalContext.current
     val scheduleStore = remember { SessionStore(scheduleContext) }
-    val customVacDate = scheduleStore.customVacationDate
+    val customVacDate = remember { scheduleStore.customVacationDate }
+    val cachedIgnoredExamIds = remember(exams) { scheduleStore.ignoredExamIds }
+    val cachedExamOverrides = remember(exams) { scheduleStore.examOverrides }
     val lastExamInfo = remember(exams, customVacDate) {
         HolidayUtils.computeLastExamHolidayInfo(exams, customVacDate)
     }
@@ -297,12 +305,25 @@ internal fun ScheduleTab(
         if (viewingFriendOnly && activeFriend != null) activeFriend.courses else courses
     }
 
-    val customBgBitmap = remember(scheduleBgImagePath) {
-        if (scheduleBgImagePath.isBlank()) null
-        else runCatching {
-            val f = java.io.File(scheduleBgImagePath)
-            if (f.exists()) BitmapFactory.decodeFile(f.absolutePath)?.asImageBitmap() else null
-        }.getOrNull()
+    val customBgBitmap by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+        initialValue = null,
+        key1 = scheduleBgImagePath
+    ) {
+        value = if (scheduleBgImagePath.isBlank()) null else {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val f = java.io.File(scheduleBgImagePath)
+                    if (!f.exists()) return@runCatching null
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(f.absolutePath, bounds)
+                    var sample = 1
+                    val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+                    while (maxDim / sample > 1440) sample *= 2
+                    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                    BitmapFactory.decodeFile(f.absolutePath, opts)?.asImageBitmap()
+                }.getOrNull()
+            }
+        }
     }
 
     // Count unsubmitted Chaoxing assignments per course name for red badges on timetable tiles
@@ -329,17 +350,7 @@ internal fun ScheduleTab(
             onDismiss = { showHolidayPickerDialog = false }
         )
     }
-    val todayIso = remember {
-        when (Calendar.getInstance().get(Calendar.DAY_OF_WEEK)) {
-            Calendar.MONDAY -> 1
-            Calendar.TUESDAY -> 2
-            Calendar.WEDNESDAY -> 3
-            Calendar.THURSDAY -> 4
-            Calendar.FRIDAY -> 5
-            Calendar.SATURDAY -> 6
-            else -> 7
-        }
-    }
+    val todayIso = today.dayOfWeek.value
     val pagerScope = rememberCoroutineScope()
     val pagerState = rememberPagerState(
         initialPage = (currentTeachingWeek - 1).coerceIn(0, 24),
@@ -516,28 +527,37 @@ internal fun ScheduleTab(
                             text = "${w.temperatureC}°C  ·  ${w.conditionText}",
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.ExtraBold,
-                            color = Color(0xFF1E5EFF)
+                            color = LocalSnutColors.current.accent
                         )
                         Text(
-                            text = "今日温度：最低 ${w.lowC}°C  /  最高 ${w.highC}°C",
+                            text = "最低 ${w.lowC}°C  /  最高 ${w.highC}°C",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFF1E293B)
+                            color = LocalSnutColors.current.textPrimary
                         )
                         Text(
                             text = "相对湿度：${w.humidity}%",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF64748B)
+                            color = LocalSnutColors.current.textSecondary
+                        )
+                        val time = remember(w.fetchedAt) {
+                            java.text.SimpleDateFormat("M月d日 HH:mm", java.util.Locale.CHINA)
+                                .format(java.util.Date(w.fetchedAt))
+                        }
+                        Text(
+                            when {
+                                updatingWeather -> "正在更新…"
+                                weatherUnavailable -> "暂时无法更新 · 显示 $time 的天气"
+                                else -> "$time 更新"
+                            },
+                            color = LocalSnutColors.current.textSecondary, fontSize = 12.sp
                         )
                     }
                 } else {
-                    Text("正在获取汉中·汉台区实时天气...", style = MaterialTheme.typography.bodyMedium)
+                    Text(if (weatherUnavailable && !updatingWeather) "天气暂时不可用，请稍后重试" else "正在获取汉中·汉台区实时天气…", style = MaterialTheme.typography.bodyMedium)
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    onRefreshWeather()
-                    showWeatherDialog = false
-                }) { Text("刷新天气") }
+                Button(enabled = !updatingWeather, onClick = onRefreshWeather) { Text(if (updatingWeather) "更新中…" else "刷新天气") }
             },
             dismissButton = {
                 TextButton(onClick = { showWeatherDialog = false }) { Text("关闭") }
@@ -605,6 +625,7 @@ internal fun ScheduleTab(
             onSelectFriend = { id ->
                 activeFriendId = id
                 scheduleStore.activeFriendScheduleId = id
+                com.snut.assistant.widget.CourseCompactWidgetProvider.updateAllWidgets(scheduleContext)
             },
             onToggleOverlay = { enabled ->
                 friendOverlayEnabled = enabled
@@ -615,6 +636,7 @@ internal fun ScheduleTab(
             },
             onFriendsChanged = { updated ->
                 friends = updated
+                com.snut.assistant.widget.CourseCompactWidgetProvider.updateAllWidgets(scheduleContext)
             },
             onOpenLunchPicker = { showLunchPickerDialog = true },
             onDismiss = { showFriendSheet = false }
@@ -711,22 +733,20 @@ internal fun ScheduleTab(
             .filter { it.dayOfWeek == tomorrowIso && WeekUtils.isCourseActiveInWeek(it.weeksText, tomorrowWeek) }
             .minByOrNull { it.startSection }
     }
-    val upcomingExamWithin14Days = remember(exams) {
-        val nowMs = System.currentTimeMillis()
-        val fmt1 = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA)
-        val fmt2 = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
-        val dateRegex = Regex("""(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}))?""")
-        exams.mapNotNull { ex ->
-            val m = dateRegex.find(ex.examTime) ?: return@mapNotNull null
-            val dateStr = m.groupValues[1]
-            val timeStr = m.groupValues[2]
-            val ts = runCatching {
-                if (timeStr.isNotBlank()) fmt1.parse("$dateStr $timeStr")?.time
-                else fmt2.parse(dateStr)?.time
-            }.getOrNull() ?: return@mapNotNull null
-            val diffDays = ((ts - nowMs) / (24L * 3600_000L)).toInt()
-            if (ts >= nowMs - 3600_000L && diffDays <= 14) ex to diffDays.coerceAtLeast(0) else null
-        }.minByOrNull { it.second }
+    val upcomingExamWithin14Days = remember(exams, today, nowMinutes, cachedIgnoredExamIds, cachedExamOverrides) {
+        val now = System.currentTimeMillis()
+        val ignored = cachedIgnoredExamIds
+        val edits = cachedExamOverrides
+        exams.filterNot { it.id in ignored }.mapNotNull {
+            val exam = it.withExamOverride(edits)
+            val time = com.snut.assistant.notification.ReminderScheduler.parseExamStartMillis(exam.examTime)
+                ?: return@mapNotNull null
+            if (time >= now) exam to time else null
+        }.minByOrNull { it.second }?.let { (exam, time) ->
+            val date = java.time.Instant.ofEpochMilli(time).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+            val days = java.time.temporal.ChronoUnit.DAYS.between(today, date).toInt()
+            if (days in 0..14) exam to days else null
+        }
     }
 
     var showScheduleRemindDialog by remember { mutableStateOf(false) }
@@ -832,7 +852,7 @@ internal fun ScheduleTab(
                                 color = remTokens.textPrimary
                             )
                             Text(
-                                text = "今日有课或待取快递时自动上岛（12m下·2件），次日0点刷新",
+                                text = "课程、课间与快递动态显示，可优先提醒考试和作业",
                                 fontSize = 11.sp,
                                 color = remTokens.textSecondary
                             )
@@ -842,11 +862,12 @@ internal fun ScheduleTab(
                             onCheckedChange = { enabled ->
                                 liveIslandOn = enabled
                                 remStore.liveIslandEnabled = enabled
-                                com.snut.assistant.notification.PersistentNextClassNotifier.sync(scheduleContext, courses)
+                                com.snut.assistant.notification.PersistentNextClassNotifier.syncFromDb(scheduleContext)
                             }
                         )
                     }
                     if (liveIslandOn) {
+                        LiveOptions(remStore) { com.snut.assistant.notification.PersistentNextClassNotifier.syncFromDb(scheduleContext) }
                         val liveAllowed = com.snut.assistant.notification.PersistentNextClassNotifier.canPostLiveUpdates(scheduleContext)
                         Surface(
                             color = if (liveAllowed) Color(0x1A16A34A) else remTokens.accentSoft,
@@ -896,7 +917,7 @@ internal fun ScheduleTab(
                         onCheckedChange = { enabled ->
                             persistentOn = enabled
                             remStore.persistentNextClassNotice = enabled
-                            com.snut.assistant.notification.PersistentNextClassNotifier.sync(scheduleContext, courses)
+                            com.snut.assistant.notification.PersistentNextClassNotifier.syncFromDb(scheduleContext)
                         }
                     )
                 }
@@ -940,6 +961,7 @@ internal fun ScheduleTab(
     val tileTextColors = tokens.courseAccentPalette
     val tileBgColors = tokens.courseBgPalette
     var showQuickActionsSheet by remember { mutableStateOf(false) }
+    var focusGrid by remember { mutableStateOf(scheduleStore.focusSchedule) }
     var scheduleCompactMode by remember { mutableStateOf(SessionStore(scheduleContext).scheduleCompactMode) }
     // Aggregate total & completed class sessions (节/次) across all rooms/time slots sharing the same course name
     val unifiedCourseSessionsByName = remember(displayCourses, currentTeachingWeek, todayIso, nowMinutes, isSummerSchedule) {
@@ -1217,21 +1239,20 @@ internal fun ScheduleTab(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                // Compact Hantai Weather Pill with condition + low~high temp
+                // Current conditions; daily highs are in the weekday header
                 Surface(
                     color = tokens.cardBg,
                     shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(0.7.dp, tokens.cardBorder),
                     modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
-                        onRefreshWeather()
                         showWeatherDialog = true
                     }
                 ) {
                     Text(
                         text = if (weather != null) {
-                            "${weather.emoji} ${weather.temperatureC}°${weather.conditionText} ${weather.lowC}~${weather.highC}°"
+                            "${weather.temperatureC}° · ${weather.conditionText}"
                         } else {
-                            "🌤️ 汉台"
+                            "汉台天气"
                         },
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -1249,7 +1270,7 @@ internal fun ScheduleTab(
                     modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { showWeekPickerDialog = true }
                 ) {
                     Text(
-                        text = "📅 选周",
+                        text = "选周",
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = tokens.accent,
@@ -1302,13 +1323,31 @@ internal fun ScheduleTab(
             }
         }
 
-        // 2. Subtle single-line quote right under header
-        DailyQuoteStrip()
+        // 2. Cloud resident banner (configured in version.json, supports emoji) + Daily Quote right below
+        val effectiveCloudBanner = cloudBannerText.ifBlank {
+            if (BuildConfig.DEBUG) "✨ 期末复习加油！祝各位同学逢考必过 💯" else ""
+        }
+        if (!focusGrid && effectiveCloudBanner.isNotBlank()) {
+            Text(
+                text = effectiveCloudBanner,
+                fontSize = 11.5.sp,
+                lineHeight = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = tokens.accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 1.dp)
+            )
+        }
+        if (!scheduleCompactMode && !focusGrid) DailyQuoteStrip()
 
         // 3. Context-Aware Dynamic Hero Card (In-Class Progress / Countdown / Early-8 Alert / Exam Seat)
         val nextCourse = todayRemaining.firstOrNull { it != inProgressCourse }
-        Surface(
-            color = tokens.cardBg,
+        val restDay = courses.isNotEmpty() && todayCourses.isEmpty()
+        if (!focusGrid || courses.isEmpty()) Surface(
+            color = if (!restDay) tokens.cardBg else if (tokens.isDark) Color(0xFF123937) else Color(0xFFE5F8F1),
             shape = RoundedCornerShape(14.dp),
             border = BorderStroke(
                 width = if (inProgressCourse != null) 1.dp else 0.7.dp,
@@ -1328,8 +1367,8 @@ internal fun ScheduleTab(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1390,7 +1429,7 @@ internal fun ScheduleTab(
                                     shape = RoundedCornerShape(6.dp)
                                 ) {
                                     Text(
-                                        text = if (waitMin <= 60) "${waitMin}m后" else "剩 ${todayRemaining.size} 节",
+                                        text = if (waitMin <= 60) "${waitMin}分钟后" else "下一节",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = tokens.accent,
@@ -1400,23 +1439,24 @@ internal fun ScheduleTab(
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "下节 ${sSlot.startText} · ${nextCourse.name}",
-                                        fontSize = 12.sp,
+                                        text = nextCourse.name,
+                                        fontSize = 15.sp,
+                                        lineHeight = 19.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = tokens.textPrimary,
-                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    if (nextCourse.location.isNotBlank()) {
-                                        Text(
-                                            text = "地点：${nextCourse.location}（第${nextCourse.startSection}-${nextCourse.endSection}节）",
-                                            fontSize = 10.sp,
-                                            color = tokens.accent,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                                    Text(
+                                        text = listOf(sSlot.startText, nextCourse.location,
+                                            "第${nextCourse.startSection}–${nextCourse.endSection}节")
+                                            .filter { it.isNotBlank() }.joinToString(" · "),
+                                        fontSize = 11.sp,
+                                        lineHeight = 15.sp,
+                                        color = tokens.textSecondary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                             else -> {
@@ -1427,7 +1467,7 @@ internal fun ScheduleTab(
                                     shape = RoundedCornerShape(6.dp)
                                 ) {
                                     Text(
-                                        text = if (hasTomorrowEarly8) "早八预警" else "已完结",
+                                        text = if (restDay) "无课日" else if (hasTomorrowEarly8) "早八预警" else "已完结",
                                         fontSize = 10.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (hasTomorrowEarly8) Color(0xFFD97706)
@@ -1437,6 +1477,7 @@ internal fun ScheduleTab(
                                 }
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                     val headline = when {
+                                        restDay -> if (hasTomorrowEarly8) "今天休息，明早有课" else "今天没有排课，自由安排"
                                         hasTomorrowEarly8 -> "明早 08:00 有早八 · 别忘定闹钟"
                                         tomorrowFirstCourse != null -> "今日已完结 · 明早无早八"
                                         todayCourses.isNotEmpty() -> "今日 ${todayCourses.size} 节课已完结 🎉"
@@ -1452,9 +1493,22 @@ internal fun ScheduleTab(
                                     )
                                     if (upcomingExamWithin14Days != null) {
                                         val (ex, daysLeft) = upcomingExamWithin14Days
-                                        val seatHint = if (ex.seatNumber.isNotBlank()) " · ${ex.seatNumber}号座" else ""
+                                        val clockRange = Regex("""\d{1,2}[:：]\d{2}(?:\s*[-~～至]\s*\d{1,2}[:：]\d{2})?""")
+                                            .find(ex.examTime)?.value
+                                            ?.replace('：', ':')
+                                            ?.replace(Regex("""\s+"""), "")
+                                            .orEmpty()
+                                        val dayLabel = when (daysLeft) {
+                                            0 -> "今天"
+                                            1 -> "明天"
+                                            2 -> "后天"
+                                            else -> "${daysLeft}天后"
+                                        }
+                                        val timeHint = if (clockRange.isNotBlank()) " $clockRange" else ""
+                                        val cleanSeat = ex.seatNumber.trim().takeIf { it.isNotBlank() && !it.contains("未安排") }
+                                        val seatHint = if (cleanSeat != null) " · ${cleanSeat}号座" else ""
                                         Text(
-                                            text = "🎯 ${if (daysLeft == 0) "今天" else "${daysLeft}天后"}考《${ex.courseName}》$seatHint",
+                                            text = "🎯 ${dayLabel}${timeHint} 考《${ex.courseName}》$seatHint",
                                             fontSize = 10.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = Color(0xFFE11D48),
@@ -1698,7 +1752,7 @@ internal fun ScheduleTab(
         }
 
         val timeColWidth = 32.dp
-        val maxSections = (visibleCourses.maxOfOrNull { it.endSection } ?: 10).coerceIn(10, 12)
+
         var gridZoom by remember { mutableFloatStateOf(1f) }
 
         // 4. Full-Height Clean Commercial Timetable Grid with Animated Week Swipe, Pinch-Zoom & Long-Press Drag
@@ -1711,9 +1765,9 @@ internal fun ScheduleTab(
                 .padding(horizontal = 4.dp)
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                if (customBgBitmap != null) {
+                customBgBitmap?.let { bgBmp ->
                     Image(
-                        bitmap = customBgBitmap,
+                        bitmap = bgBmp,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
@@ -1725,12 +1779,13 @@ internal fun ScheduleTab(
                     )
                 }
             val scheduleBoundaryConn = rememberInnerPagerBoundaryConnection(parentPagerState, pagerState)
+            val tileShape = remember { RoundedCornerShape(9.dp) }
             @Suppress("DEPRECATION")
             @OptIn(ExperimentalFoundationApi::class)
             CompositionLocalProvider(LocalOverscrollConfiguration provides null) {
             HorizontalPager(
                 state = pagerState,
-                beyondViewportPageCount = 0,
+                beyondViewportPageCount = 1,
                 modifier = Modifier
                     .fillMaxSize()
                     .nestedScroll(scheduleBoundaryConn)
@@ -1745,18 +1800,20 @@ internal fun ScheduleTab(
                 else if (filterByWeek) activeFriend.courses.filter { WeekUtils.isCourseActiveInWeek(it.weeksText, animatedWeek) }
                 else activeFriend.courses
             }
+            val maxSections = maxOf(10, animatedVisibleCourses.maxOfOrNull { it.endSection } ?: 0,
+                animatedFriendOverlayCourses.maxOfOrNull { it.endSection } ?: 0).coerceAtMost(12)
             Column(modifier = Modifier.fillMaxSize()) {
                 // Weekday header row
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(tokens.gridHeaderBg)
-                        .padding(horizontal = 2.dp, vertical = 5.dp),
+                        .padding(horizontal = 2.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
+                    Column(
                         modifier = Modifier.width(timeColWidth),
-                        contentAlignment = Alignment.Center
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
                             text = if (kotlin.math.abs(gridZoom - 1f) > 0.04f) "${(gridZoom * 100).toInt()}%" else "节次",
@@ -1767,34 +1824,21 @@ internal fun ScheduleTab(
                                 gridZoom = 1f
                             }
                         )
+                        Text(if (focusGrid) "还原" else "放大", color = tokens.accent, fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                .background(tokens.accentSoft).clickable {
+                                    focusGrid = !focusGrid
+                                    scheduleStore.focusSchedule = focusGrid
+                                }.padding(vertical = 6.dp))
                     }
                     shortDays.forEachIndexed { idx, label ->
-                        val day = idx + 1
-                        val isToday = day == todayIso && animatedWeek == currentTeachingWeek
-                        val cellDate = CalendarExportHelper.dateForWeekAndDay(currentTeachingWeek, animatedWeek, day)
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 1.5.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isToday) tokens.accent else Color.Transparent)
-                                .padding(vertical = 3.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = label,
-                                fontSize = 10.5.sp,
-                                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isToday) (if (tokens.isDark) Color(0xFF082F49) else Color.White) else tokens.textPrimary,
-                                lineHeight = 12.sp
-                            )
-                            Text(
-                                text = "${cellDate.monthValue}/${cellDate.dayOfMonth}",
-                                fontSize = 8.5.sp,
-                                color = if (isToday) (if (tokens.isDark) Color(0xFF082F49).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.88f)) else tokens.textSecondary,
-                                lineHeight = 10.sp
-                            )
-                        }
+                        val date = CalendarExportHelper.dateForWeekAndDay(currentTeachingWeek, animatedWeek, idx + 1, today)
+                        ScheduleDayHeader(
+                            label, date, date == today, weather?.daily?.get(date),
+                            displayCourses, animatedWeek, isSummerSchedule, nowMinutes,
+                            if (viewingFriendOnly) activeFriend?.name else null
+                        )
                     }
                 }
                 Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(tokens.divider))
@@ -1829,10 +1873,14 @@ internal fun ScheduleTab(
                         }
                 ) {
                     val colWidth = (maxWidth - timeColWidth) / 7f
-                    val rowHeight = maxOf(52.dp, maxHeight / maxSections) * gridZoom
+                    val progressStyle = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 8.8.sp, lineHeight = 11.5.sp, letterSpacing = 0.sp,
+                        fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"
+                    )
+                    val rowHeight = maxOf(46.dp, (maxHeight - navClearance) / maxSections) * gridZoom
                     val colWidthPx = with(density) { colWidth.toPx() }
                     val rowHeightPx = with(density) { rowHeight.toPx() }
-                    val totalHeight = rowHeight * maxSections + 92.dp
+                    val totalHeight = rowHeight * maxSections + navClearance
 
                     Box(
                         modifier = Modifier
@@ -1916,22 +1964,22 @@ internal fun ScheduleTab(
                                         fontSize = 7.5.sp,
                                         lineHeight = 9.sp,
                                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                        color = tokens.textSecondary.copy(alpha = 0.72f)
+                                        color = tokens.textSecondary.copy(alpha = 0.82f)
                                     )
                                     Text(
                                         text = "$sec",
-                                        fontSize = 11.sp,
+                                        fontSize = 12.sp,
                                         lineHeight = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                        color = tokens.textSecondary
+                                        color = tokens.textPrimary
                                     )
                                     Text(
                                         text = slot.endText,
                                         fontSize = 7.5.sp,
                                         lineHeight = 9.sp,
                                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                        color = tokens.textSecondary.copy(alpha = 0.54f)
+                                        color = tokens.textSecondary.copy(alpha = 0.82f)
                                     )
                                 }
                             }
@@ -1972,8 +2020,8 @@ internal fun ScheduleTab(
                             set
                         }
                         if (animatedFriendOverlayCourses.isNotEmpty() && activeFriend != null) {
-                            val roseAccent = if (tokens.isDark) Color(0xFFFB7185) else Color(0xFFE11D48)
-                            val roseFill = if (tokens.isDark) Color(0x28F43F5E) else Color(0xFFFFF1F2)
+                            val roseAccent = friendTint(scheduleContext, activeFriend.id, tokens.isDark)
+                            val roseFill = androidx.compose.ui.graphics.lerp(tokens.cardBg, roseAccent, 0.15f)
                             for (fc in animatedFriendOverlayCourses) {
                                 val overlapsMine = (fc.startSection..fc.endSection).any { (fc.dayOfWeek to it) in myOccupiedSlots }
                                 if (overlapsMine) continue
@@ -2050,16 +2098,18 @@ internal fun ScheduleTab(
                         }
 
                         // Course tiles (tap to edit, long-press + drag to reschedule!)
-                        val slotGroups = animatedVisibleCourses.groupBy { it.dayOfWeek to it.startSection }
+                        val slotGroups = remember(animatedVisibleCourses) {
+                            animatedVisibleCourses.groupBy { it.dayOfWeek to it.startSection }
+                        }
                         for ((_, slotCourses) in slotGroups) {
                             val course = slotCourses.first()
                             val extraCount = slotCourses.size - 1
                             val dayIdx = (course.dayOfWeek - 1).coerceIn(0, 6)
                             val startIdx = (course.startSection - 1).coerceIn(0, maxSections - 1)
                             val span = (course.endSection - course.startSection + 1).coerceIn(1, maxSections - startIdx)
-                            val colorIdx = (course.name.hashCode().let { if (it < 0) -it else it }) % tileTextColors.size
+                            val colorIdx = kotlin.math.abs(course.name.hashCode() % tileTextColors.size)
                             val accent = tileTextColors[colorIdx]
-                            val fill = tileBgColors[colorIdx]
+                            val fill = androidx.compose.ui.graphics.lerp(tileBgColors[colorIdx], tokens.cardBg, 0.12f)
                             val isBeingDragged = draggingCourse?.id == course.id &&
                                 draggingCourse?.dayOfWeek == course.dayOfWeek &&
                                 draggingCourse?.startSection == course.startSection
@@ -2071,12 +2121,7 @@ internal fun ScheduleTab(
                             val liveProgress = if (isLiveNow) {
                                 ((nowMinutes - cStartMin).toFloat() / (cEndMin - cStartMin).coerceAtLeast(1)).coerceIn(0.05f, 1f)
                             } else 0f
-                            val tileSheen = Brush.verticalGradient(
-                                colors = listOf(
-                                    fill.copy(alpha = (scheduleCardAlpha + 0.08f).coerceAtMost(1f)),
-                                    fill.copy(alpha = (scheduleCardAlpha - 0.04f).coerceAtLeast(0.35f))
-                                )
-                            )
+                            val tileBgColor = fill.copy(alpha = scheduleCardAlpha.coerceIn(0.35f, 1f))
 
                             Box(
                                 modifier = Modifier
@@ -2098,11 +2143,11 @@ internal fun ScheduleTab(
                                             scaleY = 1.05f
                                             alpha = 0.90f
                                         } else if (isFinishedToday) {
-                                            alpha = 0.58f
+                                            alpha = 0.72f
                                         }
                                     }
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(tileSheen)
+                                    .clip(tileShape)
+                                    .background(tileBgColor)
                                     .border(
                                         width = when {
                                             isBeingDragged -> 1.6.dp
@@ -2110,11 +2155,11 @@ internal fun ScheduleTab(
                                             else -> 0.7.dp
                                         },
                                         color = when {
-                                            isBeingDragged -> Color(0xFF1E5EFF)
+                                            isBeingDragged -> tokens.accent
                                             isLiveNow -> tokens.accent
-                                            else -> accent.copy(alpha = 0.28f)
+                                            else -> accent.copy(alpha = 0.16f)
                                         },
-                                        shape = RoundedCornerShape(10.dp)
+                                        shape = tileShape
                                     )
                                     .clickable {
                                         if (!viewingFriendOnly) editingCourse = course
@@ -2172,7 +2217,7 @@ internal fun ScheduleTab(
                                         .align(Alignment.CenterStart)
                                         .fillMaxHeight()
                                         .width(2.5.dp)
-                                        .background(accent.copy(alpha = if (isLiveNow) 0.95f else 0.55f))
+                                        .background(accent.copy(alpha = if (isLiveNow) 0.95f else 0.40f))
                                 )
                                 // Bottom progress bar ONLY for the live class currently in session (semester progress shown as text inside card)
                                 if (isLiveNow) {
@@ -2190,42 +2235,42 @@ internal fun ScheduleTab(
                                         .padding(start = 5.dp, end = 3.dp, top = 3.dp, bottom = 3.dp),
                                     verticalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    val tight = rowHeight * span < 84.dp
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                         Text(
                                             text = course.name,
                                             fontSize = 9.5.sp,
                                             lineHeight = 11.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = if (tokens.isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A),
-                                            maxLines = if (span >= 2) 3 else 2,
+                                            maxLines = if (tight) 2 else 3,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = if (hwBadgeCount > 0) Modifier.padding(end = 13.dp) else Modifier
                                         )
-                                        if (course.teacher.isNotBlank() && span >= 2) {
+                                        if (course.teacher.isNotBlank() && span >= 2 && !tight) {
                                             Text(
                                                 text = course.teacher,
-                                                fontSize = 7.8.sp,
+                                                fontSize = 8.5.sp,
                                                 lineHeight = 9.5.sp,
                                                 color = if (tokens.isDark) Color(0xFFCBD5E1) else Color(0xFF475569),
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
-                                        if (sessionsTotal > 0 && span >= 2) {
-                                            Text(
-                                                text = if (sessionsDone >= sessionsTotal) "已结课" else "已上$sessionsDone/${sessionsTotal}节",
-                                                fontSize = 7.6.sp,
-                                                lineHeight = 9.0.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (sessionsDone >= sessionsTotal) {
-                                                    if (tokens.isDark) Color(0xFF6EE7B7) else Color(0xFF059669)
-                                                } else {
-                                                    accent.copy(alpha = 0.88f)
-                                                },
-                                                maxLines = 2,
-                                                softWrap = true
-                                            )
-                                        }
+                                    }
+                                    if (sessionsTotal > 0 && span >= 2) {
+                                        val complete = sessionsDone >= sessionsTotal
+                                        val label = if (complete) "结课" else "$sessionsDone/${sessionsTotal}节"
+                                        Text(
+                                            text = label,
+                                            style = progressStyle,
+                                            fontSize = if (label.length >= 6) 8.sp else 8.8.sp,
+                                            color = if (!complete) accent else if (tokens.isDark) Color(0xFF6EE7B7) else Color(0xFF047857),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.fillMaxWidth().padding(bottom = 1.dp)
+                                        )
                                     }
                                     if (course.location.isNotBlank() || extraCount > 0) {
                                         Surface(
@@ -2247,7 +2292,7 @@ internal fun ScheduleTab(
                                                         lineHeight = 10.5.sp,
                                                         color = accent,
                                                         fontWeight = FontWeight.ExtraBold,
-                                                        maxLines = 2,
+                                                        maxLines = if (tight) 1 else 2,
                                                         overflow = TextOverflow.Ellipsis,
                                                         modifier = Modifier.weight(1f)
                                                     )
@@ -2379,7 +2424,7 @@ internal fun ScheduleTab(
             }
             // Three stacked circular floating buttons; automatically lift above the session-expired banner!
             val fabBottomOffset by animateDpAsState(
-                targetValue = if (snutSessionExpired) 156.dp else 94.dp,
+                targetValue = navClearance + if (snutSessionExpired) 62.dp else 0.dp,
                 label = "scheduleFabOffset"
             )
             // Floating bottom-right controls: Compact mode shows single "☰ 菜单", Classic mode shows 提醒/壁纸/导出 + 菜单
@@ -2787,7 +2832,8 @@ internal fun CourseEditorDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "结课进度：已上 $doneSessions / 共 $totalSessions 节",
+                            text = "结课进度  $doneSessions / $totalSessions 节",
+                            modifier = Modifier.weight(1f).padding(end = 6.dp),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = editorTokens.textPrimary

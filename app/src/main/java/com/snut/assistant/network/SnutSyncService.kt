@@ -51,7 +51,7 @@ class SnutSyncService(private val sessionStore: SessionStore) {
                 .get()
                 .build()
 
-            val (pageUrl, loginHtml) = client.newCall(getReq).execute().use { resp ->
+            val (pageUrl, loginHtml) = client.newCall(getReq).executePaced().use { resp ->
                 resp.request.url to resp.body?.string().orEmpty()
             }
 
@@ -77,8 +77,6 @@ class SnutSyncService(private val sessionStore: SessionStore) {
                 password
             }
 
-            // Shuwei EAMS enforces a ~1.5s anti-fast-click cooldown between requests
-            delay(1600)
 
             val form = FormBody.Builder()
                 .add("username", cleanId)
@@ -95,13 +93,13 @@ class SnutSyncService(private val sessionStore: SessionStore) {
                 .post(form)
                 .build()
 
-            var (finalUrl, finalBody) = client.newCall(postReq).execute().use { resp ->
+            var (finalUrl, finalBody) = client.newCall(postReq).executePaced().use { resp ->
                 resp.request.url.toString() to resp.body?.string().orEmpty()
             }
 
             if (finalBody.contains("请不要过快点击") || finalBody.contains("过快")) {
                 delay(2600)
-                val retryRes = client.newCall(postReq).execute().use { resp ->
+                val retryRes = client.newCall(postReq).executePaced().use { resp ->
                     resp.request.url.toString() to resp.body?.string().orEmpty()
                 }
                 finalUrl = retryRes.first
@@ -139,7 +137,6 @@ class SnutSyncService(private val sessionStore: SessionStore) {
             sessionStore.snutCookies = jwglCookies
             sessionStore.snutDirectMode = true
             sessionStore.snutSessionExpired = false
-            delay(1500)
             LoginResult.Success
         } catch (e: Exception) {
             LoginResult.Error("教务登录异常: ${e.message ?: "网络连接失败"}")
@@ -151,64 +148,82 @@ class SnutSyncService(private val sessionStore: SessionStore) {
         return bytes.joinToString("") { "%02x".format(it) }
     }
 
-    suspend fun fetchExamsAndGrades(): Pair<List<ExamEntity>, List<GradeEntity>> = withContext(Dispatchers.IO) {
+    private data class Batch(val cookies: String, val semester: Long, val id: String, val at: Long)
+    @Volatile private var batch: Batch? = null
+
+    suspend fun fetchAcademic(gradesOnly: Boolean): AcademicResult = withContext(Dispatchers.IO) {
         val cookies = sessionStore.snutCookies
-        if (cookies.isBlank()) return@withContext emptyList<ExamEntity>() to emptyList<GradeEntity>()
+        if (cookies.isBlank()) return@withContext AcademicResult(issue = AcademicIssue.EXPIRED)
+        try {
+            val result = if (gradesOnly) fetchGrades(cookies) else fetchExams(cookies)
+            if (cookies == sessionStore.snutCookies) result else AcademicResult(issue = AcademicIssue.CHANGED)
+        } catch (failure: AcademicFailure) {
+            AcademicResult(issue = failure.issue)
+        } catch (_: java.io.IOException) {
+            AcademicResult(issue = AcademicIssue.NETWORK)
+        }
+    }
 
-        // 1. Shuwei EAMS Exam Schedule
-        var exams = emptyList<ExamEntity>()
-        val examEntryHtml = safeGet("http://jwgl.snut.edu.cn/eams/stdExamTable.action", cookies).orEmpty()
-        if (examEntryHtml.isNotBlank()) {
-            exams = parseExamTableHtml(examEntryHtml)
-            if (exams.isEmpty()) {
-                val doc = Jsoup.parse(examEntryHtml)
-                val batchIds = doc.select("select#examBatch option, select[name=examBatch.id] option")
-                    .mapNotNull { it.attr("value").takeIf(String::isNotBlank) }
-                    .distinct()
-                    .take(3)
-                for (bid in batchIds) {
-                    val h = safeGet("http://jwgl.snut.edu.cn/eams/stdExamTable!examTable.action?examBatch.id=$bid", cookies).orEmpty()
-                    val parsed = parseExamTableHtml(h)
-                    if (parsed.isNotEmpty()) {
-                        exams = parsed
-                        break
-                    }
-                }
+    private fun emptyResult(html: String): AcademicResult {
+        val empty = listOf("暂无", "无记录", "没有记录", "没有数据", "没有符合", "没有考试", "没有成绩", "共0条")
+        val text = Jsoup.parse(html).text()
+        return if (empty.any { text.contains(it) }) AcademicResult()
+        else AcademicResult(issue = AcademicIssue.UNRECOGNIZED)
+    }
+
+    private suspend fun fetchExams(cookies: String): AcademicResult {
+        val base = "http://jwgl.snut.edu.cn/eams/stdExamTable"
+        val table = "$base!examTable.action"
+        val semester = sessionStore.semesterStartMondayMillis
+        fun parse(html: String): AcademicResult? {
+            val rows = parseExamTableHtml(html)
+            if (rows.isEmpty()) return null
+            val credits = extractCourseCreditsFromHtml(html)
+            if (credits.isNotEmpty() && cookies == sessionStore.snutCookies)
+                sessionStore.courseCreditsMap = sessionStore.courseCreditsMap + credits
+            return AcademicResult(exams = rows)
+        }
+        val cached = batch?.takeIf {
+            it.cookies == cookies && it.semester == semester &&
+                System.nanoTime() - it.at in 0L..900_000_000_000L
+        }
+        if (cached != null) {
+            val html = academicGet("$table?examBatch.id=${cached.id}", cookies, optional = true)
+            parse(html)?.let { return it }
+        }
+        batch = null
+        val entry = academicGet("$base.action", cookies)
+        parse(entry)?.let { return it }
+        val ids = Jsoup.parse(entry).select("select#examBatch option, select[name=examBatch.id] option")
+            .sortedByDescending { it.hasAttr("selected") }
+            .map { it.attr("value") }.filter { it.matches(Regex("[A-Za-z0-9_-]+")) }
+            .distinct().take(3)
+        for (id in ids) {
+            val html = academicGet("$table?examBatch.id=$id", cookies, optional = true)
+            parse(html)?.let {
+                batch = Batch(cookies, semester, id, System.nanoTime())
+                return it
             }
         }
-        if (exams.isEmpty()) {
-            val directExamHtml = safeGet("http://jwgl.snut.edu.cn/eams/stdExamTable!examTable.action", cookies).orEmpty()
-            exams = parseExamTableHtml(directExamHtml)
-            val examCredits = extractCourseCreditsFromHtml(directExamHtml)
-            if (examCredits.isNotEmpty()) {
-                sessionStore.courseCreditsMap = sessionStore.courseCreditsMap + examCredits
-            }
-        } else {
-            val examCredits = extractCourseCreditsFromHtml(examEntryHtml)
-            if (examCredits.isNotEmpty()) {
-                sessionStore.courseCreditsMap = sessionStore.courseCreditsMap + examCredits
-            }
-        }
+        val direct = academicGet(table, cookies)
+        return parse(direct) ?: emptyResult(direct)
+    }
 
-        // 2. Shuwei EAMS Final Grades ("所有学期成绩" toolbar action -> historyCourseGrade.action)
-        // Warm up person.action first in case EAMS initializes grade session context
-        safeGet("http://jwgl.snut.edu.cn/eams/teach/grade/course/person.action", cookies)
+    private suspend fun fetchGrades(cookies: String): AcademicResult {
+        academicGet("http://jwgl.snut.edu.cn/eams/teach/grade/course/person.action", cookies)
         val gradeUrls = listOf(
             "http://jwgl.snut.edu.cn/eams/teach/grade/course/person!historyCourseGrade.action?projectType=MAJOR",
             "http://jwgl.snut.edu.cn/eams/teach/grade/course/person!historyCourseGrade.action",
             "http://jwgl.snut.edu.cn/eams/teach/grade/course/person!search.action?semesterId=&projectType="
         )
-        var grades = emptyList<GradeEntity>()
+        var last = ""
         for (url in gradeUrls) {
-            val h = safeGet(url, cookies).orEmpty()
-            val parsed = parseGradeTableHtml(h)
-            if (parsed.isNotEmpty()) {
-                grades = parsed
-                break
-            }
+            val html = academicGet(url, cookies, optional = true)
+            if (html.isNotBlank()) last = html
+            val rows = parseGradeTableHtml(html)
+            if (rows.isNotEmpty()) return AcademicResult(grades = rows)
         }
-
-        exams to grades
+        return emptyResult(last)
     }
 
     fun parseCapturedPage(html: String): CapturedPageData = CapturedPageData(
@@ -217,160 +232,25 @@ class SnutSyncService(private val sessionStore: SessionStore) {
         grades = parseGradeTableHtml(html)
     )
 
-    private suspend fun safeGet(url: String, cookies: String): String? = runCatching {
-        delay(1200)
-        val req = Request.Builder()
-            .url(url)
-            .header("Cookie", cookies)
-            .header("User-Agent", HttpClients.DESKTOP_USER_AGENT)
-            .get()
-            .build()
-        var body = HttpClients.shared.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) ""
-            else {
-                val b = resp.body?.string().orEmpty()
-                if (isLoginPage(resp.request.url.toString(), b)) return@runCatching null
-                b
-            }
-        }
-        if (body.contains("请不要过快点击")) {
-            delay(2500)
-            body = HttpClients.shared.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) "" else resp.body?.string().orEmpty()
-            }
-        }
-        body
-    }.getOrNull()
-
-    fun parseExamTableHtml(html: String): List<ExamEntity> {
-        if (html.isBlank()) return emptyList()
-        val doc = Jsoup.parse(html)
-        val out = mutableListOf<ExamEntity>()
-        for (table in doc.select("table.gridtable, table")) {
-            val rows = table.select("tr")
-            if (rows.size < 2) continue
-            val headers = rows.firstOrNull()?.select("th, td")?.map { it.text().trim() } ?: continue
-            val nameIdx = headers.indexOfFirst { it.contains("课程名") }
-                .takeIf { it >= 0 }
-                ?: headers.indexOfFirst { it == "课程" }
-                    .takeIf { it >= 0 }
-                ?: headers.indexOfFirst {
-                    it.contains("课程") && !it.contains("号") && !it.contains("代码") && !it.contains("编号")
-                }
-            val dateIdx = headers.indexOfFirst { it.contains("日期") }
-            val timeIdx = headers.indexOfFirst { it.contains("考试时间") || it.contains("时间") }
-            if (nameIdx < 0 || (dateIdx < 0 && timeIdx < 0)) continue
-
-            val roomIdx = headers.indexOfFirst { it.contains("地点") || it.contains("考场") || it.contains("教室") }
-            val seatIdx = headers.indexOfFirst { it.contains("座") }
-            val typeIdx = headers.indexOfFirst { it.contains("类别") || it.contains("类型") || it.contains("性质") }
-
-            for (tr in rows.drop(1)) {
-                val cols = tr.select("td").map { it.text().trim() }
-                val courseName = cols.getOrNull(nameIdx).orEmpty()
-                val dateStr = if (dateIdx >= 0) cols.getOrNull(dateIdx).orEmpty() else ""
-                val timeStr = if (timeIdx >= 0) cols.getOrNull(timeIdx).orEmpty() else ""
-                val combinedTime = listOf(dateStr, timeStr).filter { it.isNotBlank() }.distinct().joinToString(" ")
-                if (courseName.isBlank() || combinedTime.isBlank()) continue
-                val room = if (roomIdx >= 0) cols.getOrNull(roomIdx).orEmpty() else ""
-                val seat = if (seatIdx >= 0) cols.getOrNull(seatIdx).orEmpty() else ""
-                val type = if (typeIdx >= 0) cols.getOrNull(typeIdx).orEmpty().ifBlank { "期末考试" } else "期末考试"
-                out.add(
-                    ExamEntity(
-                        id = "${courseName}_${combinedTime}".hashCode().toString(),
-                        courseName = courseName,
-                        examTime = combinedTime,
-                        location = room.ifBlank { "待定" },
-                        seatNumber = seat,
-                        examType = type
-                    )
-                )
-            }
-            if (out.isNotEmpty()) break
-        }
-        return out.distinctBy { it.id }
-    }
-
-    /**
-     * Extracts course-name -> credit pairs from any EAMS table containing both 课程名称 and 学分 columns
-     * (e.g. the task list table below courseTableForStd or exam tables).
-     */
-    internal fun extractCourseCreditsFromHtml(html: String): Map<String, Float> {
-        if (html.isBlank()) return emptyMap()
-        val doc = runCatching { Jsoup.parse(html) }.getOrNull() ?: return emptyMap()
-        val out = mutableMapOf<String, Float>()
-        for (table in doc.select("table.gridtable, table")) {
-            val rows = table.select("tr")
-            if (rows.size < 2) continue
-            val headers = rows.firstOrNull()?.select("th, td")?.map { it.text().trim() } ?: continue
-            val nameIdx = headers.indexOfFirst { it.contains("课程名") }
-                .takeIf { it >= 0 }
-                ?: headers.indexOfFirst { it == "课程" }
-                    .takeIf { it >= 0 }
-                ?: headers.indexOfFirst {
-                    it.contains("课程") && !it.contains("号") && !it.contains("代码") && !it.contains("编号")
-                }
-            val creditIdx = headers.indexOfFirst { it.contains("学分") }
-            if (nameIdx < 0 || creditIdx < 0) continue
-            for (tr in rows.drop(1)) {
-                val cols = tr.select("td").map { it.text().trim() }
-                val rawName = cols.getOrNull(nameIdx).orEmpty().trim()
-                val creditVal = cols.getOrNull(creditIdx)?.toFloatOrNull()
-                if (rawName.isNotBlank() && creditVal != null && creditVal > 0f) {
-                    val cleanName = rawName.replace(Regex("""\s*[（(][A-Za-z0-9._-]{4,}[）)]\s*$"""), "").trim()
-                    if (cleanName.isNotBlank()) {
-                        out[cleanName] = creditVal
-                    }
+    private suspend fun academicGet(url: String, cookies: String, optional: Boolean = false): String {
+        val req = Request.Builder().url(url).header("Cookie", cookies)
+            .header("User-Agent", HttpClients.DESKTOP_USER_AGENT).build()
+        repeat(2) { attempt ->
+            if (cookies != sessionStore.snutCookies) throw AcademicFailure(AcademicIssue.CHANGED)
+            HttpClients.shared.newCall(req).executePaced().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                when {
+                    resp.code == 401 || isLoginPage(resp.request.url.toString(), body) ->
+                        throw AcademicFailure(AcademicIssue.EXPIRED)
+                    resp.code == 429 || body.contains("请不要过快点击") -> Unit
+                    optional && resp.code in listOf(400, 404) -> return ""
+                    !resp.isSuccessful || body.contains("ORA-00257") -> throw AcademicFailure(AcademicIssue.BUSY)
+                    else -> return body
                 }
             }
+            if (attempt == 0) delay(2500)
         }
-        return out
-    }
-
-    fun parseGradeTableHtml(html: String): List<GradeEntity> {
-        if (html.isBlank()) return emptyList()
-        val doc = Jsoup.parse(html)
-        val out = mutableListOf<GradeEntity>()
-        for (table in doc.select("table.gridtable, table")) {
-            val rows = table.select("tr")
-            if (rows.size < 2) continue
-            val headers = rows.firstOrNull()?.select("th, td")?.map { it.text().trim() } ?: continue
-            val nameIdx = headers.indexOfFirst { it.contains("课程名") }
-                .takeIf { it >= 0 }
-                ?: headers.indexOfFirst { it == "课程" }
-                    .takeIf { it >= 0 }
-                ?: headers.indexOfFirst {
-                    it.contains("课程") && !it.contains("号") && !it.contains("代码") && !it.contains("编号")
-                }
-            val scoreIdx = headers.indexOfFirst { it == "最终" || it.contains("总评") || it.contains("成绩") }
-            if (nameIdx < 0 || scoreIdx < 0) continue
-
-            val termIdx = headers.indexOfFirst { it.contains("学期") }
-            val creditIdx = headers.indexOfFirst { it.contains("学分") }
-            val gpaIdx = headers.indexOfFirst { it.contains("绩点") || it.equals("GPA", ignoreCase = true) }
-
-            for (tr in rows.drop(1)) {
-                val cols = tr.select("td").map { it.text().trim() }
-                val courseName = cols.getOrNull(nameIdx).orEmpty()
-                val score = cols.getOrNull(scoreIdx).orEmpty()
-                if (courseName.isBlank() || score.isBlank()) continue
-                val semester = if (termIdx >= 0) cols.getOrNull(termIdx).orEmpty().ifBlank { "历史学期" } else "历史学期"
-                val credit = if (creditIdx >= 0) cols.getOrNull(creditIdx).orEmpty() else ""
-                val gpa = if (gpaIdx >= 0) cols.getOrNull(gpaIdx).orEmpty() else ""
-                out.add(
-                    GradeEntity(
-                        id = "${semester}_${courseName}".hashCode().toString(),
-                        semester = semester,
-                        courseName = courseName,
-                        credit = credit,
-                        score = score,
-                        gpa = gpa
-                    )
-                )
-            }
-            if (out.isNotEmpty()) break
-        }
-        return out.distinctBy { it.id }
+        throw AcademicFailure(AcademicIssue.BUSY)
     }
 
     suspend fun fetchSchedule(): SyncResult = withContext(Dispatchers.IO) {
@@ -393,14 +273,14 @@ class SnutSyncService(private val sessionStore: SessionStore) {
         try {
             // 1. Always load canonical courseTableForStd.action to obtain student `ids` & `semester.id`
             val scheduleEntryUrl = SessionStore.DEFAULT_SNUT_SCHEDULE_URL
-            fun fetchEntry(cookieStr: String): Pair<String, String>? {
+            suspend fun fetchEntry(cookieStr: String): Pair<String, String>? {
                 val entryReq = Request.Builder()
                     .url(scheduleEntryUrl)
                     .header("Cookie", cookieStr)
                     .header("User-Agent", HttpClients.DESKTOP_USER_AGENT)
                     .get()
                     .build()
-                return HttpClients.shared.newCall(entryReq).execute().use { resp ->
+                return HttpClients.shared.newCall(entryReq).executePaced().use { resp ->
                     val finalUrl = resp.request.url.toString()
                     val body = resp.body?.string().orEmpty()
                     if (isLoginPage(finalUrl, body) || resp.code == 401 || resp.code == 403 || (resp.code == 404 && finalUrl.contains("authserver"))) {
@@ -471,8 +351,6 @@ class SnutSyncService(private val sessionStore: SessionStore) {
                 formBuilder.add("semester.id", semesterId)
             }
 
-            // Respect Shuwei EAMS rate limit between courseTableForStd.action and courseTable.action
-            delay(1500)
 
             val tableReq = Request.Builder()
                 .url("http://jwgl.snut.edu.cn/eams/courseTableForStd!courseTable.action")
@@ -482,7 +360,7 @@ class SnutSyncService(private val sessionStore: SessionStore) {
                 .post(formBuilder.build())
                 .build()
 
-            var tableHtml = HttpClients.shared.newCall(tableReq).execute().use { resp ->
+            var tableHtml = HttpClients.shared.newCall(tableReq).executePaced().use { resp ->
                 if (!resp.isSuccessful) {
                     return@withContext SyncResult.Error("获取课表数据失败: HTTP ${resp.code}")
                 }
@@ -494,7 +372,7 @@ class SnutSyncService(private val sessionStore: SessionStore) {
             }
             if (tableHtml.contains("请不要过快点击")) {
                 delay(2500)
-                tableHtml = HttpClients.shared.newCall(tableReq).execute().use { resp ->
+                tableHtml = HttpClients.shared.newCall(tableReq).executePaced().use { resp ->
                     resp.body?.string().orEmpty()
                 }
             }
@@ -554,7 +432,9 @@ class SnutSyncService(private val sessionStore: SessionStore) {
             "http://jwgl.snut.edu.cn/eams/home.action"
         )
         for (url in homeUrls) {
-            val html = safeGet(url, cookies).orEmpty()
+            val html = try { academicGet(url, cookies, optional = true) }
+            catch (_: AcademicFailure) { return null }
+            catch (_: java.io.IOException) { return null }
             val week = extractTeachingWeekFromHtml(html)
             Log.d("SnutWeek", "url=$url len=${html.length} week=$week")
             if (week != null) return week
@@ -819,7 +699,6 @@ class SnutSyncService(private val sessionStore: SessionStore) {
         val cookies = sessionStore.snutCookies
         if (cookies.isBlank()) return@withContext false
         try {
-            delay(1200)
             val req = Request.Builder()
                 .url("http://jwgl.snut.edu.cn/eams/stdDetail.action")
                 .header("Cookie", cookies)
@@ -827,7 +706,7 @@ class SnutSyncService(private val sessionStore: SessionStore) {
                 .header("Referer", "http://jwgl.snut.edu.cn/eams/home.action")
                 .get()
                 .build()
-            var html = HttpClients.shared.newCall(req).execute().use { resp ->
+            var html = HttpClients.shared.newCall(req).executePaced().use { resp ->
                 if (!resp.isSuccessful) return@withContext false
                 val body = resp.body?.string().orEmpty()
                 if (isLoginPage(resp.request.url.toString(), body)) return@withContext false
@@ -835,7 +714,7 @@ class SnutSyncService(private val sessionStore: SessionStore) {
             }
             if (html.contains("请不要过快点击")) {
                 delay(2400)
-                html = HttpClients.shared.newCall(req).execute().use { resp ->
+                html = HttpClients.shared.newCall(req).executePaced().use { resp ->
                     resp.body?.string().orEmpty()
                 }
             }

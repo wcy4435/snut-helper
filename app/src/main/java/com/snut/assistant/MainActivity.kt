@@ -1,4 +1,6 @@
 package com.snut.assistant
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 
 import android.Manifest
 import android.app.AlarmManager
@@ -215,6 +217,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.repeatOnLifecycle
 import com.snut.assistant.data.AssignmentEntity
 import com.snut.assistant.data.CourseEntity
 import com.snut.assistant.data.ExamEntity
@@ -441,6 +444,10 @@ fun SnutAssistantRoot(
     openTodoTabTrigger: Int = 0,
     openTodoAddTrigger: Int = 0
 ) {
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(owner, vm) {
+        owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { vm.watchWeather() }
+    }
     val courses by vm.courses.collectAsState()
     val assignments by vm.assignments.collectAsState()
     val exams by vm.exams.collectAsState()
@@ -475,7 +482,13 @@ fun SnutAssistantRoot(
         )
     }
 
-    MaterialTheme(colorScheme = dynamicScheme) {
+    MaterialTheme(
+        colorScheme = dynamicScheme,
+        shapes = androidx.compose.material3.Shapes(
+            large = RoundedCornerShape(18.dp),
+            extraLarge = RoundedCornerShape(24.dp)
+        )
+    ) {
     SnutAssistantRootContent(
         vm = vm,
         courses = courses,
@@ -504,6 +517,7 @@ private fun SnutAssistantRootContent(
     openTodoAddTrigger: Int = 0
 ) {
 
+    val academicPager = rememberPagerState(pageCount = { 2 })
     val mainPagerState = rememberPagerState(initialPage = if (openTodoTabTrigger > 0) 2 else 0, pageCount = { 6 })
     val mainTabScope = rememberCoroutineScope()
     val selectedTab by remember { androidx.compose.runtime.derivedStateOf { mainPagerState.targetPage } }
@@ -572,6 +586,8 @@ private fun SnutAssistantRootContent(
         else listOfNotNull(uiState.activeNoticeDialog)
     val isForceUpdatePending = uiState.availableUpdate?.forceUpdate == true
     val rootSessionStore = remember { SessionStore(rootContext) }
+    var completedExams by remember { mutableStateOf(rootSessionStore.completedExamIds) }
+    val upcomingExams = remember(exams, completedExams) { exams.filterNot { it.id in completedExams } }
     var showFeatureOnboardingDialog by remember {
         mutableStateOf(!rootSessionStore.featureOnboardingDone)
     }
@@ -930,67 +946,6 @@ private fun SnutAssistantRootContent(
                             .fillMaxWidth()
                             .statusBarsPadding()
                     ) {
-                        // Compact global floating notice pill above content (never overlaps status bar or top-left week)
-                        AnimatedVisibility(
-                            visible = activeFloatingNotice != null,
-                            enter = fadeIn(tween(180)) + expandVertically(tween(180)),
-                            exit = fadeOut(tween(140)) + shrinkVertically(tween(140))
-                        ) {
-                            activeFloatingNotice?.let { notice ->
-                                val (bgColor, borderColor, textColor, iconEmoji) = when (notice.level.lowercase()) {
-                                    "error" -> listOf(Color(0xF5FEF2F2), Color(0xFFFCA5A5), Color(0xFFB91C1C), "🚨")
-                                    "info" -> listOf(Color(0xF5EFF6FF), Color(0xFF93C5FD), Color(0xFF1D4ED8), "📢")
-                                    else -> listOf(Color(0xF5FFFBEB), Color(0xFFFCD34D), Color(0xFF92400E), "⚠️")
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 4.dp, bottom = 2.dp, start = 14.dp, end = 14.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Surface(
-                                        color = bgColor as Color,
-                                        shape = RoundedCornerShape(999.dp),
-                                        border = BorderStroke(0.9.dp, borderColor as Color),
-                                        shadowElevation = 2.dp,
-                                        modifier = Modifier
-                                            .widthIn(max = 360.dp)
-                                            .clip(RoundedCornerShape(999.dp)).clickable { showFloatingNoticeDetail = true }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                        ) {
-                                            Text(text = iconEmoji as String, fontSize = 11.sp)
-                                            Text(
-                                                text = notice.brief,
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = textColor as Color,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false)
-                                            )
-                                            Text(
-                                                text = "详情",
-                                                fontSize = 10.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = textColor.copy(alpha = 0.85f)
-                                            )
-                                            Icon(
-                                                imageVector = Icons.Default.Close,
-                                                contentDescription = "关闭悬浮通知",
-                                                tint = textColor.copy(alpha = 0.72f),
-                                                modifier = Modifier
-                                                    .size(16.dp)
-                                                    .clickable { vm.dismissFloatingNotice(notice.id) }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
                         AnimatedVisibility(
                             visible = selectedTab != 0,
                             enter = expandVertically(tween(140)) + fadeIn(tween(140)),
@@ -1090,7 +1045,7 @@ private fun SnutAssistantRootContent(
                                         border = BorderStroke(0.7.dp, tokens.accent.copy(alpha = 0.4f)),
                                         modifier = Modifier
                                             .padding(end = 10.dp)
-                                            .clip(RoundedCornerShape(999.dp)).clickable(enabled = !uiState.isSyncingSnut) { vm.syncAcademicOnly() }
+                                            .clip(RoundedCornerShape(999.dp)).clickable(enabled = !uiState.isSyncingSnut) { vm.syncAcademicOnly(gradesOnly = academicPager.targetPage == 1) }
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -1099,12 +1054,12 @@ private fun SnutAssistantRootContent(
                                         ) {
                                             Icon(
                                                 Icons.Default.Refresh,
-                                                contentDescription = "仅刷新考试与成绩",
+                                                contentDescription = if (academicPager.targetPage == 1) "刷新成绩" else "刷新考试",
                                                 tint = tokens.accent,
                                                 modifier = Modifier.size(13.dp)
                                             )
                                             Text(
-                                                text = if (uiState.isSyncingSnut) "刷新中" else "刷新",
+                                                text = if (uiState.isSyncingSnut) "刷新中" else if (academicPager.targetPage == 1) "刷新成绩" else "刷新考试",
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = tokens.accent
@@ -1335,17 +1290,28 @@ private fun SnutAssistantRootContent(
                 val goSettingsTab = remember(switchToTab) { { switchToTab(5) } }
                 val syncSnutAction = remember(vm) { { if (!vm.uiState.value.isSyncingSnut) vm.syncScheduleOnly() } }
 
+                var keepAllTabsWarm by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    delay(600L)
+                    keepAllTabsWarm = true
+                }
+
                 HorizontalPager(
                     state = mainPagerState,
-                    beyondViewportPageCount = 1,
+                    beyondViewportPageCount = if (keepAllTabsWarm) 5 else 0,
                     verticalAlignment = Alignment.Top,
                     modifier = Modifier.fillMaxSize()
                 ) { tab ->
                     when (tab) {
                         0 -> ScheduleTab(
+                            navClearance = (uiState.navBarHeightDp + uiState.navBarBottomOffsetDp + 8).dp +
+                                with(LocalDensity.current) {
+                                    WindowInsets.navigationBars.getBottom(this).toDp()
+                                },
+                            onBoardTab = switchToTab,
                             courses = courses,
                             assignments = filteredScheduleAssignments,
-                            exams = exams,
+                            exams = upcomingExams,
                             currentTeachingWeek = uiState.currentTeachingWeek,
                             isSummerSchedule = uiState.isSummerSchedule,
                             pinnedHolidayKey = uiState.pinnedHolidayKey,
@@ -1354,7 +1320,10 @@ private fun SnutAssistantRootContent(
                             weather = uiState.weather,
                             isSyncing = uiState.isSyncingSnut,
                             onSyncNow = syncSnutAction,
-                            onRefreshWeather = vm::refreshWeather,
+                            onRefreshWeather = { vm.refreshWeather(force = true) },
+                            updatingWeather = uiState.updatingWeather,
+                            weatherUnavailable = uiState.weatherUnavailable,
+                            today = uiState.calendarDay,
                             onSetTeachingWeek = vm::setCurrentTeachingWeek,
                             onSelectPinnedHoliday = vm::updatePinnedHoliday,
                             onPickBgImage = { bgPickerLauncher.launch("image/*") },
@@ -1366,6 +1335,7 @@ private fun SnutAssistantRootContent(
                             onMoveCourse = vm::moveCourse,
                             onImportSharedCourses = vm::importSharedCourses,
                             snutSessionExpired = uiState.snutSessionExpired,
+                            cloudBannerText = uiState.cloudBannerText,
                             parentPagerState = mainPagerState
                         )
                         1 -> AssignmentsTab(
@@ -1384,6 +1354,13 @@ private fun SnutAssistantRootContent(
                             openTodoAddTrigger = openTodoAddTrigger
                         )
                         3 -> AcademicTab(
+                            academicPagerState = academicPager,
+                            completedIds = completedExams,
+                            onCompletedChange = {
+                                rootSessionStore.completedExamIds = it
+                                completedExams = it
+                                vm.refreshExamReminders()
+                            },
                             exams = exams,
                             grades = grades,
                             snutSessionExpired = uiState.snutSessionExpired,
@@ -1402,6 +1379,7 @@ private fun SnutAssistantRootContent(
                             onGoLogin = goSettingsTab
                         )
                         else -> SettingsTab(
+                            isSettingsVisible = selectedTab == 5,
                             snutLoggedIn = uiState.snutLoggedIn,
                             snutDirectMode = uiState.snutDirectMode,
                             snutHasCasSession = uiState.snutHasCasSession,
@@ -1467,68 +1445,133 @@ private fun SnutAssistantRootContent(
             }
             }
 
-            // Floating SNUT session-expired pill above the bottom nav island (never squeezes timetable height)
+            // Floating bottom overlay stack above the nav island (zero top-bar overlap & zero page compression)
             var dismissExpiredPillSession by remember(uiState.snutSessionExpired) { mutableStateOf(false) }
-            AnimatedVisibility(
-                visible = uiState.snutSessionExpired && !dismissExpiredPillSession && (selectedTab == 0 || selectedTab == 3),
-                enter = fadeIn(tween(160)) + expandVertically(tween(160)),
-                exit = fadeOut(tween(120)) + shrinkVertically(tween(120)),
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .zIndex(20f)
+                    .navigationBarsPadding()
                     .padding(
                         bottom = (uiState.navBarBottomOffsetDp + uiState.navBarHeightDp + 10).dp,
                         start = 16.dp,
                         end = 16.dp
                     )
             ) {
-                Surface(
-                    color = Color(0xF5FFFBEB),
-                    shape = RoundedCornerShape(999.dp),
-                    border = BorderStroke(1.dp, Color(0xFFF59E0B)),
-                    shadowElevation = 5.dp,
-                    modifier = Modifier.widthIn(max = 360.dp)
+                AnimatedVisibility(
+                    visible = activeFloatingNotice != null,
+                    enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.94f),
+                    exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.94f)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = "⚠️ 教务登录已过期（当前为本地缓存）",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF92400E),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
+                    activeFloatingNotice?.let { notice ->
+                        val (bgColor, borderColor, textColor, iconEmoji) = when (notice.level.lowercase()) {
+                            "error" -> if (isDark) listOf(Color(0xFF3B1519), Color(0xFFEF4444), Color(0xFFFCA5A5), "🚨")
+                            else listOf(Color(0xFFFEF2F2), Color(0xFFFCA5A5), Color(0xFFB91C1C), "🚨")
+                            "info" -> if (isDark) listOf(Color(0xFF172554), Color(0xFF60A5FA), Color(0xFFBFDBFE), "📢")
+                            else listOf(Color(0xFFEFF6FF), Color(0xFF93C5FD), Color(0xFF1D4ED8), "📢")
+                            else -> if (isDark) listOf(Color(0xFF36240D), Color(0xFFF59E0B), Color(0xFFFDE68A), "⚠️")
+                            else listOf(Color(0xFFFFFBEB), Color(0xFFFCD34D), Color(0xFF92400E), "⚠️")
+                        }
                         Surface(
-                            color = Color(0xFFD97706),
+                            color = bgColor as Color,
                             shape = RoundedCornerShape(999.dp),
-                            modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable {
-                                if (!uiState.snutDirectMode && uiState.snutHasSavedPassword) {
-                                    showQuickCaptchaDialog = true
-                                } else {
-                                    showGlobalFullLoginDialog = true
-                                }
+                            border = BorderStroke(1.dp, borderColor as Color),
+                            shadowElevation = 6.dp,
+                            modifier = Modifier
+                                .widthIn(max = 360.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { showFloatingNoticeDetail = true }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 11.dp, end = 7.dp, top = 5.5.dp, bottom = 5.5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(text = iconEmoji as String, fontSize = 11.5.sp)
+                                Text(
+                                    text = notice.brief,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = textColor as Color,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Text(
+                                    text = "详情",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = textColor.copy(alpha = 0.88f)
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "关闭悬浮通知",
+                                    tint = textColor.copy(alpha = 0.78f),
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clickable { vm.dismissFloatingNotice(notice.id) }
+                                )
                             }
+                        }
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = uiState.snutSessionExpired && !dismissExpiredPillSession && (selectedTab == 0 || selectedTab == 3),
+                    enter = fadeIn(tween(160)) + expandVertically(tween(160)),
+                    exit = fadeOut(tween(120)) + shrinkVertically(tween(120))
+                ) {
+                    Surface(
+                        color = Color(0xF5FFFBEB),
+                        shape = RoundedCornerShape(999.dp),
+                        border = BorderStroke(1.dp, Color(0xFFF59E0B)),
+                        shadowElevation = 5.dp,
+                        modifier = Modifier.widthIn(max = 360.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = if (!uiState.snutDirectMode && uiState.snutHasSavedPassword) "输验证码续登" else "去重登",
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                text = "⚠️ 教务登录已过期（当前为本地缓存）",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF92400E),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Surface(
+                                color = Color(0xFFD97706),
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable {
+                                    if (!uiState.snutDirectMode && uiState.snutHasSavedPassword) {
+                                        showQuickCaptchaDialog = true
+                                    } else {
+                                        showGlobalFullLoginDialog = true
+                                    }
+                                }
+                            ) {
+                                Text(
+                                    text = if (!uiState.snutDirectMode && uiState.snutHasSavedPassword) "输验证码续登" else "去重登",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "关闭过期提醒",
+                                tint = Color(0xFF92400E).copy(alpha = 0.72f),
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clickable { dismissExpiredPillSession = true }
                             )
                         }
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "关闭过期提醒",
-                            tint = Color(0xFF92400E).copy(alpha = 0.72f),
-                            modifier = Modifier
-                                .size(16.dp)
-                                .clickable { dismissExpiredPillSession = true }
-                        )
                     }
                 }
             }
@@ -1554,7 +1597,7 @@ private fun PagerLinkedBottomBar(
     pagerState: PagerState,
     selectedTab: Int,
     onSelect: (Int) -> Unit,
-    backdrop: com.kyant.backdrop.Backdrop,
+    backdrop: com.kyant.backdrop.Backdrop? = null,
     pillWidthDp: Int,
     pillHeightDp: Int,
     bottomOffsetDp: Int,

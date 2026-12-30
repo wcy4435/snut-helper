@@ -1,10 +1,14 @@
 package com.snut.assistant.network
 
 import android.util.Base64
+import com.snut.assistant.BuildConfig
 import android.webkit.CookieManager
 import com.snut.assistant.data.SessionStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Dns
+import java.net.Inet4Address
+import java.net.InetAddress
 import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -63,9 +67,21 @@ object SnutCasAuthService {
         data class Error(val message: String) : CasLoginResult
     }
 
-    private fun buildCasClient(jar: MemoryCookieJar): OkHttpClient {
+    // OkHttp 4 tries resolved addresses sequentially. Keep the system resolver
+    // and both address families, but avoid a stalled IPv6 route on campus CAS.
+    internal fun orderAddresses(host: String, addresses: List<InetAddress>): List<InetAddress> =
+        if (host.equals(AUTH_HOST, ignoreCase = true)) addresses.sortedBy { it !is Inet4Address }
+        else addresses
+
+    private val casDns = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> =
+            orderAddresses(hostname, Dns.SYSTEM.lookup(hostname))
+    }
+
+    // Share sockets and TLS sessions, never credentials or cookies.
+    private val casTransport by lazy {
         val builder = OkHttpClient.Builder()
-            .cookieJar(jar)
+            .dns(casDns)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(25, TimeUnit.SECONDS)
             .followRedirects(false)
@@ -85,8 +101,11 @@ object SnutCasAuthService {
                 host.endsWith("snut.edu.cn") || host.endsWith("libsp.com")
             }
         }
-        return builder.build()
+        builder.build()
     }
+
+    private fun buildCasClient(jar: MemoryCookieJar): OkHttpClient =
+        casTransport.newBuilder().cookieJar(jar).build()
 
     /**
      * Executes an HTTP request while manually following 301/302/303/307/308 redirects,
@@ -203,7 +222,13 @@ object SnutCasAuthService {
         return Base64.encodeToString(encrypted, Base64.NO_WRAP)
     }
 
-    suspend fun prepareLogin(): Result<CasPreparedSession> = withContext(Dispatchers.IO) {
+    suspend fun prepareLogin(): Result<CasPreparedSession> = prepareForm().mapCatching { form ->
+        form.copy(captchaBytes = refreshCaptcha(form))
+    }
+
+    // No image request until the login window is open. The server binds the image
+    // to this form's cookie jar, so never race two image requests for one session.
+    internal suspend fun prepareForm(): Result<CasPreparedSession> = withContext(Dispatchers.IO) {
         runCatching {
             val jar = MemoryCookieJar()
             val client = buildCasClient(jar)
@@ -217,7 +242,7 @@ object SnutCasAuthService {
                 .get()
                 .build()
 
-            val (_, html) = executeFollowingCasRedirects(client, req)
+            val (_, html) = timedLoginStep("form") { executeFollowingCasRedirects(client, req) }
             if (html.contains("过快点击")) {
                 error("统一认证提示「请不要过快点击」，请稍等几秒再试")
             }
@@ -238,7 +263,6 @@ object SnutCasAuthService {
             val cllt = "userNameLogin"
             val dllt = "generalLogin"
 
-            val captchaBytes = fetchCaptchaBytesInternal(client)
             CasPreparedSession(
                 jar = jar,
                 client = client,
@@ -247,13 +271,27 @@ object SnutCasAuthService {
                 lt = lt,
                 cllt = cllt,
                 dllt = dllt,
-                captchaBytes = captchaBytes
+                captchaBytes = null
             )
         }
     }
 
     suspend fun refreshCaptcha(session: CasPreparedSession): ByteArray? = withContext(Dispatchers.IO) {
-        runCatching { fetchCaptchaBytesInternal(session.client) }.getOrNull()
+        try {
+            timedLoginStep("image") { fetchCaptchaBytesInternal(session.client) }
+        } catch (_: java.io.IOException) {
+            null
+        }
+    }
+
+    // Debug timings contain no URLs, tickets, account names or image data.
+    private inline fun <T> timedLoginStep(step: String, request: () -> T): T {
+        val start = System.nanoTime()
+        try {
+            return request()
+        } finally {
+            if (BuildConfig.DEBUG) android.util.Log.d("SnutCasTiming", "$step ${(System.nanoTime() - start) / 1_000_000} ms")
+        }
     }
 
     private fun fetchCaptchaBytesInternal(client: OkHttpClient): ByteArray? {
@@ -262,10 +300,12 @@ object SnutCasAuthService {
             .url(url)
             .header("User-Agent", HttpClients.DESKTOP_USER_AGENT)
             .header("Referer", "$AUTH_BASE/login")
+            .header("Cache-Control", "no-cache")
             .get()
             .build()
         return client.newCall(req).execute().use { resp ->
-            if (resp.isSuccessful) resp.body?.bytes()?.takeIf { it.size > 100 } else null
+            if (!resp.isSuccessful || resp.header("Content-Type")?.startsWith("text/") == true) return null
+            resp.body?.bytes()?.takeIf { it.size > 100 }
         }
     }
 

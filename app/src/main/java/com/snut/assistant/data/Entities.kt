@@ -13,8 +13,21 @@ data class CourseEntity(
     val startSection: Int,
     val endSection: Int,
     val weeksText: String,
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    // null = unmodified server row, empty = manual addition, otherwise original server slot.
+    val localSource: String? = null
 )
+
+internal fun CourseEntity.sourceSlot() = listOf(name, dayOfWeek, startSection, endSection, weeksText).joinToString("|")
+
+internal fun CourseEntity.asLocalEdit() = copy(localSource = localSource ?: if (id == 0L) "" else sourceSlot())
+
+internal fun mergeCourses(existing: List<CourseEntity>, incoming: List<CourseEntity>): List<CourseEntity> {
+    if (incoming.isEmpty()) return existing
+    val local = existing.filter { it.localSource != null }
+    val occupied = local.flatMap { listOf(it.localSource, it.sourceSlot()) }.toSet()
+    return local + incoming.filterNot { it.sourceSlot() in occupied }
+}
 
 @Entity(tableName = "assignments")
 data class AssignmentEntity(
@@ -52,3 +65,8 @@ data class GradeEntity(
     val gpa: String,
     val updatedAt: Long = System.currentTimeMillis()
 )
+
+internal fun ExamEntity.withExamOverride(values: Map<String, Triple<String, String, String>>): ExamEntity {
+    val edit = values[id] ?: return this
+    return copy(examTime = edit.first.ifBlank { examTime }, location = edit.second, seatNumber = edit.third)
+}

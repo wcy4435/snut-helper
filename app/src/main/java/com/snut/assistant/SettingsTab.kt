@@ -69,6 +69,8 @@ import com.snut.assistant.network.WeatherInfo
 import com.snut.assistant.widget.TodayCourseWidgetProvider
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import com.snut.assistant.network.SnutCasAuthService
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -152,6 +154,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Widgets
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
@@ -232,6 +237,7 @@ import java.util.Calendar
 
 @Composable
 internal fun SettingsTab(
+    isSettingsVisible: Boolean,
     snutLoggedIn: Boolean,
     snutDirectMode: Boolean = false,
     snutHasCasSession: Boolean = false,
@@ -324,9 +330,20 @@ internal fun SettingsTab(
 
     var activeLoginDialog by remember { mutableStateOf<LoginTarget?>(null) }
 
+    val loginScope = rememberCoroutineScope()
+    val form = remember { LoginWarmup<SnutCasAuthService.CasPreparedSession>() }
+    LaunchedEffect(isSettingsVisible, snutLoggedIn, snutDirectMode) {
+        if (isSettingsVisible && !snutLoggedIn && !snutDirectMode && activeLoginDialog == null) {
+            form.warm { loginScope.async { SnutCasAuthService.prepareForm() } }
+        } else {
+            form.clear()
+        }
+    }
+
     activeLoginDialog?.let { target ->
         if (target == LoginTarget.SNUT) {
             SnutCasLoginDialog(
+                warmup = form,
                 initialAccount = savedSnutUsername,
                 onDismiss = { activeLoginDialog = null },
                 onLoginSuccess = {
@@ -997,12 +1014,12 @@ internal fun SettingsTab(
                         SnutSheetGroup(title = "立即手动同步") {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 SnutPrimaryButton(
-                                    text = "🔄 刷新教务",
+                                    text = "刷新教务",
                                     onClick = { onSyncSnut(); showSyncRateSheet = false },
                                     modifier = Modifier.weight(1f)
                                 )
                                 SnutPrimaryButton(
-                                    text = "🔄 刷新学习通",
+                                    text = "刷新学习通",
                                     containerColor = Color(0xFF15803D),
                                     onClick = { onSyncChaoxing(); showSyncRateSheet = false },
                                     modifier = Modifier.weight(1f)
@@ -1147,13 +1164,13 @@ internal fun SettingsTab(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "🔇 上课自动静音 · 下课自动恢复",
+                                text = "上课自动静音",
                                 fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = settingsTokens.textPrimary
                             )
                             Text(
-                                text = "课前 2 分钟自动切震动防社死，下课铃响自动恢复响铃",
+                                text = "课前 2 分钟切换为振动，下课后恢复原有模式",
                                 fontSize = 11.sp,
                                 color = settingsTokens.textSecondary
                             )
@@ -1186,7 +1203,7 @@ internal fun SettingsTab(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // 2x2 Flagship Settings Grid (replaces 5 long cards!)
+                // 2x2 Flagship Settings Big-Card Grid
                 val currentSkinName = remember(appSkin) {
                     com.snut.assistant.ui.AppSkins.firstOrNull { it.id == appSkin }?.name ?: "冰川蓝"
                 }
@@ -1223,7 +1240,7 @@ internal fun SettingsTab(
                         SettingsGridTile(
                             emoji = "📌",
                             title = "桌面小部件",
-                            subtitle = "4 款深浅双模式卡片",
+                            subtitle = "6 款深浅双模式卡片",
                             accent = Color(0xFF7C3AED),
                             onClick = { showSettingsWidgetDialog = true },
                             modifier = Modifier.weight(1f)
@@ -1285,7 +1302,7 @@ internal fun SettingsTab(
                                 .clip(RoundedCornerShape(12.dp)).clickable { showSettingsOnboardingDialog = true }
                         ) {
                             Text(
-                                text = "✨ 新手引导",
+                                text = "新手引导",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = settingsTokens.textPrimary,
@@ -1740,7 +1757,7 @@ private fun SettingsGridTile(
     val snut = LocalSnutColors.current
     GlassCard(
         shape = RoundedCornerShape(18.dp),
-        modifier = modifier.clickable(onClick = onClick)
+        modifier = modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick)
     ) {
         Column(
             modifier = Modifier
@@ -2131,6 +2148,7 @@ private fun NativeLoginCard(
  */
 @Composable
 internal fun SnutCasLoginDialog(
+    warmup: LoginWarmup<SnutCasAuthService.CasPreparedSession>? = null,
     initialAccount: String,
     onDismiss: () -> Unit,
     onLoginSuccess: () -> Unit,
@@ -2168,17 +2186,23 @@ internal fun SnutCasLoginDialog(
     }
 
     fun loadCasSession(preserveError: Boolean = false) {
+        if (isLoadingPage) return
+        isLoadingPage = true
+        preparedSession = null
+        captchaBytes = null
         scope.launch {
-            isLoadingPage = true
             if (!preserveError) errorMsg = null
             captchaInput = ""
-            val res = com.snut.assistant.network.SnutCasAuthService.prepareLogin()
+            val ready = warmup?.take()?.await()?.getOrNull()
+            val res = if (ready == null) SnutCasAuthService.prepareLogin()
+                else Result.success(ready.copy(captchaBytes = SnutCasAuthService.refreshCaptcha(ready)))
             isLoadingPage = false
             res.onSuccess { session ->
                 preparedSession = session
                 captchaBytes = session.captchaBytes
             }.onFailure { err ->
-                errorMsg = err.message ?: "无法连接统一身份认证服务器"
+                errorMsg = if (err is java.io.IOException) "连接统一认证失败，点击验证码重试"
+                    else err.message ?: "无法连接统一身份认证服务器"
             }
         }
     }
@@ -2371,14 +2395,21 @@ internal fun SnutCasLoginDialog(
                             modifier = Modifier
                                 .width(102.dp)
                                 .height(48.dp)
-                                .clip(RoundedCornerShape(10.dp)).clickable(enabled = !isLoadingPage && !isSubmitting) {
+                                .clip(RoundedCornerShape(10.dp)).clickable(enabled = !isLoadingPage && !isSubmitting && !isSendingSms) {
                                     val cur = preparedSession
                                     if (cur == null) {
                                         loadCasSession()
                                     } else {
+                                        isLoadingPage = true
+                                        captchaInput = ""
+                                        captchaBytes = null
+                                        errorMsg = null
                                         scope.launch {
-                                            isLoadingPage = true
                                             captchaBytes = com.snut.assistant.network.SnutCasAuthService.refreshCaptcha(cur)
+                                            if (captchaBytes == null) {
+                                                preparedSession = null
+                                                errorMsg = "验证码加载失败，点击图片重试"
+                                            }
                                             isLoadingPage = false
                                         }
                                     }
@@ -2416,7 +2447,7 @@ internal fun SnutCasLoginDialog(
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedButton(
-                            enabled = !isSendingSms && smsCooldown == 0 && preparedSession != null && phoneOrAccount.isNotBlank() && captchaInput.isNotBlank(),
+                            enabled = !isLoadingPage && !isSubmitting && !isSendingSms && smsCooldown == 0 && preparedSession != null && phoneOrAccount.isNotBlank() && captchaInput.isNotBlank(),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                             onClick = {
                                 val session = preparedSession ?: return@OutlinedButton
@@ -2570,13 +2601,16 @@ internal fun SnutQuickCaptchaDialog(
     var captchaInput by remember { mutableStateOf("") }
     var preparedSession by remember { mutableStateOf<com.snut.assistant.network.SnutCasAuthService.CasPreparedSession?>(null) }
     var captchaBytes by remember { mutableStateOf<ByteArray?>(null) }
-    var isLoadingPage by remember { mutableStateOf(true) }
+    var isLoadingPage by remember { mutableStateOf(false) }
     var isSubmitting by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     fun loadSession(preserveError: Boolean = false) {
+        if (isLoadingPage) return
+        isLoadingPage = true
+        preparedSession = null
+        captchaBytes = null
         scope.launch {
-            isLoadingPage = true
             if (!preserveError) errorMsg = null
             captchaInput = ""
             val res = com.snut.assistant.network.SnutCasAuthService.prepareLogin()
@@ -2585,7 +2619,8 @@ internal fun SnutQuickCaptchaDialog(
                 preparedSession = session
                 captchaBytes = session.captchaBytes
             }.onFailure { err ->
-                errorMsg = err.message ?: "无法连接统一身份认证服务器"
+                errorMsg = if (err is java.io.IOException) "连接统一认证失败，点击验证码重试"
+                    else err.message ?: "无法连接统一身份认证服务器"
             }
         }
     }
@@ -2647,9 +2682,16 @@ internal fun SnutQuickCaptchaDialog(
                                 if (cur == null) {
                                     loadSession()
                                 } else {
+                                    isLoadingPage = true
+                                    captchaInput = ""
+                                    captchaBytes = null
+                                    errorMsg = null
                                     scope.launch {
-                                        isLoadingPage = true
                                         captchaBytes = com.snut.assistant.network.SnutCasAuthService.refreshCaptcha(cur)
+                                        if (captchaBytes == null) {
+                                            preparedSession = null
+                                            errorMsg = "验证码加载失败，点击图片重试"
+                                        }
                                         isLoadingPage = false
                                     }
                                 }

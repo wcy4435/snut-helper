@@ -216,6 +216,16 @@ class SessionStore(context: Context) {
         get() = prefs.getBoolean(KEY_PERSISTENT_NEXT_CLASS, false)
         set(value) = prefs.edit().putBoolean(KEY_PERSISTENT_NEXT_CLASS, value).apply()
 
+    var liveExams: Boolean
+        get() = prefs.getBoolean("live_exams", true)
+        set(value) = prefs.edit().putBoolean("live_exams", value).apply()
+    var liveHomework: Boolean
+        get() = prefs.getBoolean("live_homework", true)
+        set(value) = prefs.edit().putBoolean("live_homework", value).apply()
+    var liveDeadlineFirst: Boolean
+        get() = prefs.getBoolean("live_deadline_first", true)
+        set(value) = prefs.edit().putBoolean("live_deadline_first", value).apply()
+
     var liveIslandEnabled: Boolean
         get() = prefs.getBoolean(KEY_LIVE_ISLAND_ENABLED, false)
         set(value) = prefs.edit().putBoolean(KEY_LIVE_ISLAND_ENABLED, value).apply()
@@ -348,6 +358,18 @@ class SessionStore(context: Context) {
     var scheduleCompactMode: Boolean
         get() = prefs.getBoolean(KEY_SCHEDULE_COMPACT_MODE, true)
         set(value) = prefs.edit().putBoolean(KEY_SCHEDULE_COMPACT_MODE, value).apply()
+
+    var completedExamIds: Set<String>
+        get() = prefs.getStringSet("completed_exam_ids", emptySet())?.toSet().orEmpty()
+        set(value) = prefs.edit().putStringSet("completed_exam_ids", value.toSet()).apply()
+
+    var focusSchedule: Boolean
+        get() = prefs.getBoolean("focus_schedule", false)
+        set(value) = prefs.edit().putBoolean("focus_schedule", value).apply()
+
+    var cachedCloudBanner: String
+        get() = prefs.getString("cached_cloud_banner", "") ?: ""
+        set(value) = prefs.edit().putString("cached_cloud_banner", value).apply()
 
     var ignoredExamIds: Set<String>
         get() = prefs.getStringSet(KEY_IGNORED_EXAM_IDS, emptySet())?.toSet() ?: emptySet()

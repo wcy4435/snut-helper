@@ -37,7 +37,7 @@ class SyncWorker(
             when (val res = SnutSyncService(store).fetchSchedule()) {
                 is SnutSyncService.SyncResult.Success -> {
                     store.snutSessionExpired = false
-                    db.courseDao().replaceAll(res.courses)
+                    db.courseDao().mergeRemote(res.courses)
                 }
                 is SnutSyncService.SyncResult.AuthExpired -> {
                     store.snutSessionExpired = true
@@ -51,8 +51,10 @@ class SyncWorker(
                 }
                 is SnutSyncService.SyncResult.Error -> Unit
             }
-            val (ex, gr) = SnutSyncService(store).fetchExamsAndGrades()
+            val academic = SnutSyncService(store)
+            val ex = academic.fetchAcademic(false).exams
             if (ex.isNotEmpty()) db.examDao().replaceAll(ex)
+            val gr = academic.fetchAcademic(true).grades
             if (gr.isNotEmpty()) {
                 val oldGrades = db.gradeDao().getAll()
                 db.gradeDao().replaceAll(gr)

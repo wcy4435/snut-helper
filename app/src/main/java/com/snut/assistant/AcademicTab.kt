@@ -67,6 +67,7 @@ import com.snut.assistant.network.WeatherInfo
 import com.snut.assistant.widget.TodayCourseWidgetProvider
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.snut.assistant.data.withExamOverride
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -230,13 +231,15 @@ import java.util.Calendar
 
 @Composable
 internal fun AcademicTab(
+    academicPagerState: PagerState,
+    completedIds: Set<String>,
+    onCompletedChange: (Set<String>) -> Unit,
     exams: List<ExamEntity>,
     grades: List<GradeEntity>,
     snutSessionExpired: Boolean = false,
     onGoLogin: () -> Unit,
     parentPagerState: PagerState? = null
 ) {
-    val academicPagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
     val academicScope = rememberCoroutineScope()
     val academicBoundaryConn = rememberInnerPagerBoundaryConnection(parentPagerState, academicPagerState)
     val mode = academicPagerState.targetPage
@@ -299,10 +302,15 @@ internal fun AcademicTab(
             if (activeMode == 0) {
                 val academicCtx = LocalContext.current
                 val academicStore = remember { SessionStore(academicCtx) }
+                fun updateExamAlarms() {
+                    academicScope.launch {
+                        com.snut.assistant.notification.ReminderScheduler.refreshExams(academicCtx.applicationContext)
+                    }
+                }
                 var customVacDate by remember { mutableStateOf(academicStore.customVacationDate) }
                 var showSetDateDialog by remember { mutableStateOf(false) }
-                val lastExamRing = remember(exams, customVacDate) {
-                    HolidayUtils.computeLastExamHolidayInfo(exams, customVacDate)
+                val lastExamRing = remember(exams, customVacDate, completedIds) {
+                    HolidayUtils.computeLastExamHolidayInfo(exams.filterNot { it.id in completedIds }, customVacDate)
                 }
 
                 if (showSetDateDialog) {
@@ -344,68 +352,74 @@ internal fun AcademicTab(
                 }
 
                 Column(modifier = Modifier.fillMaxSize()) {
-                    // Last-exam / Vacation Circular Countdown Banner at top of Exams tab
+                    // Compact Last-exam / Vacation Countdown Banner at top of Exams tab
                     GlassCard(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 4.dp)
+                            .padding(horizontal = 14.dp, vertical = 2.dp)
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.weight(1f)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f).padding(end = 6.dp)
                             ) {
                                 if (lastExamRing != null) {
                                     HolidayCountdownRing(info = lastExamRing)
                                     Column {
                                         Text(
                                             text = "距${lastExamRing.name}还有 ${lastExamRing.daysRemaining} 天",
-                                            fontSize = 13.5.sp,
+                                            fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = "目标日期：${lastExamRing.date}（可在首页圆环置顶）",
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            text = "目标 ${lastExamRing.date} · 首页圆环可置顶",
+                                            fontSize = 10.5.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 } else {
                                     Column {
                                         Text(
                                             text = "🎓 考完放假倒计时",
-                                            fontSize = 13.5.sp,
+                                            fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1
                                         )
                                         Text(
-                                            text = "暂未公布期末考试时间，点右侧自定义日期",
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            text = "点右侧自定义放假日期",
+                                            fontSize = 10.5.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
                                         )
                                     }
                                 }
                             }
                             Surface(
                                 color = tokens.accentSoft,
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(9.dp),
                                 border = BorderStroke(0.6.dp, tokens.accent.copy(alpha = 0.28f)),
-                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { showSetDateDialog = true }
+                                modifier = Modifier.clip(RoundedCornerShape(9.dp)).clickable { showSetDateDialog = true }
                             ) {
                                 Text(
-                                    text = if (lastExamRing != null) "修改日期" else "设置日期",
-                                    fontSize = 11.sp,
+                                    text = if (lastExamRing != null) "改日期" else "设日期",
+                                    fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = tokens.accent,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                                 )
                             }
                         }
@@ -437,6 +451,7 @@ internal fun AcademicTab(
                                                 val updated = examOverrides - target.id
                                                 examOverrides = updated
                                                 academicStore.examOverrides = updated
+                                                updateExamAlarms()
                                                 editingExam = null
                                             },
                                             modifier = Modifier.weight(0.4f)
@@ -455,6 +470,7 @@ internal fun AcademicTab(
                                             val updated = examOverrides + (target.id to Triple(exTime.trim(), exLoc.trim(), exSeat.trim()))
                                             examOverrides = updated
                                             academicStore.examOverrides = updated
+                                            updateExamAlarms()
                                             editingExam = null
                                         },
                                         modifier = Modifier.weight(0.65f)
@@ -497,16 +513,7 @@ internal fun AcademicTab(
                     }
 
                     val allMergedExams = remember(exams, examOverrides) {
-                        exams.map { e ->
-                            val ov = examOverrides[e.id]
-                            if (ov != null) {
-                                e.copy(
-                                    examTime = ov.first.ifBlank { e.examTime },
-                                    location = ov.second,
-                                    seatNumber = ov.third
-                                )
-                            } else e
-                        }
+                        exams.map { it.withExamOverride(examOverrides) }
                     }
                     val visibleExams = remember(allMergedExams, ignoredExamIds) {
                         allMergedExams.filter { it.id !in ignoredExamIds }
@@ -553,6 +560,7 @@ internal fun AcademicTab(
                                                     val next = ignoredExamIds - ig.id
                                                     ignoredExamIds = next
                                                     academicStore.ignoredExamIds = next
+                                                    updateExamAlarms()
                                                 }
                                             ) {
                                                 Text(
@@ -647,10 +655,9 @@ internal fun AcademicTab(
                                 set(Calendar.MILLISECOND, 0)
                             }.timeInMillis
                             val days = ((examDayStart - todayStart) / 86_400_000L).toInt()
-                            val startClock = String.format(Locale.US, "%02d:%02d", startH, startM)
                             val badge = when {
-                                days <= 0 -> "今天 $startClock"
-                                days == 1 -> "明天 $startClock"
+                                days <= 0 -> "今天考"
+                                days == 1 -> "明天考"
                                 days == 2 -> "后天考"
                                 else -> "${days}天后"
                             }
@@ -663,27 +670,85 @@ internal fun AcademicTab(
                             )
                         }
 
-                        val nowExamMs = remember { System.currentTimeMillis() }
-                        val timingLookup = remember(visibleExams, nowExamMs) {
-                            visibleExams.associate { it.id to parseExamTiming(it.examTime, nowExamMs) }
+                        var nowExamMs by remember { mutableStateOf(System.currentTimeMillis()) }
+                        LaunchedEffect(Unit) {
+                            while (true) {
+                                kotlinx.coroutines.delay(30_000)
+                                nowExamMs = System.currentTimeMillis()
+                            }
+                        }
+                        val latestSemesterGradeLookup = remember(grades) {
+                            val latestSem = grades.map { it.semester.trim() }
+                                .filter { it.isNotBlank() && it != "历史学期" }
+                                .maxOrNull()
+                            if (latestSem == null) emptyMap()
+                            else grades
+                                .filter { it.semester.trim() == latestSem && it.score.isNotBlank() }
+                                .associateBy { normExamCreditKey(it.courseName) }
+                        }
+
+                        val timingLookup = remember(visibleExams, nowExamMs, completedIds, latestSemesterGradeLookup) {
+                            visibleExams.associate {
+                                val timing = parseExamTiming(it.examTime, nowExamMs)
+                                val publishedGrade = latestSemesterGradeLookup[normExamCreditKey(it.courseName)]
+                                it.id to when {
+                                    publishedGrade != null && (timing.startMillis == null || timing.isFinished) ->
+                                        timing.copy(
+                                            isFinished = true,
+                                            isUrgent = false,
+                                            badgeText = "已考 · ${publishedGrade.score}"
+                                        )
+                                    it.id in completedIds ->
+                                        timing.copy(isFinished = true, isUrgent = false, badgeText = "已考 · 手动")
+                                    else -> timing
+                                }
+                            }
+                        }
+                        var pendingMark by remember { mutableStateOf<ExamEntity?>(null) }
+                        pendingMark?.let { exam ->
+                            val undo = exam.id in completedIds
+                            AlertDialog(
+                                onDismissRequest = { pendingMark = null },
+                                title = { Text(if (undo) "撤销已考标记？" else "确认标记为已考？") },
+                                text = { Text("《${exam.courseName}》\n${exam.examTime}\n\n" +
+                                    if (undo) "恢复按考试时间判断进度，并重新安排尚未到期的提醒。"
+                                    else "计入已考进度，停止本场考试提醒。仅在本机生效，随时可撤销。") },
+                                confirmButton = {
+                                    TextButton(onClick = {
+                                        onCompletedChange(if (undo) completedIds - exam.id else completedIds + exam.id)
+                                        pendingMark = null
+                                    }) { Text(if (undo) "确认撤销" else "确认已考") }
+                                },
+                                dismissButton = { TextButton(onClick = { pendingMark = null }) { Text("取消") } }
+                            )
                         }
 
                         val orderedExams = remember(visibleExams, pinnedIds, customOrderIds, examSortMode, creditLookup, timingLookup) {
                             val orderMap = customOrderIds.withIndex().associate { (idx, id) -> id to idx }
                             val baseIndexMap = visibleExams.withIndex().associate { (idx, e) -> e.id to idx }
 
+                            fun hasArrangedExam(e: ExamEntity): Boolean {
+                                val loc = e.location.trim()
+                                val hasRoom = loc.isNotBlank() && !loc.contains("未安排") && !loc.contains("待定")
+                                val hasTime = timingLookup[e.id]?.startMillis != null
+                                return hasRoom || hasTime
+                            }
+
                             fun sortGroup(list: List<ExamEntity>): List<ExamEntity> = when (examSortMode) {
                                 1 -> list.sortedWith(
-                                    compareByDescending<ExamEntity> { creditOf(it) ?: -1f }
+                                    compareBy<ExamEntity> { if (hasArrangedExam(it)) 0 else 1 }
+                                        .thenByDescending { creditOf(it) ?: -1f }
                                         .thenBy { timingLookup[it.id]?.startMillis ?: Long.MAX_VALUE }
                                 )
                                 2 -> list.sortedWith(
-                                    compareBy<ExamEntity> { creditOf(it) ?: Float.MAX_VALUE }
+                                    compareBy<ExamEntity> { if (hasArrangedExam(it)) 0 else 1 }
+                                        .thenBy { creditOf(it) ?: Float.MAX_VALUE }
                                         .thenBy { timingLookup[it.id]?.startMillis ?: Long.MAX_VALUE }
                                 )
                                 else -> list.sortedWith(
-                                    compareBy<ExamEntity> { orderMap[it.id] ?: Int.MAX_VALUE }
+                                    compareBy<ExamEntity> { if (hasArrangedExam(it)) 0 else 1 }
                                         .thenBy { timingLookup[it.id]?.startMillis ?: Long.MAX_VALUE }
+                                        .thenBy { orderMap[it.id] ?: Int.MAX_VALUE }
                                         .thenBy { baseIndexMap[it.id] ?: Int.MAX_VALUE }
                                 )
                             }
@@ -710,12 +775,29 @@ internal fun AcademicTab(
                             }
                         }
 
+                        val done = timingLookup.values.count { it.isFinished }
+                        val total = visibleExams.size
+                        val ratio = if (total == 0) 0f else done.toFloat() / total
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("考试进度  $done / $total", fontSize = 12.sp,
+                                    color = tokens.textPrimary, fontWeight = FontWeight.Bold)
+                                Text(if (total == 0) "暂无考试" else if (done == total) "全部考完 · 100%"
+                                    else "剩余 ${total - done} 门 · ${kotlin.math.round(ratio * 100).toInt()}%",
+                                    fontSize = 11.5.sp, color = tokens.accent)
+                            }
+                            LinearProgressIndicator(progress = { ratio }, color = tokens.accent,
+                                trackColor = tokens.accentSoft,
+                                modifier = Modifier.fillMaxWidth().height(4.5.dp).clip(RoundedCornerShape(6.dp)))
+                        }
+
                         // Refined Pill Sort & Reorder Toolbar above exam cards (Ignored Exams placed prominently upfront)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                                .padding(horizontal = 14.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(7.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -829,55 +911,56 @@ internal fun AcademicTab(
                             )
                         }
 
-                        val examRows = remember(orderedExams) { orderedExams.chunked(2) }
                         val examCtx = LocalContext.current
                         val examListState = rememberLazyListState()
 
+                        val examRows = remember(orderedExams) { orderedExams.withIndex().toList().chunked(2) }
                         Box(modifier = Modifier.fillMaxSize()) {
                         LazyColumn(
                             state = examListState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 96.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 96.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                        items(examRows, key = { row -> row.joinToString("_") { it.id } }) { rowExams ->
+                        items(examRows, key = { row -> row.joinToString("_") { it.value.id } }) { rowExams ->
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(IntrinsicSize.Max),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                rowExams.forEach { exam ->
+                                rowExams.forEach { (globalIdx, exam) ->
                                     val isPinned = exam.id in pinnedIds
                                     val examCredit = creditOf(exam)
                                     val timing = timingLookup[exam.id]
+                                    val publishedGrade = latestSemesterGradeLookup[normExamCreditKey(exam.courseName)]
+                                        ?.takeIf { timing?.isFinished == true }
                                     val isFinished = timing?.isFinished == true
                                     val isUrgent = timing?.isUrgent == true
                                     val isTodayExam = timing?.daysUntil == 0
-                                    val globalIdx = orderedExams.indexOfFirst { it.id == exam.id }
 
                                     GlassCard(
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = RoundedCornerShape(15.dp),
                                         modifier = Modifier
                                             .weight(1f)
-                                            .fillMaxHeight()
-                                            .alpha(if (isFinished && !isPinned) 0.56f else 1f)
+                                            .heightIn(min = 118.dp)
+                                            .alpha(if (isFinished && !isPinned) 0.72f else 1f)
                                             .then(
                                                 when {
-                                                    isTodayExam -> Modifier.border(1.4.dp, Color(0xFFEF4444), RoundedCornerShape(16.dp))
-                                                    isUrgent -> Modifier.border(1.2.dp, Color(0xFFF59E0B), RoundedCornerShape(16.dp))
-                                                    isPinned -> Modifier.border(1.1.dp, Color(0xFFF59E0B), RoundedCornerShape(16.dp))
+                                                    isTodayExam && !isFinished -> Modifier.border(1.dp, Color(0x99EF4444), RoundedCornerShape(15.dp))
+                                                    isUrgent -> Modifier.border(1.2.dp, Color(0xFFF59E0B), RoundedCornerShape(15.dp))
+                                                    isPinned -> Modifier.border(1.1.dp, Color(0xFFF59E0B), RoundedCornerShape(15.dp))
                                                     else -> Modifier
                                                 }
                                             )
                                     ) {
                                         Column(
                                             modifier = Modifier
-                                                .fillMaxSize()
-                                                .padding(9.5.dp),
+                                                .fillMaxWidth()
+                                                .heightIn(min = 118.dp)
+                                                .padding(9.dp),
                                             verticalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            Column {
+                                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                val exTokens = LocalSnutColors.current
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
                                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -885,99 +968,103 @@ internal fun AcademicTab(
                                                 ) {
                                                     Text(
                                                         text = exam.courseName,
-                                                        fontSize = 13.sp,
-                                                        lineHeight = 16.sp,
+                                                        fontSize = 13.5.sp,
+                                                        lineHeight = 17.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         maxLines = 2,
                                                         overflow = TextOverflow.Ellipsis,
-                                                        modifier = Modifier
-                                                            .weight(1f)
-                                                            .padding(end = 4.dp)
+                                                        modifier = Modifier.weight(1f).padding(end = 4.dp)
                                                     )
-                                                    val exTokens = LocalSnutColors.current
-                                                    Row(
-                                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                                        verticalAlignment = Alignment.CenterVertically
-                                                    ) {
-                                                        if (examCredit != null) {
-                                                            val creditLabel = if (examCredit % 1f == 0f) "${examCredit.toInt()}分" else "${examCredit}分"
-                                                            Surface(
-                                                                color = if (exTokens.isDark) Color(0x2810B981) else Color(0xFFECFDF5),
-                                                                shape = RoundedCornerShape(999.dp)
-                                                            ) {
-                                                                Text(
-                                                                    text = creditLabel,
-                                                                    fontSize = 8.8.sp,
-                                                                    fontWeight = FontWeight.Bold,
-                                                                    color = if (exTokens.isDark) Color(0xFF6EE7B7) else Color(0xFF047857),
-                                                                    maxLines = 1,
-                                                                    softWrap = false,
-                                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
-                                                                )
-                                                            }
+                                                    Surface(
+                                                        color = if (isPinned) {
+                                                            if (exTokens.isDark) Color(0x2CF59E0B) else Color(0xFFFEF3C7)
+                                                        } else {
+                                                            exTokens.surfaceMuted
+                                                        },
+                                                        shape = RoundedCornerShape(999.dp),
+                                                        modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable {
+                                                            val next = if (isPinned) pinnedIds - exam.id else pinnedIds + exam.id
+                                                            pinnedIds = next
+                                                            academicStore.pinnedExamIds = next
                                                         }
-                                                        Surface(
+                                                    ) {
+                                                        Text(
+                                                            text = if (isPinned) "📌顶" else "📌",
+                                                            fontSize = 9.sp,
+                                                            fontWeight = if (isPinned) FontWeight.Bold else FontWeight.Normal,
                                                             color = if (isPinned) {
-                                                                if (exTokens.isDark) Color(0x2CF59E0B) else Color(0xFFFEF3C7)
+                                                                if (exTokens.isDark) Color(0xFFFCD34D) else Color(0xFFB45309)
                                                             } else {
-                                                                exTokens.surfaceMuted
+                                                                exTokens.textSecondary
                                                             },
-                                                            shape = RoundedCornerShape(999.dp),
-                                                            modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable {
-                                                                val next = if (isPinned) pinnedIds - exam.id else pinnedIds + exam.id
-                                                                pinnedIds = next
-                                                                academicStore.pinnedExamIds = next
-                                                            }
+                                                            modifier = Modifier.padding(horizontal = 4.5.dp, vertical = 1.5.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    if (examCredit != null) {
+                                                        val creditLabel = if (examCredit % 1f == 0f) "${examCredit.toInt()}分" else "${examCredit}分"
+                                                        Surface(
+                                                            color = if (exTokens.isDark) Color(0x2810B981) else Color(0xFFECFDF5),
+                                                            shape = RoundedCornerShape(999.dp)
                                                         ) {
                                                             Text(
-                                                                text = if (isPinned) "📌顶" else "📌",
+                                                                text = creditLabel,
                                                                 fontSize = 9.sp,
-                                                                fontWeight = if (isPinned) FontWeight.Bold else FontWeight.Normal,
-                                                                color = if (isPinned) {
-                                                                    if (exTokens.isDark) Color(0xFFFCD34D) else Color(0xFFB45309)
-                                                                } else {
-                                                                    exTokens.textSecondary
-                                                                },
-                                                                modifier = Modifier.padding(horizontal = 4.5.dp, vertical = 1.5.dp)
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = if (exTokens.isDark) Color(0xFF6EE7B7) else Color(0xFF047857),
+                                                                maxLines = 1,
+                                                                softWrap = false,
+                                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                    if (!timing?.badgeText.isNullOrBlank()) {
+                                                        val (badgeBg, badgeFg) = when {
+                                                            publishedGrade != null -> (if (exTokens.isDark) Color(0x2810B981) else Color(0xFFECFDF5)) to (if (exTokens.isDark) Color(0xFF6EE7B7) else Color(0xFF047857))
+                                                            isFinished -> exTokens.surfaceMuted to exTokens.textSecondary
+                                                            isTodayExam -> (if (exTokens.isDark) Color(0x2CEF4444) else Color(0xFFFEE2E2)) to (if (exTokens.isDark) Color(0xFFFCA5A5) else Color(0xFFDC2626))
+                                                            isUrgent -> (if (exTokens.isDark) Color(0x2CF59E0B) else Color(0xFFFEF3C7)) to (if (exTokens.isDark) Color(0xFFFCD34D) else Color(0xFFD97706))
+                                                            else -> (if (exTokens.isDark) Color(0x2B38BDF8) else Color(0xFFEFF6FF)) to exTokens.accent
+                                                        }
+                                                        Surface(
+                                                            color = badgeBg,
+                                                            shape = RoundedCornerShape(999.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = timing!!.badgeText,
+                                                                fontSize = 9.5.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = badgeFg,
+                                                                maxLines = 1,
+                                                                softWrap = false,
+                                                                modifier = Modifier.padding(horizontal = 5.5.dp, vertical = 1.5.dp)
                                                             )
                                                         }
                                                     }
                                                 }
-                                                if (!timing?.badgeText.isNullOrBlank()) {
-                                                    Spacer(modifier = Modifier.height(3.dp))
-                                                    val exTokens2 = LocalSnutColors.current
-                                                    val (badgeBg, badgeFg) = when {
-                                                        isFinished -> exTokens2.surfaceMuted to exTokens2.textSecondary
-                                                        isTodayExam -> (if (exTokens2.isDark) Color(0x2CEF4444) else Color(0xFFFEE2E2)) to (if (exTokens2.isDark) Color(0xFFFCA5A5) else Color(0xFFDC2626))
-                                                        isUrgent -> (if (exTokens2.isDark) Color(0x2CF59E0B) else Color(0xFFFEF3C7)) to (if (exTokens2.isDark) Color(0xFFFCD34D) else Color(0xFFD97706))
-                                                        else -> (if (exTokens2.isDark) Color(0x2B38BDF8) else Color(0xFFEFF6FF)) to exTokens2.accent
-                                                    }
-                                                    Surface(
-                                                        color = badgeBg,
-                                                        shape = RoundedCornerShape(999.dp)
-                                                    ) {
-                                                        Text(
-                                                            text = timing!!.badgeText,
-                                                            fontSize = 9.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = badgeFg,
-                                                            maxLines = 1,
-                                                            softWrap = false,
-                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
-                                                        )
-                                                    }
+                                                val displayExamTime = if (publishedGrade != null) {
+                                                    val gpaPart = if (publishedGrade.gpa.isNotBlank()) " · 绩点 ${publishedGrade.gpa}" else ""
+                                                    "🏆 成绩 ${publishedGrade.score}$gpaPart"
+                                                } else {
+                                                    exam.examTime.replace(Regex("""^\d{4}[-/.]"""), "")
                                                 }
-                                                Spacer(modifier = Modifier.height(3.dp))
                                                 Text(
-                                                    text = exam.examTime,
-                                                    fontSize = 11.sp,
-                                                    lineHeight = 14.sp,
-                                                    color = if (isFinished) Color(0xFF64748B) else Color(0xFF2563EB),
-                                                    fontWeight = FontWeight.Medium,
-                                                    maxLines = 2,
+                                                    text = displayExamTime,
+                                                    fontSize = 11.5.sp,
+                                                    lineHeight = 14.5.sp,
+                                                    color = when {
+                                                        publishedGrade != null -> if (exTokens.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+                                                        isFinished -> tokens.textSecondary
+                                                        else -> tokens.accent
+                                                    },
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
-                                                Spacer(modifier = Modifier.height(2.dp))
                                                 val cleanSeat = exam.seatNumber.trim()
                                                 val showSeat = cleanSeat.isNotBlank() &&
                                                     !cleanSeat.contains("未安排") &&
@@ -987,9 +1074,9 @@ internal fun AcademicTab(
                                                         append(exam.location.ifBlank { "待定考场" })
                                                         if (showSeat) append(" · ${cleanSeat}座")
                                                     },
-                                                    fontSize = 10.5.sp,
-                                                    lineHeight = 13.5.sp,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    fontSize = 11.5.sp,
+                                                    lineHeight = 15.sp,
+                                                    color = tokens.textPrimary,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -998,7 +1085,7 @@ internal fun AcademicTab(
                                             if (reorderMode) {
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                                 ) {
                                                     val mvTokens = LocalSnutColors.current
                                                     Surface(
@@ -1010,11 +1097,11 @@ internal fun AcademicTab(
                                                     ) {
                                                         Text(
                                                             text = "◀ 前移",
-                                                            fontSize = 10.sp,
+                                                            fontSize = 10.5.sp,
                                                             fontWeight = FontWeight.SemiBold,
                                                             color = if (globalIdx > 0) mvTokens.accent else mvTokens.textSecondary,
                                                             textAlign = TextAlign.Center,
-                                                            modifier = Modifier.padding(vertical = 3.dp)
+                                                            modifier = Modifier.padding(vertical = 5.dp)
                                                         )
                                                     }
                                                     Surface(
@@ -1026,26 +1113,46 @@ internal fun AcademicTab(
                                                     ) {
                                                         Text(
                                                             text = "后移 ▶",
-                                                            fontSize = 10.sp,
+                                                            fontSize = 10.5.sp,
                                                             fontWeight = FontWeight.SemiBold,
                                                             color = if (globalIdx in 0 until orderedExams.lastIndex) mvTokens.accent else mvTokens.textSecondary,
                                                             textAlign = TextAlign.Center,
-                                                            modifier = Modifier.padding(vertical = 3.dp)
+                                                            modifier = Modifier.padding(vertical = 5.dp)
                                                         )
                                                     }
                                                 }
                                             } else {
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(3.5.dp),
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
+                                                    if (!isFinished || exam.id in completedIds) {
+                                                        Surface(
+                                                            color = if (exam.id in completedIds) tokens.surfaceMuted else tokens.accentSoft,
+                                                            shape = RoundedCornerShape(7.dp),
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .clip(RoundedCornerShape(7.dp)).clickable { pendingMark = exam }
+                                                        ) {
+                                                            Text(
+                                                                text = if (exam.id in completedIds) "撤销" else "已考",
+                                                                fontSize = 10.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = if (exam.id in completedIds) tokens.textSecondary else tokens.accent,
+                                                                textAlign = TextAlign.Center,
+                                                                maxLines = 1,
+                                                                softWrap = false,
+                                                                modifier = Modifier.padding(vertical = 5.dp)
+                                                            )
+                                                        }
+                                                    }
                                                     Surface(
                                                         color = tokens.accentSoft,
-                                                        shape = RoundedCornerShape(8.dp),
+                                                        shape = RoundedCornerShape(7.dp),
                                                         modifier = Modifier
                                                             .weight(1f)
-                                                            .clip(RoundedCornerShape(8.dp)).clickable { editingExam = exam }
+                                                            .clip(RoundedCornerShape(7.dp)).clickable { editingExam = exam }
                                                     ) {
                                                         Text(
                                                             text = "编辑",
@@ -1055,18 +1162,19 @@ internal fun AcademicTab(
                                                             textAlign = TextAlign.Center,
                                                             maxLines = 1,
                                                             softWrap = false,
-                                                            modifier = Modifier.padding(vertical = 3.dp)
+                                                            modifier = Modifier.padding(vertical = 5.dp)
                                                         )
                                                     }
                                                     Surface(
                                                         color = tokens.surfaceMuted,
-                                                        shape = RoundedCornerShape(8.dp),
+                                                        shape = RoundedCornerShape(7.dp),
                                                         modifier = Modifier
                                                             .weight(1f)
-                                                            .clip(RoundedCornerShape(8.dp)).clickable {
+                                                            .clip(RoundedCornerShape(7.dp)).clickable {
                                                                 val updated = ignoredExamIds + exam.id
                                                                 ignoredExamIds = updated
                                                                 academicStore.ignoredExamIds = updated
+                                                                updateExamAlarms()
                                                             }
                                                     ) {
                                                         Text(
@@ -1077,15 +1185,15 @@ internal fun AcademicTab(
                                                             textAlign = TextAlign.Center,
                                                             maxLines = 1,
                                                             softWrap = false,
-                                                            modifier = Modifier.padding(vertical = 3.dp)
+                                                            modifier = Modifier.padding(vertical = 5.dp)
                                                         )
                                                     }
                                                     Surface(
                                                         color = if (tokens.isDark) Color(0x2B38BDF8) else Color(0xFFEFF6FF),
-                                                        shape = RoundedCornerShape(8.dp),
+                                                        shape = RoundedCornerShape(7.dp),
                                                         modifier = Modifier
                                                             .weight(1f)
-                                                            .clip(RoundedCornerShape(8.dp)).clickable {
+                                                            .clip(RoundedCornerShape(7.dp)).clickable {
                                                                 CalendarExportHelper.addExamToSystemCalendar(examCtx, exam)
                                                             }
                                                     ) {
@@ -1097,7 +1205,7 @@ internal fun AcademicTab(
                                                             textAlign = TextAlign.Center,
                                                             maxLines = 1,
                                                             softWrap = false,
-                                                            modifier = Modifier.padding(vertical = 3.dp)
+                                                            modifier = Modifier.padding(vertical = 5.dp)
                                                         )
                                                     }
                                                 }

@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.snut.assistant.data.AppDatabase
 import com.snut.assistant.data.AssignmentEntity
+import com.snut.assistant.data.asLocalEdit
 import com.snut.assistant.data.CourseEntity
 import com.snut.assistant.data.ExamEntity
 import com.snut.assistant.data.GradeEntity
@@ -15,8 +16,11 @@ import com.snut.assistant.network.AppUsageStats
 import com.snut.assistant.network.ChaoxingSyncService
 import com.snut.assistant.network.FloatingNotice
 import com.snut.assistant.network.RemoteNotice
+import com.snut.assistant.network.AcademicIssue
 import com.snut.assistant.network.SnutSyncService
 import com.snut.assistant.network.UpdateChecker
+import com.snut.assistant.network.WeatherCache
+import com.snut.assistant.network.WeatherTiming
 import com.snut.assistant.network.WeatherInfo
 import com.snut.assistant.network.WeatherService
 import com.snut.assistant.notification.NotificationHelper
@@ -45,12 +49,16 @@ data class AccountUiState(
     val chaoxingSyncStatus: String? = null,
     val statusMessage: String? = null,
     val weather: WeatherInfo? = null,
+    val updatingWeather: Boolean = false,
+    val weatherUnavailable: Boolean = false,
+    val calendarDay: java.time.LocalDate = java.time.LocalDate.now(),
     val availableUpdate: AppUpdateInfo? = null,
     val isCheckingUpdate: Boolean = false,
     val remoteNotice: RemoteNotice? = null,
     val activeNoticeDialog: RemoteNotice? = null,
     val activeNoticeList: List<RemoteNotice> = emptyList(),
     val activeFloatingNotice: FloatingNotice? = null,
+    val cloudBannerText: String = "",
     val isCheckingNotice: Boolean = false,
     val notify24h: Boolean = true,
     val notify2h: Boolean = true,
@@ -138,6 +146,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             snutMaxPerHour = store.snutMaxPerHour,
             cxMaxPerHour = store.cxMaxPerHour,
             snutSessionExpired = store.snutSessionExpired,
+            cloudBannerText = store.cachedCloudBanner,
             snutDirectMode = store.snutDirectMode,
             snutHasCasSession = store.hasCasSession(),
             snutHasSavedPassword = store.hasCasCredentials(),
@@ -149,13 +158,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<AccountUiState> = _uiState.asStateFlow()
 
     init {
-        refreshWeather()
         refreshUsageStats()
         checkForUpdate(silent = true)
         checkRemoteNotice(forceShow = false)
-        viewModelScope.launch {
-            PersistentNextClassNotifier.sync(getApplication(), db.courseDao().getAll())
-        }
+        PersistentNextClassNotifier.syncFromDb(getApplication())
     }
 
     fun refreshUsageStats() {
@@ -253,13 +259,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun checkFloatingNotice() {
         viewModelScope.launch {
-            val notice = UpdateChecker.fetchFloatingNotice()
+            val snap = UpdateChecker.fetchCloudConfig()
+            val notice = snap.floatingNotice
             val visible = if (notice != null && notice.enabled && notice.id != store.dismissedFloatingNoticeId) {
                 notice
             } else {
                 null
             }
-            _uiState.value = _uiState.value.copy(activeFloatingNotice = visible)
+            if (snap.cloudBannerText != store.cachedCloudBanner) {
+                store.cachedCloudBanner = snap.cloudBannerText
+            }
+            _uiState.value = _uiState.value.copy(
+                activeFloatingNotice = visible,
+                cloudBannerText = snap.cloudBannerText
+            )
         }
     }
 
@@ -313,11 +326,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.value = _uiState.value.copy(availableUpdate = null)
     }
 
-    fun refreshWeather() {
-        viewModelScope.launch {
-            val w = WeatherService.fetchHantaiWeather()
-            if (w != null) {
-                _uiState.value = _uiState.value.copy(weather = w)
+    private val weatherCache = WeatherCache(application)
+    private var weatherJob: kotlinx.coroutines.Job? = null
+    private var cacheLoaded = false
+
+    // Only run the timer while the activity is visible. Resume rechecks the clock immediately.
+    suspend fun watchWeather() {
+        while (true) {
+            val day = java.time.LocalDate.now()
+            if (day != _uiState.value.calendarDay) {
+                _uiState.value = _uiState.value.copy(calendarDay = day, currentTeachingWeek = store.currentTeachingWeek)
+            }
+            refreshWeather()
+            weatherJob?.join()
+            val left = WeatherTiming.remaining(_uiState.value.weather?.fetchedAt ?: 0L, System.currentTimeMillis())
+            kotlinx.coroutines.delay(if (left > 0) left else 120_000L)
+        }
+    }
+
+    fun refreshWeather(force: Boolean = false) {
+        if (weatherJob?.isActive == true) return
+        weatherJob = viewModelScope.launch {
+            if (!cacheLoaded) {
+                val saved = weatherCache.read()
+                cacheLoaded = true
+                if (saved != null) _uiState.value = _uiState.value.copy(weather = saved)
+            }
+            val cached = _uiState.value.weather
+            if (!force && cached != null && WeatherTiming.remaining(cached.fetchedAt, System.currentTimeMillis()) > 0) {
+                return@launch
+            }
+            _uiState.value = _uiState.value.copy(updatingWeather = true)
+            try {
+                val fresh = WeatherService.fetchHantaiWeather()
+                _uiState.value = _uiState.value.copy(weather = fresh ?: cached, weatherUnavailable = fresh == null)
+                if (fresh != null) weatherCache.write(fresh)
+            } finally {
+                _uiState.value = _uiState.value.copy(updatingWeather = false)
             }
         }
     }
@@ -376,17 +421,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val msgs = mutableListOf<String>()
                     when (val r = snutService.fetchSchedule()) {
                         is SnutSyncService.SyncResult.Success -> {
-                            db.courseDao().replaceAll(r.courses)
+                            db.courseDao().mergeRemote(r.courses)
                             msgs.add("课表 ${r.courses.size} 节")
                         }
                         is SnutSyncService.SyncResult.AuthExpired -> msgs.add(r.reason)
                         is SnutSyncService.SyncResult.Error -> msgs.add(r.message)
                     }
-                    val (ex, gr) = snutService.fetchExamsAndGrades()
+                    val ex = snutService.fetchAcademic(false).exams
                     if (ex.isNotEmpty()) {
                         db.examDao().replaceAll(ex)
                         msgs.add("考试 ${ex.size} 门")
                     }
+                    val gr = snutService.fetchAcademic(true).grades
                     if (gr.isNotEmpty()) {
                         db.gradeDao().replaceAll(gr)
                         msgs.add("成绩 ${gr.size} 门")
@@ -497,7 +543,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (capturedHtml.isNotBlank()) {
                 val captured = snutService.parseCapturedPage(capturedHtml)
                 if (captured.courses.isNotEmpty()) {
-                    db.courseDao().replaceAll(captured.courses)
+                    db.courseDao().mergeRemote(captured.courses)
                     ReminderScheduler.rescheduleAll(getApplication())
                     msgs.add("课表(${captured.courses.size}节)")
                     gotCourses = true
@@ -517,7 +563,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (!gotCourses) {
                 when (val r = snutService.fetchSchedule()) {
                     is SnutSyncService.SyncResult.Success -> {
-                        db.courseDao().replaceAll(r.courses)
+                        db.courseDao().mergeRemote(r.courses)
                         ReminderScheduler.rescheduleAll(getApplication())
                         msgs.add("课表(${r.courses.size}节)")
                     }
@@ -527,11 +573,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             if (!gotExams || !gotGrades) {
-                val (ex, gr) = snutService.fetchExamsAndGrades()
+                val ex = if (gotExams) emptyList() else snutService.fetchAcademic(false).exams
                 if (!gotExams && ex.isNotEmpty()) {
                     db.examDao().replaceAll(ex)
                     msgs.add("考试(${ex.size}门)")
                 }
+                val gr = if (gotGrades) emptyList() else snutService.fetchAcademic(true).grades
                 if (!gotGrades && gr.isNotEmpty()) {
                     db.gradeDao().replaceAll(gr)
                     msgs.add("成绩(${gr.size}门)")
@@ -600,7 +647,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         when (val r = snutService.fetchSchedule()) {
                             is SnutSyncService.SyncResult.Success -> {
                                 store.snutSessionExpired = false
-                                db.courseDao().replaceAll(r.courses)
+                                db.courseDao().mergeRemote(r.courses)
                                 msgs.add("课表 ${r.courses.size} 节")
                             }
                             is SnutSyncService.SyncResult.AuthExpired -> {
@@ -610,11 +657,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             }
                             is SnutSyncService.SyncResult.Error -> msgs.add(r.message)
                         }
-                        val (ex, gr) = snutService.fetchExamsAndGrades()
+                        val ex = snutService.fetchAcademic(false).exams
                         if (ex.isNotEmpty()) {
                             db.examDao().replaceAll(ex)
                             msgs.add("考试 ${ex.size} 门")
                         }
+                        val gr = snutService.fetchAcademic(true).grades
                         if (gr.isNotEmpty()) {
                             val oldGrades = db.gradeDao().getAll()
                             db.gradeDao().replaceAll(gr)
@@ -710,7 +758,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             when (val r = snutService.fetchSchedule()) {
                 is SnutSyncService.SyncResult.Success -> {
                     store.snutSessionExpired = false
-                    db.courseDao().replaceAll(r.courses)
+                    db.courseDao().mergeRemote(r.courses)
                     msgs.add("课表 ${r.courses.size} 节")
                 }
                 is SnutSyncService.SyncResult.AuthExpired -> {
@@ -720,11 +768,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 is SnutSyncService.SyncResult.Error -> msgs.add(r.message)
             }
-            val (ex, gr) = snutService.fetchExamsAndGrades()
+            val ex = snutService.fetchAcademic(false).exams
             if (ex.isNotEmpty()) {
                 db.examDao().replaceAll(ex)
                 msgs.add("考试 ${ex.size} 门")
             }
+            val gr = snutService.fetchAcademic(true).grades
             if (gr.isNotEmpty()) {
                 val oldGrades = db.gradeDao().getAll()
                 db.gradeDao().replaceAll(gr)
@@ -783,7 +832,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val summary = when (val r = snutService.fetchSchedule()) {
                 is SnutSyncService.SyncResult.Success -> {
                     store.snutSessionExpired = false
-                    db.courseDao().replaceAll(r.courses)
+                    db.courseDao().mergeRemote(r.courses)
                     ReminderScheduler.rescheduleAll(getApplication())
                     TodayCourseWidgetProvider.updateAllWidgets(getApplication())
                     "课表已更新 · 共 ${r.courses.size} 节"
@@ -811,11 +860,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Fast academic-only sync for the Exams & Grades tab: skips timetable/profile/weather
-     * and ONLY refreshes exam schedules and final grades.
-     */
-    fun syncAcademicOnly() {
+    fun refreshExamReminders() {
+        viewModelScope.launch {
+            ReminderScheduler.refreshExams(getApplication())
+            PersistentNextClassNotifier.syncFromDb(getApplication())
+        }
+    }
+
+    fun syncAcademicOnly(gradesOnly: Boolean) {
         if (_uiState.value.isSyncingSnut) return
         viewModelScope.launch {
             if (!store.hasSnutSession() && !store.hasSnutCredentials()) {
@@ -834,25 +886,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.value = _uiState.value.copy(
                 isSyncing = true,
                 isSyncingSnut = true,
-                snutSyncStatus = "正在快速刷新考试与成绩..."
+                snutSyncStatus = if (gradesOnly) "正在获取成绩…" else "正在获取考试安排…"
             )
-            var (ex, gr) = snutService.fetchExamsAndGrades()
-            var snutExpired = false
-            if (ex.isEmpty() && gr.isEmpty()) {
-                // Attempt silent auto-relogin in direct mode if credentials are saved
-                if (store.snutDirectMode && store.hasSnutCredentials()) {
-                    val relogin = snutService.loginWithPassword(store.snutUsername, store.snutPassword)
-                    if (relogin is SnutSyncService.LoginResult.Success) {
-                        val retry = snutService.fetchExamsAndGrades()
-                        ex = retry.first
-                        gr = retry.second
-                    }
-                }
-                if (ex.isEmpty() && gr.isEmpty()) {
-                    snutExpired = true
-                    store.snutSessionExpired = true
+            var result = snutService.fetchAcademic(gradesOnly)
+            if (result.issue == AcademicIssue.EXPIRED && store.snutDirectMode && store.hasSnutCredentials()) {
+                if (snutService.loginWithPassword(store.snutUsername, store.snutPassword) is SnutSyncService.LoginResult.Success) {
+                    result = snutService.fetchAcademic(gradesOnly)
                 }
             }
+            val (ex, gr) = result
+            if (result.issue == AcademicIssue.EXPIRED) store.snutSessionExpired = true
+            if (result.issue == null) store.snutSessionExpired = false
+            val snutExpired = store.snutSessionExpired
             val msgs = mutableListOf<String>()
             if (ex.isNotEmpty()) {
                 store.snutSessionExpired = false
@@ -867,12 +912,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 msgs.add("成绩 ${gr.size} 门")
             }
             if (ex.isNotEmpty()) {
-                ReminderScheduler.rescheduleAll(getApplication())
+                ReminderScheduler.refreshExams(getApplication())
+                PersistentNextClassNotifier.syncFromDb(getApplication())
             }
             val summary = when {
                 msgs.isNotEmpty() -> msgs.joinToString(" · ")
-                snutExpired -> "教务登录态已过期，请续登后刷新"
-                else -> "考试与成绩已是最新"
+                else -> result.issue?.message ?: if (gradesOnly) "暂无成绩，保留上次记录" else "暂无考试安排，保留上次记录"
             }
             _uiState.value = _uiState.value.copy(
                 isSyncing = _uiState.value.isSyncingChaoxing,
@@ -882,7 +927,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 snutHasCasSession = store.hasCasSession(),
                 snutHasSavedPassword = store.hasCasCredentials(),
                 snutSessionExpired = snutExpired,
-                snutReauthPromptTrigger = if (snutExpired) _uiState.value.snutReauthPromptTrigger + 1 else _uiState.value.snutReauthPromptTrigger,
+                snutReauthPromptTrigger = if (result.issue == AcademicIssue.EXPIRED) _uiState.value.snutReauthPromptTrigger + 1 else _uiState.value.snutReauthPromptTrigger,
                 snutSyncStatus = summary,
                 statusMessage = summary
             )
@@ -1020,7 +1065,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val remainingWeeks = com.snut.assistant.data.WeekUtils.removeWeek(course.weeksText, targetWeek)
                 if (remainingWeeks.isBlank()) {
                     db.courseDao().upsert(
-                        course.copy(
+                        course.asLocalEdit().copy(
                             dayOfWeek = safeDay,
                             startSection = safeStart,
                             endSection = safeEnd,
@@ -1028,9 +1073,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     )
                 } else {
-                    db.courseDao().upsert(course.copy(weeksText = remainingWeeks))
+                    db.courseDao().upsert(course.asLocalEdit().copy(weeksText = remainingWeeks))
                     db.courseDao().upsert(
-                        course.copy(
+                        course.asLocalEdit().copy(
                             id = 0L,
                             dayOfWeek = safeDay,
                             startSection = safeStart,
@@ -1041,7 +1086,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             } else {
                 db.courseDao().upsert(
-                    course.copy(
+                    course.asLocalEdit().copy(
                         dayOfWeek = safeDay,
                         startSection = safeStart,
                         endSection = safeEnd
@@ -1069,7 +1114,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveCourse(course: CourseEntity) {
         viewModelScope.launch {
-            db.courseDao().upsert(course)
+            db.courseDao().upsert(course.asLocalEdit())
             ReminderScheduler.rescheduleAll(getApplication())
             TodayCourseWidgetProvider.updateAllWidgets(getApplication())
             _uiState.value = _uiState.value.copy(statusMessage = "已保存本地调课：${course.name}")
@@ -1183,13 +1228,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun updatePersistentNextClassNotice(enabled: Boolean) {
         store.persistentNextClassNotice = enabled
         _uiState.value = _uiState.value.copy(persistentNextClassNotice = enabled)
-        viewModelScope.launch {
-            if (enabled) {
-                PersistentNextClassNotifier.sync(getApplication(), db.courseDao().getAll())
-            } else {
-                PersistentNextClassNotifier.cancel(getApplication())
-            }
-        }
+        PersistentNextClassNotifier.syncFromDb(getApplication())
     }
 
     fun updateThemeMode(mode: Int) {

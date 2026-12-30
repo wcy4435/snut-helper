@@ -1566,30 +1566,7 @@ private fun PersonalTodoPane(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Text(
-                                                text = pkg.code,
-                                                fontSize = 17.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = if (snutColors.isDark) Color(0xFFFDE68A) else Color(0xFFB45309)
-                                            )
-                                            Surface(
-                                                color = if (snutColors.isDark) Color(0x28FFFFFF) else Color.White.copy(alpha = 0.85f),
-                                                shape = RoundedCornerShape(6.dp)
-                                            ) {
-                                                Text(
-                                                    text = pkg.station,
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = snutColors.textPrimary,
-                                                    maxLines = 1,
-                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
-                                                )
-                                            }
-                                        }
+                                        PickupCodeActions(pkg)
                                         val detail = buildString {
                                             if (pkg.locationHint.isNotBlank()) append(pkg.locationHint)
                                             else append(pkg.rawPreview)

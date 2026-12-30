@@ -28,6 +28,7 @@ enum class WidgetSizeOption {
     LARGE_4X2,
     HOMEWORK_2X2,
     COURSE_ONLY_2X2,
+    FRIEND_2X2,
     TODO_2X2
 }
 
@@ -239,6 +240,7 @@ object WidgetPinHelper {
         return mgr.getAppWidgetIds(ComponentName(context, TodayCourseWidgetProvider::class.java)).size +
             mgr.getAppWidgetIds(ComponentName(context, TodayCourseLargeWidgetProvider::class.java)).size +
             mgr.getAppWidgetIds(ComponentName(context, HomeworkReminderWidgetProvider::class.java)).size +
+            mgr.getAppWidgetIds(ComponentName(context, com.snut.assistant.widget.FriendCourseWidgetProvider::class.java)).size +
             mgr.getAppWidgetIds(ComponentName(context, CourseCompactWidgetProvider::class.java)).size +
             mgr.getAppWidgetIds(ComponentName(context, TodoWidgetProvider::class.java)).size
     }
@@ -278,6 +280,7 @@ object WidgetPinHelper {
             WidgetSizeOption.COMPACT_2X2 -> TodayCourseWidgetProvider::class.java
             WidgetSizeOption.LARGE_4X2 -> TodayCourseLargeWidgetProvider::class.java
             WidgetSizeOption.HOMEWORK_2X2 -> HomeworkReminderWidgetProvider::class.java
+            WidgetSizeOption.FRIEND_2X2 -> com.snut.assistant.widget.FriendCourseWidgetProvider::class.java
             WidgetSizeOption.COURSE_ONLY_2X2 -> CourseCompactWidgetProvider::class.java
             WidgetSizeOption.TODO_2X2 -> TodoWidgetProvider::class.java
         }
@@ -287,7 +290,7 @@ object WidgetPinHelper {
             WidgetSizeOption.COMPACT_2X2 -> R.layout.widget_today_courses
             WidgetSizeOption.LARGE_4X2 -> R.layout.widget_today_courses_large
             WidgetSizeOption.HOMEWORK_2X2 -> R.layout.widget_homework_reminder
-            WidgetSizeOption.COURSE_ONLY_2X2 -> R.layout.widget_course_compact
+            WidgetSizeOption.FRIEND_2X2, WidgetSizeOption.COURSE_ONLY_2X2 -> R.layout.widget_course_compact
             WidgetSizeOption.TODO_2X2 -> R.layout.widget_todo_list
         }
 
@@ -300,6 +303,7 @@ object WidgetPinHelper {
                         WidgetSizeOption.COMPACT_2X2 -> "课表与作业"
                         WidgetSizeOption.LARGE_4X2 -> "课表与作业双列"
                         WidgetSizeOption.HOMEWORK_2X2 -> "待交作业"
+                        WidgetSizeOption.FRIEND_2X2 -> "好友课表"
                         WidgetSizeOption.COURSE_ONLY_2X2 -> "每日课表"
                         WidgetSizeOption.TODO_2X2 -> "待办清单"
                     }

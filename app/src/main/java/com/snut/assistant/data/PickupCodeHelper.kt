@@ -149,14 +149,12 @@ object PickupCodeHelper {
             return null
         }
 
+        val normalized = body.replace(Regex("[－–—‑]"), "-").replace('　', ' ')
         var extracted: String? = null
         for (rule in codeRules) {
-            val m = rule.find(body) ?: continue
-            val candidate = m.groupValues[1].trim().replace('—', '-')
-            if (isValidPickupCode(candidate)) {
-                extracted = candidate
-                break
-            }
+            extracted = rule.findAll(normalized).map { it.groupValues[1].trim() }
+                .firstOrNull { isValidPickupCode(it) }
+            if (extracted != null) break
         }
         val code = extracted ?: return null
 
@@ -186,6 +184,7 @@ object PickupCodeHelper {
         if (candidate.matches(Regex("^20[2-3]\\d$"))) return false
         // Reject pure phone numbers or long tracking numbers
         if (candidate.matches(Regex("^1[3-9]\\d{9}$"))) return false
+        if (candidate.matches(Regex("""(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\d|3[01])-20\d{2}"""))) return false
         // Must contain at least 2 digits
         if (candidate.count { it.isDigit() } < 2) return false
         return true

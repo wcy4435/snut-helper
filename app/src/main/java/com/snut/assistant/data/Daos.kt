@@ -28,6 +28,11 @@ interface CourseDao {
     suspend fun deleteById(id: Long)
 
     @Transaction
+    suspend fun mergeRemote(items: List<CourseEntity>) {
+        if (items.isNotEmpty()) replaceAll(mergeCourses(getAll(), items))
+    }
+
+    @Transaction
     suspend fun replaceAll(items: List<CourseEntity>) {
         clearAll()
         if (items.isNotEmpty()) insertAll(items)
